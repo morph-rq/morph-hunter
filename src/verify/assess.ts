@@ -12,7 +12,7 @@ import { mean } from "../core/util.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
 import { audit, evidenceBar, money, type AuditInput } from "./audit.ts";
-import type { Assessment, ExperimentValue, Valuation, Verdict } from "./types.ts";
+import type { Assessment, Cause, ExperimentValue, Valuation, Verdict } from "./types.ts";
 
 export function econContext(inputs: DecisionInputs): EconContext {
   return {
@@ -101,8 +101,8 @@ export function assess(a: AssessInput): Assessment {
   const auditInput: AuditInput = { genome, fit, grounded, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
-  return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, reasons };
+  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
+  return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
 }
 
 type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & {
@@ -144,16 +144,16 @@ export function materiality(inputs: DecisionInputs): number {
 }
 
 /** The verdict and the reasons for it, in the order a person would want them. */
-export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; test?: ExperimentValue } {
+export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reasons: string[]; test?: ExperimentValue } {
   const blocks = d.findings.filter((f) => f.severity === "block");
   const hard = blocks.filter((f) => f.audit !== "promotional-only");
-  if (hard.length > 0) return { verdict: "reject", reasons: hard.map((b) => b.text) };
+  if (hard.length > 0) return { verdict: "reject", cause: "blocked", reasons: hard.map((b) => b.text) };
   // An attractive figure that only a seller vouches for is not evidence that the opportunity is bad or good.
-  if (blocks.length > 0) return { verdict: "insufficient-evidence", reasons: [...blocks.map((b) => b.text), "Until someone with nothing to sell says the same, the figures cannot be relied on."] };
+  if (blocks.length > 0) return { verdict: "insufficient-evidence", cause: "sales-only", reasons: [...blocks.map((b) => b.text), "Until someone with nothing to sell says the same, the figures cannot be relied on."] };
 
   if (d.open.length > 0) {
     const labels = d.open.map((n) => `"${d.genome.quantities[n].label}"`);
-    return { verdict: "insufficient-evidence", reasons: [`No value could be found for ${labels.join(", ")}, so nothing was simulated. No figure was invented.`] };
+    return { verdict: "insufficient-evidence", cause: "open-input", reasons: [`No value could be found for ${labels.join(", ")}, so nothing was simulated. No figure was invented.`] };
   }
   const v = d.valuation!, s = d.sim!.summary;
   const unconfirmed = d.findings.filter((f) => f.audit === "enabler");
@@ -163,19 +163,19 @@ export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; t
   const stressed = d.stress !== null && d.stress.meanNpv < 0;
 
   if (v.certaintyEquivalent <= 0 && !worthTesting) {
-    return { verdict: "reject", reasons: [v.riskNeutral || s.meanNpv <= 0
+    return { verdict: "reject", cause: v.riskNeutral || s.meanNpv <= 0 ? "not-worth-it" : "not-worth-the-risk", reasons: [v.riskNeutral || s.meanNpv <= 0
       ? "After your time and the costs are counted, it is not expected to beat doing nothing."
       : "The average is positive, but not by enough to be worth the risk at your level of capital and caution."] };
   }
   const material = d.material ?? 0;
   if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
-    return { verdict: "reject", reasons: [`It comes out ahead, but only by about ${money(Number(v.certaintyEquivalent.toPrecision(2)), d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
+    return { verdict: "reject", cause: "too-small", reasons: [`It comes out ahead, but only by about ${money(Number(v.certaintyEquivalent.toPrecision(2)), d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
   }
-  if (d.personGaps && d.personGaps.length > 0) return { verdict: "insufficient-evidence", reasons: d.personGaps };
-  if (unconfirmed.length > 0) return { verdict: "monitor", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
+  if (d.personGaps && d.personGaps.length > 0) return { verdict: "insufficient-evidence", cause: "person-unknown", reasons: d.personGaps };
+  if (unconfirmed.length > 0) return { verdict: "monitor", cause: "enabler-unconfirmed", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
   if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
     const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
-    return { verdict: "test-first", test: best, reasons: [`A small test is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
+    return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : "test:value", test: best, reasons: [`A small test is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
   }
   if (!d.bar.met) {
     // The simulation takes each source at its stated reliability. The bar is the guard against a source that is
@@ -183,16 +183,16 @@ export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; t
     const gaps = d.bar.gaps.map((g) => `Not enough evidence for what is at stake: ${g}.`);
     const closing = d.experiments.filter((e) => d.bar.gapQuantities.includes(e.measures)).sort((a, b) => a.cost - b.cost)[0];
     const stake = d.bar.stake ?? Infinity;
-    if (closing && closing.cost < stake) return { verdict: "test-first", test: closing, reasons: [...gaps, `The cheapest way to settle it yourself: ${closing.name}.`] };
-    return { verdict: "insufficient-evidence", reasons: [...gaps, "No test on offer settles it for less than what is at stake; more sources are needed first."] };
+    if (closing && closing.cost < stake) return { verdict: "test-first", cause: "bar:test", test: closing, reasons: [...gaps, `The cheapest way to settle it yourself: ${closing.name}.`] };
+    return { verdict: "insufficient-evidence", cause: "bar:no-test", reasons: [...gaps, "No test on offer settles it for less than what is at stake; more sources are needed first."] };
   }
   if (stressed) {
     const first = d.genome.stages[0];
-    if (first?.reversible) return { verdict: "pursue-staged", reasons: [`It holds up on the evidence, though it turns negative if the unmeasured inputs come out badly. The first stage ("${first.name}") can be undone, so it is the test.`] };
-    return { verdict: "reject", reasons: ["It turns negative if the unmeasured inputs come out on the unfavourable side, and there is no cheap way to find out first."] };
+    if (first?.reversible) return { verdict: "pursue-staged", cause: "stressed-reversible", reasons: [`It holds up on the evidence, though it turns negative if the unmeasured inputs come out badly. The first stage ("${first.name}") can be undone, so it is the test.`] };
+    return { verdict: "reject", cause: "stressed-irreversible", reasons: ["It turns negative if the unmeasured inputs come out on the unfavourable side, and there is no cheap way to find out first."] };
   }
   const reasons = ["It is expected to beat doing nothing after your time, costs and risk are counted, and it survived the checks."];
   if (notYet) reasons.push(`Nothing can be earned before ${d.genome.timing!.opens}; preparation can start now.`);
   if (d.genome.stages[0]) reasons.push(`Start with the first stage only: ${d.genome.stages[0].name}.`);
-  return { verdict: "pursue-staged", reasons };
+  return { verdict: "pursue-staged", cause: "clears", reasons };
 }

@@ -32,6 +32,8 @@ export type ItemRow = {
   /** Honest pages that print the price or rate, and sales pages that print one. */
   honestMoney: number; promoMoney: number;
   verdict: Assessed["verdict"] | "absent";
+  /** Which of the system's rules gave the verdict. */
+  cause: Assessed["cause"] | "absent";
   /** What going ahead as the system set it up would really pay. */
   truth: number;
   oracle: number;
@@ -115,7 +117,7 @@ export async function runWorld(seed: number, regime: Regime, n: number): Promise
     return {
       seed, kind: item.kind, label: item.label, promo: item.promo,
       honestMoney: money.filter((p) => p.honest).length, promoMoney: money.filter((p) => !p.honest).length,
-      verdict: a?.verdict ?? "absent", truth, oracle, earned, went,
+      verdict: a?.verdict ?? "absent", cause: a?.cause ?? "absent", truth, oracle, earned, went,
       forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
       inputs,
     };
@@ -150,6 +152,12 @@ export type Summary = {
   lead: Record<string, Interval>;
   went: Record<Policy, { went: number; lost: number; goodTaken: number; good: number }>;
   verdicts: Record<string, { n: number; meanOracle: number; worthIt: number }>;
+  /**
+   * By the rule that decided: how many opportunities, how many of them the plain rule (go ahead when the simulated
+   * average is positive) went ahead on where the system did not, what that earned per world, and how many of those
+   * lost money. A positive figure is money the system's rule gave up; a negative one is a loss it avoided.
+   */
+  causes: Record<string, { verdict: string; n: number; plainWent: number; plainPerWorld: number; plainLost: number; worthIt: number }>;
   forecast: { n: number; in90: ReturnType<typeof coverage>; in50: ReturnType<typeof coverage>; brier: ReturnType<typeof brier> };
   inputs: Record<string, ReturnType<typeof coverage>>;
   salesOnly: { n: number; hunterWent: number; faceValueWent: number };
@@ -173,6 +181,12 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
     v.n++; v.meanOracle += i.oracle; if (i.oracle > 0) v.worthIt++;
   }
   for (const v of Object.values(verdicts)) v.meanOracle /= v.n;
+  const causes: Summary["causes"] = {};
+  for (const i of items) {
+    const c = (causes[i.cause] ??= { verdict: i.verdict, n: 0, plainWent: 0, plainPerWorld: 0, plainLost: 0, worthIt: 0 });
+    c.n++; if (i.oracle > 0) c.worthIt++;
+    if (i.went["sim-mean"] && !i.went.hunter) { c.plainWent++; c.plainPerWorld += i.earned["sim-mean"] / Math.max(1, rows.length); if (i.earned["sim-mean"] < 0) c.plainLost++; }
+  }
   const withForecast = items.filter((i) => i.forecast);
   const forecast = {
     n: withForecast.length,
@@ -186,7 +200,7 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
   const salesOnly = items.filter((i) => i.honestMoney === 0 && i.promoMoney > 0);
   const pages = rows.reduce((s, r) => ({ honest: s.honest + r.pages.honest, consulted: s.consulted + r.pages.consulted, read: s.read + r.pages.read, futureRead: s.futureRead + r.pages.futureRead }), { honest: 0, consulted: 0, read: 0, futureRead: 0 });
   return {
-    regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, payoff, lead, went, verdicts, forecast, inputs,
+    regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, payoff, lead, went, verdicts, causes, forecast, inputs,
     salesOnly: { n: salesOnly.length, hunterWent: salesOnly.filter((i) => i.went.hunter).length, faceValueWent: salesOnly.filter((i) => i.went["face-value"]).length },
     pages,
     questionsPerWorld: rows.reduce((s, r) => s + r.asked.length, 0) / Math.max(1, rows.length),
@@ -211,6 +225,10 @@ export function render(s: Summary): string {
   for (const [p, i] of Object.entries(s.lead)) out.push(`  less ${p.padEnd(14)} ${range(i)}`);
   out.push("", "Verdicts, with what someone who knew the truth could have earned on those opportunities:");
   for (const [v, x] of Object.entries(s.verdicts).sort((a, b) => b[1].n - a[1].n)) out.push(`  ${v.padEnd(22)} ${String(x.n).padStart(4)}   really worth taking: ${String(x.worthIt).padStart(4)}   mean best payoff ${money(x.meanOracle)}`);
+  out.push("", "By the rule that decided, where the plain rule (simulated average above zero) went ahead and the system did not:");
+  for (const [c, x] of Object.entries(s.causes).sort((a, b) => b[1].plainPerWorld - a[1].plainPerWorld)) {
+    out.push(`  ${`${c} (${x.verdict})`.padEnd(46)} ${String(x.n).padStart(4)}, ${String(x.worthIt).padStart(3)} worth taking   plain rule went on ${String(x.plainWent).padStart(3)}, ${String(x.plainLost).padStart(3)} lost   it earned ${money(x.plainPerWorld)} a world there`);
+  }
   const f = s.forecast;
   out.push("", `The system's own forecasts of the payoff (${f.n} made):`);
   out.push(`  the real payoff fell inside its 5% to 95% range ${share(f.in90.inside)} of the time (it should be 90%); below ${share(f.in90.below)}, above ${share(f.in90.above)}`);

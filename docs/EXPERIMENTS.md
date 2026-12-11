@@ -263,3 +263,42 @@ opened. Predictions that failed: ahead of `always-pursue` in `dispersed`; no dif
    chance of a loss was worse than quoting the base rate).
 5. Every one of these worlds follows the system's own formulas, so none of this says how it would do for a real
    person. It says the parts do not yet add up to the claim the project is aiming at.
+
+### E3. Which rule gives the money up, and what the exit is worth (11 December 2026)
+
+Not a new comparison: the development seeds 1 to 150 again, with the system unchanged, to explain E1 and E2. Command:
+`node src/cli/main.ts bench --split dev --worlds 150`. Record: `bench/records/track-a-dev-by-rule-seeds-1-150.txt`.
+Every number E1 printed is the same in this run (checked line by line, timings aside), so labelling the rule changed
+no decision.
+
+**By the rule that decided.** For each branch of the verdict rule: opportunities where the plain rule (simulated
+average above zero) went ahead and the system did not, and what the plain rule earned on them, in pounds per world.
+
+| Branch (verdict) | Usual: n, plain went, lost, £ | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Only a sales page backs a price (not enough evidence) | 15, 13, 11, +61 | 23, 17, 10, +545 | 15, 13, 12, −4 |
+| Bar not met, cheapest test named (test first) | 17, 17, 5, +45 | 15, 15, 9, +160 | 11, 11, 10, −20 |
+| Too small to matter (reject) | 6, 6, 3, +1 | 10, 10, 8, −13 | 5, 5, 5, −11 |
+| Test worth it, bar not met (test first) | 12, 7, 6, −14 | 7, 5, 5, −14 | 8, 4, 4, −26 |
+| Test worth it, fails the pessimist (test first) | 7, 2, 2, −7 | 11, 5, 3, −1 | 5, 1, 1, −5 |
+| Test worth it, value at or below zero (test first) | 2, 2, 2, −7 | none | none |
+| Not worth the risk (reject) | 1, 1, 1, −7 | 3, 3, 3, −15 | none |
+
+Reading: two branches give up all of the money. The sales-page branch stops an opportunity because one number in it
+cannot be trusted. The test-first branch names a test that nothing can then carry out. Every other branch where the
+two rules differ earned the system a little.
+
+**What the exit is worth.** The benchmark's truth lets a person stop at the first stage's gate, and the gate reads the
+true value of every input. "Always go ahead", pounds per world, development seeds:
+
+| Setting | With the exit | With no exit | Stopped at the gate, of 300 | Mean loss of a loser, with and without |
+| --- | --- | --- | --- | --- |
+| Usual | 71 | −5,853 | 238 | −549, −4,103 |
+| Dispersed | 855 | −5,222 | 232 | −551, −4,227 |
+| Harsh | −991 | −8,178 | 280 | −625, −4,355 |
+
+Reading: in these worlds a wrong start costs about £550, because a short trial is taken to reveal everything. That
+is why a rule that starts more often earns more, and it is an assumption of the generator and of the product's own
+simulator, not a fact about opportunities. E1 and E2 stand as recorded and say little about how a careful rule would
+do where trials are noisy. Track A needs a second version in which the person in the truth stops on what a noisy
+trial shows them, modelled apart from the system's own gate; the first version stays runnable for comparison.

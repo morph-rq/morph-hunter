@@ -6,8 +6,11 @@ its updating of beliefs in code, and is allowed to conclude that nothing clears 
 
 **Status (11 December 2026): first run.** The path from a person's words to a checked report runs end to end, with
 349 tests and a first benchmark. It has not yet met a real language model, a real web search or a real outcome, and
-the first benchmark found that its rule for going ahead earns less than a plain one in two settings of three. `docs/PROGRESS.md` says what runs;
-`docs/LIMITATIONS.md` says what is not true yet; `docs/NEXT_ACTIONS.md` says what comes next.
+the first benchmark found that its rule for going ahead earns less than a plain one in two settings of three.
+**`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security
+invariants that did not hold, a benchmark that shares the system's most important assumption, and how much of the
+brief is not built. `docs/PROGRESS.md` says what runs; `docs/LIMITATIONS.md` says what is not true yet;
+`docs/NEXT_ACTIONS.md` says what comes next.
 
 ## Try it
 
@@ -78,8 +81,9 @@ worlds a setting (E2): the system goes ahead on fewer than half as many money-lo
 ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
 opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
 and where people differ from the market's average (£847 less), and more only where the world is harsher than the
-ranges say (£95 more). Telling sources apart has not been shown to earn anything. No claim that Morph Hunter is better
-than anything is made here.
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. The benchmark itself is weak
+evidence either way: in its worlds a person can stop after a short trial knowing every true figure, so a wrong start
+costs little (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything is made here.
 
 ## Development
 
@@ -101,6 +105,7 @@ and 24, on Linux and Windows.
 | `docs/adr/` | Architecture decisions, one per file |
 | `docs/RESEARCH_LEDGER.md` | The frontier survey and what it changed |
 | `docs/ROADMAP.md` | Phases |
+| `docs/CRITIQUE.md` | A critical review of the first version against the brief, and the order of repair |
 | `docs/PROGRESS.md` | What is built and how it was checked |
 | `docs/LIMITATIONS.md` | What is not true yet |
 | `docs/EXPERIMENTS.md` | Every measured result, including the ones that went against the system |

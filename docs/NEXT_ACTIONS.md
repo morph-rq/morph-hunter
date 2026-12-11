@@ -11,7 +11,27 @@ Working rules for whoever picks this up:
   recorded as it came out.
 - `npm test` prints only dots: read the exit code, or use `npm run test:verbose`.
 
-## Now: what the first benchmark says to fix
+## Now: the order of repair from the critique
+
+`docs/CRITIQUE.md`, section 8, is the order; its section 9 says which are done. In short:
+
+1. An approval shows everything it covers, or refuses.
+2. The reader stops recording misreadings as confirmed and stops deleting on ordinary sentences.
+3. Forecasts keep their identity.
+4. Yes-or-no evidence: questions, conditions, plans, denials, another subject; and ageing.
+5. Trial gates that see a noisy sample, in the product and, differently modelled, in the benchmark's truth; then a
+   second version of the benchmark with the first kept runnable.
+6. Follow a test through (detail in item 1 of the next list).
+7. A price that only a sales page backs falls back to the usual range instead of stopping the opportunity.
+8. Pooling of evidence with the usual range (detail in item 2 of the next list).
+9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
+10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for
+    unasked writes.
+
+Items 1 to 4 change no benchmark number. Items 5 to 9 do: tune on development seeds only, confirm once on seeds from
+20,001.
+
+## What the first benchmark said to fix (kept for its detail)
 
 Ordered by how much payoff the first run left on the table (E1 and E2 in `docs/EXPERIMENTS.md`). Seeds used so far:
 development 1 to 150, held-out 10,001 to 10,300. The next confirmation run starts at 20,001.

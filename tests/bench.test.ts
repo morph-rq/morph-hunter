@@ -138,7 +138,16 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   assert.equal(s.worlds, 2);
   assert.equal(s.payoff["always-pass"].mean, 0);
   assert.ok(s.payoff.oracle.mean >= s.payoff.hunter.mean);
+  // Every opportunity is counted under exactly one rule, and that rule's verdict is the opportunity's.
+  const items = rows.slice(0, 2).flatMap((r) => r.items);
+  assert.equal(Object.values(s.causes).reduce((a, c) => a + c.n, 0), items.length);
+  for (const item of items) {
+    assert.notEqual(item.cause, "absent");
+    assert.equal(s.causes[item.cause].verdict, item.verdict);
+  }
+  for (const c of Object.values(s.causes)) assert.ok(c.plainLost <= c.plainWent && c.plainWent <= c.n && c.worthIt <= c.n);
   const text = render(s);
+  assert.match(text, /By the rule that decided/);
   assert.match(text, /must be 0/);
   assert.doesNotMatch(text, /NaN|undefined/);
 });

@@ -70,5 +70,13 @@ export type Assessment = {
   /** The test to run first, when the verdict is to test. */
   test: ExperimentValue | null;
   verdict: Verdict;
+  /** Which rule gave the verdict. A label for analysis; the reasons are what a person reads. */
+  cause: Cause;
   reasons: string[];
 };
+
+/** The rule that decided, in the order the rules are tried. */
+export type Cause =
+  | "blocked" | "sales-only" | "open-input" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
+  | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "bar:test" | "bar:no-test"
+  | "stressed-reversible" | "stressed-irreversible" | "clears";

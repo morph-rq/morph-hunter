@@ -2,6 +2,12 @@
 
 The decisions are in `docs/adr/0009-security-invariants.md`. This file is the working checklist and the threat notes.
 
+**Open faults (11 December 2026, `docs/CRITIQUE.md` section 4).** Invariants 2 and 11 do not hold as written: the
+approval card shows a shortened request, so a person can approve something they could not read. Invariant 4 is weaker
+than worded: a figure passes if it matches any number a tool returned, whatever its sign or sentence. Invariant 9
+classes some IPv6 forms that carry a private IPv4 address as public. A model's unasked write to a workspace file
+cannot be undone from the log. This note is removed, line by line, as each is fixed with a test.
+
 ## Invariants (enforced in code; the test that holds each is named)
 
 | # | Invariant | Where | Test |

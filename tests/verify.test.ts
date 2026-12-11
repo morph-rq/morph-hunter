@@ -45,6 +45,7 @@ const audits = (a: Assessment, severity?: string): string[] => a.findings.filter
 test("with an input nobody has a value for, nothing is simulated and no figure is invented", () => {
   const a = camera(new World(null)).run();
   assert.equal(a.verdict, "insufficient-evidence");
+  assert.equal(a.cause, "open-input");
   assert.equal(a.sim, null);
   assert.equal(a.valuation, null);
   assert.ok(a.open.includes("rate"));
@@ -57,6 +58,7 @@ test("a small, reversible opportunity with two independent price sources is wort
   report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
   const a = camera(w).run(withCost);
   assert.equal(a.verdict, "pursue-staged");
+  assert.equal(a.cause, "stressed-reversible", "it does not hold under the pessimist's inputs, and the first stage can be undone");
   assert.equal(a.bar.tier, 0);
   assert.ok(a.bar.met);
   assert.ok(a.bar.stake !== null && a.bar.stake > 0, "time put in before the first exit is a stake");
@@ -84,6 +86,7 @@ test("an attractive figure only a seller vouches for is neither accepted nor tak
   const a = camera(w).run(withCost);
   assert.ok(a.sim!.summary.meanNpv > 5000, "on the seller's figure it looks excellent");
   assert.equal(a.verdict, "insufficient-evidence");
+  assert.equal(a.cause, "sales-only");
   assert.ok(audits(a, "block").includes("promotional-only"));
   assert.ok(!a.bar.met);
 });
@@ -95,6 +98,7 @@ test("a condition that ends the opportunity, confirmed by a credible source, rej
   report(w, "rental.cinema-camera-kit.listing_banned", "platform.example", "official", undefined, "boolean");
   const a = camera(w).run(withCost);
   assert.equal(a.verdict, "reject");
+  assert.equal(a.cause, "blocked");
   assert.match(a.reasons[0], /ends it appears to hold/);
 });
 
@@ -129,6 +133,7 @@ test("with real money at stake, one source per price is not enough, and the chea
   assert.equal(a.bar.tier, 1);
   assert.ok(!a.bar.met);
   assert.equal(a.verdict, "test-first");
+  assert.ok(a.cause === "test:bar" || a.cause === "bar:test", a.cause);
   assert.ok(a.test && a.bar.gapQuantities.includes(a.test.measures));
   assert.ok(a.test!.cost < a.bar.stake!);
 });
@@ -137,6 +142,7 @@ test("a second independent source for each price clears the bar", () => {
   const a = resale(TRADER, true);
   assert.ok(a.bar.met, a.bar.gaps.join("; "));
   assert.equal(a.verdict, "pursue-staged");
+  assert.equal(a.cause, "clears");
 });
 
 test("stock that ties up more money than the person has is rejected", () => {
@@ -162,6 +168,7 @@ test("an opportunity that rests on a rule nobody has confirmed is watched, not s
   const a = rule(900, false);
   assert.ok(a.valuation!.certaintyEquivalent > 0);
   assert.equal(a.verdict, "monitor");
+  assert.equal(a.cause, "enabler-unconfirmed");
   assert.ok(audits(a, "warn").includes("enabler"));
   assert.notEqual(rule(900, true).verdict, "monitor");
 });
@@ -171,6 +178,7 @@ test("work that pays less than the person's time is rejected whatever the rule d
     const a = rule(150, confirmed);
     assert.ok(a.sim!.summary.meanNpv < 0);
     assert.equal(a.verdict, "reject");
+    assert.equal(a.cause, "not-worth-it");
   }
 });
 

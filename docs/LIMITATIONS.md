@@ -29,6 +29,28 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   when people differ from the average.
 - **Payoff forecasts are too high when the world is worse than the usual ranges.**
 
+## Found by the critique (`docs/CRITIQUE.md`), open until its section 9 says otherwise
+
+- **A trial is taken to reveal everything.** The simulator's stage gates decide on the true value of every input, so
+  every range, stake and first-stage forecast assumes a short trial tells the person their long-run figures exactly.
+  The benchmark's truth makes the same assumption, which makes a wrong start cheap there and both recorded runs weak
+  evidence about the verdict rule.
+- **The reader records misreadings as confirmed.** A mortgage, a grocery budget, money lost or spent, a pension, a
+  spouse's trade and a car that was sold have each been recorded as the person's savings, skill or asset. Ordinary
+  sentences that mention a thing with "don't have", "sold" or "drop" delete it from the profile.
+- **Yes-or-no evidence is read by nearby words.** A question, a condition, a plan, a denial or a sentence about
+  something else can support or refute a claim. These claims never age.
+- **The usual range barely counts against one page,** and a result described as "widened to cover both" can contain
+  neither.
+- **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
+- **Forecasts made on one day for two things from one template are stored as one.**
+- **An approval card shows the first 600 characters of a request body** and not its content type.
+- **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever
+  the sign or the sentence.
+- **Some IPv6 forms that carry a private IPv4 address are classed as public.**
+- **Most audit findings change no verdict;** the value-of-information estimate has a floor above zero near a break-even
+  payoff.
+
 ## Never exercised outside tests
 
 - No real language model. The providers were tested against local stand-in servers. Unknown: how real servers shape

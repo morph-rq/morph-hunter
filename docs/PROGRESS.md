@@ -3,7 +3,25 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-11. Critique of the first run
+
+Branch `claude/review-and-refine`, pull request #2, stacked on #1.
+
+- `docs/CRITIQUE.md`: the first version reviewed against the brief by the author and by an independent reviewer who
+  was not given the author's conclusions. Every finding marked "reproduced" there was run again before it was written
+  down. Its last section tracks which findings are fixed.
+- The verdict rule labels which of its branches decided (`Assessment.cause`); the benchmark reports, per branch,
+  where the plain rule went ahead and the system did not. Verified: the development run with the label equals E1 in
+  every other number (`bench/records/track-a-dev-by-rule-seeds-1-150.txt`), so no decision changed; tests in
+  `tests/verify.test.ts` and `tests/bench.test.ts`.
+- Nothing else in the product changed in this entry. The fixes follow, each with a test that fails on the first
+  version, in the order given in `docs/CRITIQUE.md`, section 8.
+
 ## 2026-12-11. First run: the vertical slice, end to end
+
+**Read `docs/CRITIQUE.md` beside this entry.** Several things described below as working have faults found after it
+was written: the reader records misreadings as confirmed, yes-or-no evidence is read by nearby words, forecasts made
+on one day can overwrite each other, and the approval card can hide part of what is approved.
 
 Branch `claude/vertical-slice`, pull request #1. 349 tests pass (`npm test`), the type check is clean
 (`npm run check`), and CI runs both on Node 22 and 24, on Linux and Windows.
