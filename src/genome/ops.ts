@@ -343,7 +343,7 @@ function prefixKeys(
 /** How alike two genomes are in what they are, from 0 to 1. Used to keep the candidate set varied. */
 export function similarity(a: Genome, b: Genome): number {
   const features = (g: Genome): Set<string> => new Set([
-    `m:${g.mechanism.kind}`, `d:${g.domain}`, `t:${g.lineage.template ?? ""}`,
+    `m:${g.mechanism.kind}`, `d:${g.domain}`, `t:${g.lineage.template?.split(":")[0] ?? ""}`,
     ...g.requirements.map((r) => `r:${r.tag}`), ...claimKeys(g).map((k) => `c:${k}`),
   ]);
   const fa = features(a), fb = features(b);
