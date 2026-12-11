@@ -13,10 +13,12 @@ Working rules for whoever picks this up:
 
 ## Now: what the first benchmark says to fix
 
-Ordered by how much payoff the first run left on the table (E1 in `docs/EXPERIMENTS.md`).
+Ordered by how much payoff the first run left on the table (E1 and E2 in `docs/EXPERIMENTS.md`). Seeds used so far:
+development 1 to 150, held-out 10,001 to 10,300. The next confirmation run starts at 20,001.
 
 1. **Follow a test through.** The system often answers `test-first` or `insufficient-evidence` on opportunities that
-   were worth taking, and nothing can happen next: there is no way to record what a small test showed.
+   were worth taking (48, 45 and 19 of them in the three held-out settings), and nothing can happen next: there is no
+   way to record what a small test showed.
    - Product: an outcome of a test becomes evidence (`user`/`experiment` basis) that updates the genome's quantity by
      the same pooling rules, through the session, the CLI, the server and the MCP server.
    - Benchmark: a two-step score. When the verdict is `test-first`, the person pays the test's cost, sees a noisy
@@ -26,14 +28,17 @@ Ordered by how much payoff the first run left on the table (E1 in `docs/EXPERIME
    outcome. Where people differ from the average, the true value was inside the stated 10–90% range 49% of the time.
    Add a between-person spread to the range for a quantity taken from market pages (a prior per quantity kind, later
    learned from resolved forecasts), and keep the market's own uncertainty separate from it.
-3. **Decide what the verdict rule is for.** On payoff in pounds the audits and the evidence bar earned no more than
-   "go ahead when the simulated average is positive". Either the caution buys something a person values (fewer and
+3. **Decide what the verdict rule is for.** On payoff in pounds the audits and the evidence bar earned less than
+   "go ahead when the simulated average is positive" in two settings of three, and the system with every page trusted
+   earned the same as the system. Either the caution buys something a person values (fewer and
    smaller losses), in which case the benchmark needs a score that prices risk (the person's own utility of wealth,
    and the worst outcomes), or the rule is too strict. Measure both: add the utility score and a `ce-positive` rival
    (certainty equivalent above zero, no audits), then look at which audits and which parts of the bar turn good
-   opportunities away.
+   opportunities away. Do not tilt the benchmark toward the system while doing it: a change to how worlds are made
+   is recorded as a new benchmark version with the old one kept runnable.
 4. **Forecasts when the world is worse than the usual ranges.** In the harsh setting the real payoff fell below the
-   5–95% range 30% of the time. Widen assumption-based ranges where no evidence was found, and let the resolved
+   5–95% range a third of the time (30% in E1, 34% in E2), and the stated chance of a loss scored worse than quoting
+   the base rate. Widen assumption-based ranges where no evidence was found, and let the resolved
    forecasts recalibrate them (the registry and the calibration code exist; nothing feeds back yet).
 5. **The profile reader's vocabulary.** Without a model, assets and skills are recognised from fixed word lists
    ("video editor" is read as two skills; a kiln, a workshop or a licence is not seen). Take unknown nouns after

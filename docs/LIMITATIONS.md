@@ -15,9 +15,14 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 
 ## What the first benchmark showed (E1 and E2 in `docs/EXPERIMENTS.md`)
 
-- **The system's caution has not been shown to pay.** On generated worlds its rule for going ahead earned no more
-  than "go ahead when the simulated average is positive", and less where a person's own figures differ from the
-  market's.
+- **The system's rule for going ahead loses to a plain one in two settings of three.** On held-out generated worlds
+  it earned £229 a world less than "go ahead when the simulated average is positive" where the usual ranges describe
+  the world, £847 less where people differ from the market's average, and £95 more where the world is harsher than
+  the ranges. It halves the number of money-losing go-aheads; the score, a plain sum of pounds, gives that no credit,
+  and no score that prices risk as the person would has been built.
+- **Telling sources apart has not been shown to earn anything.** The system with every page trusted earned the same
+  in every setting. It does stay off opportunities whose only price is on a sales page (8 of 96, against 73 of 96 for
+  a spreadsheet that takes figures as printed).
 - **A test cannot be followed through.** The product can recommend a small test and value it, and has no way to take
   the result back in. `test-first` and `insufficient-evidence` are dead ends today.
 - **The market's average stands in for the person's own figure.** Ranges for inputs taken from pages are too narrow

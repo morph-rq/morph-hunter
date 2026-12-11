@@ -45,10 +45,13 @@ Try it: `npm run hunter -- demo`. Nothing to configure, no model, no network.
 | `src/cli` | `hunter demo`, `chat`, `hunt`, `forecasts`, `resolve`, `verify-log`, `serve`, `mcp`, `bench` |
 
 **Benchmark.** Track A (`bench/`): generated worlds with a known truth, six rivals, three settings. The results are in
-`docs/EXPERIMENTS.md` (E1 development, E2 held-out). In short, on generated worlds: the system halves the number of
-money-losing go-aheads and is hard to fool with a sales page, but its caution earns no more than "go ahead when the
-simulated average is positive", and less where a person's own figures differ from the market's. That is the first
-thing to fix (`docs/NEXT_ACTIONS.md`).
+`docs/EXPERIMENTS.md` (E1 on 150 development worlds, E2 on 300 held-out worlds, each in three settings). In short, on
+generated worlds: the system halves the number of money-losing go-aheads and is hard to fool with a sales page, but
+its rule for going ahead earns less than "go ahead when the simulated average is positive" in two settings of three
+(£229 and £847 a world less on held-out seeds) and more only where the world is harsher than the usual ranges (£95
+more). Weighting sources showed no gain in payoff. The opportunities it gives up sit in the two verdicts that end in
+"test this first" and "not enough evidence", which nothing can yet follow through. That is the first thing to fix
+(`docs/NEXT_ACTIONS.md`).
 
 **Checked, and how.**
 

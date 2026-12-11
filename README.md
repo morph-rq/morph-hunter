@@ -6,7 +6,7 @@ its updating of beliefs in code, and is allowed to conclude that nothing clears 
 
 **Status (11 December 2026): first run.** The path from a person's words to a checked report runs end to end, with
 349 tests and a first benchmark. It has not yet met a real language model, a real web search or a real outcome, and
-the first benchmark found that its caution does not yet pay for itself. `docs/PROGRESS.md` says what runs;
+the first benchmark found that its rule for going ahead earns less than a plain one in two settings of three. `docs/PROGRESS.md` says what runs;
 `docs/LIMITATIONS.md` says what is not true yet; `docs/NEXT_ACTIONS.md` says what comes next.
 
 ## Try it
@@ -73,11 +73,13 @@ the tool declares that it only reads. A tool server is given a short list of sys
 ## What has been measured
 
 One benchmark, on generated worlds whose truth follows the system's own formulas (`docs/EXPERIMENTS.md`). It shows
-how the decisions behave when the model's shape is right; it shows nothing about real markets. So far: the system
-goes ahead on fewer than half as many money-losing opportunities as a plain "go ahead if the average is positive"
-rule and is rarely taken in by a sales page, but it passes on enough good opportunities that it earns no more, and
-less where a person's own figures differ from the market's. No claim that Morph Hunter is better than anything is
-made here.
+how the decisions behave when the model's shape is right; it shows nothing about real markets. On 300 held-out
+worlds a setting (E2): the system goes ahead on fewer than half as many money-losing opportunities as a plain "go
+ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
+opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
+and where people differ from the market's average (£847 less), and more only where the world is harsher than the
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. No claim that Morph Hunter is better
+than anything is made here.
 
 ## Development
 

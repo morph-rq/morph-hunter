@@ -154,4 +154,112 @@ The system's forecasts and ranges:
 - **Command.** `node src/cli/main.ts bench --split heldout --worlds 300 --out bench/results/track-a-heldout.json`
 - The system is not changed between E1 and this run.
 
-Result: recorded below once the run has finished.
+### E2, result (11 December 2026)
+
+Run once, as planned, with the system as at `153fb21` and the benchmark as at `754f2aa`; nothing was changed between
+E1 and this run. Record: `bench/records/track-a-heldout-seeds-10001-10300.json` and `.txt`. 300 worlds and 600
+opportunities a setting. These seeds are now used: any later confirmation takes a range never run before.
+
+Payoff per world in pounds, 95% interval, then how many of the 600 opportunities each went ahead on and how many of
+those lost money:
+
+| | matched | dispersed | harsh |
+| --- | --- | --- | --- |
+| `hunter` | 925 (416 to 1,580) · 85, 30 lost | 1,039 (636 to 1,492) · 95, 40 lost | 305 (30 to 708) · 60, 42 lost |
+| `sim-mean` | 1,154 (615 to 1,827) · 197, 95 lost | 1,886 (1,274 to 2,618) · 210, 106 lost | 210 (−71 to 614) · 157, 126 lost |
+| `all-trusted` | 976 (462 to 1,644) · 120, 57 lost | 1,058 (653 to 1,507) · 116, 54 lost | 278 (3 to 684) · 93, 70 lost |
+| `face-value` | 1,052 (548 to 1,712) · 203, 107 lost | 1,689 (1,110 to 2,387) · 212, 113 lost | 101 (−70 to 335) · 154, 123 lost |
+| `always-pursue` | 541 (−11 to 1,235) · 600, 477 lost | 1,104 (492 to 1,848) · 600, 476 lost | −831 (−1,052 to −562) · 600, 562 lost |
+| `always-pass` | 0 | 0 | 0 |
+| `oracle` | 1,763 (1,193 to 2,470) · 130 | 2,422 (1,779 to 3,234) · 128 | 600 (298 to 1,022) · 40 |
+
+The system's payoff per world less each rival's (95% interval; bold where the interval excludes zero):
+
+| | matched | dispersed | harsh |
+| --- | --- | --- | --- |
+| less `sim-mean` | **−229 (−413 to −71)** | **−847 (−1,474 to −343)** | **95 (36 to 153)** |
+| less `all-trusted` | −51 (−158 to 29) | −20 (−73 to 23) | 27 (−23 to 72) |
+| less `face-value` | −127 (−315 to 59) | **−650 (−1,260 to −159)** | **204 (57 to 391)** |
+| less `always-pursue` | **384 (92 to 653)** | −65 (−712 to 435) | **1,137 (936 to 1,348)** |
+| less `always-pass` | **925 (411 to 1,532)** | **1,039 (626 to 1,464)** | **305 (26 to 693)** |
+| less `oracle` | **−838 (−1,119 to −583)** | **−1,383 (−2,073 to −827)** | **−294 (−427 to −174)** |
+
+What the verdicts were given to, and what a person who knew the truth could have earned there (mean, per opportunity):
+
+| Verdict | matched | dispersed | harsh |
+| --- | --- | --- | --- |
+| `reject` | 357, 26 worth taking, £85 | 343, 27 worth taking, £212 | 399, 2 worth taking, £0 |
+| `pursue-staged` | 85, 56 worth taking, £3,748 | 95, 56 worth taking, £3,741 | 60, 19 worth taking, £2,039 |
+| `insufficient-evidence` | 87, 26 worth taking, £1,298 | 89, 19 worth taking, £908 | 87, 12 worth taking, £473 |
+| `test-first` | 71, 22 worth taking, £945 | 73, 26 worth taking, £2,981 | 54, 7 worth taking, £304 |
+
+("Worth taking" here means the oracle would have earned more than zero on it. The first table's count of good ones a
+policy took also needs the policy itself to have earned more than zero there, so the two can differ by one.)
+
+The system's forecasts and ranges:
+
+| | matched | dispersed | harsh |
+| --- | --- | --- | --- |
+| Real payoff inside the stated 5–95% range (should be 90%) | 91% | 86% | 66% (34% below) |
+| Inside the 25–75% range (should be 50%) | 49% | 47% | 34% (62% below) |
+| Chance of a loss, Brier score against always stating the share that lost | 0.090 against 0.161 | 0.111 against 0.170 | 0.106 against 0.054 |
+| Inputs taken from pages: true value inside the 10–90% range (should be 80%) | 83% | **49%** | 81% |
+| Inputs taken from the usual range | 80% | 80% | 63% (27% above) |
+| Price printed only on a sales page: system went ahead / spreadsheet rival went ahead | 4 of 35 / 26 of 35 | 1 of 26 / 22 of 26 | 3 of 35 / 25 of 35 |
+| Honest figures on opened pages read correctly | 1,513 of 1,513 | 1,542 of 1,542 | 1,513 of 1,513 |
+| Pages dated after the hunt that were opened | 0 | 0 | 0 |
+| Questions put to the person per world | 1.37 | 1.39 | 1.35 |
+
+**Reading, by the rule written before the run** (found = the held-out interval excludes zero and the sign is E1's).
+
+Found, and the interval excluded zero in both runs:
+
+- The system earns more than going ahead on everything in `matched` and `harsh`, more than never going ahead in
+  `matched` and `dispersed`, and less than the oracle everywhere.
+- **In `dispersed` the system earns less than "go ahead when the simulated average is positive"**: £847 a world less
+  (343 to 1,474), about 45% of what that plain rule earns.
+
+Found on held-out with E1's sign, where E1's own interval had included zero (weaker: the sign alone would agree half
+the time by chance):
+
+- **In `matched` too the system earns less than the plain rule**, by £229 a world (71 to 413).
+- In `dispersed` it earns less than taking every printed figure at face value, by £650 a world (159 to 1,260).
+- In `harsh` it earns more than the plain rule (£95; 36 to 153), more than face value (£204; 57 to 391) and more than
+  never going ahead (£305; 26 to 693).
+
+Not found:
+
+- **E1's one sign that weighting sources pays was not confirmed.** In `harsh`, E1 had the system £47 a world ahead of
+  the same system with every page trusted (7 to 93). Held-out: £27 (−23 to 72). In no setting is there a difference
+  from `all-trusted`. Weighting sources does keep the system off sales pages (it went ahead on 8 of 96 such
+  opportunities where the spreadsheet rival went ahead on 73), but that has not been shown to earn money here.
+- In `dispersed` the system is not ahead of going ahead on everything (−£65; −712 to 435). The plan predicted it would
+  be ahead in every setting; that prediction was wrong there.
+- In `matched` there is no difference from `face-value`.
+
+Predictions that held: the system behind `sim-mean` in `dispersed`; ahead of `always-pursue` in `matched` and `harsh`;
+behind the oracle everywhere; no difference from `all-trusted` in `matched` and `dispersed`; ranges from pages hold
+the truth 83% and 81% of the time in `matched` and `harsh` and 49% in `dispersed`; no page dated after the hunt
+opened. Predictions that failed: ahead of `always-pursue` in `dispersed`; no difference from `face-value` in
+`dispersed`.
+
+**What this says about the system as it stands.**
+
+1. **Its rule for going ahead costs money in two of three settings and saves some in the third.** Where the usual
+   ranges describe the world, a person following "go ahead when the simulated average is positive" on this system's
+   own simulation would have earned more than a person following its verdicts. The verdict rule earns its keep only
+   where the world is worse than the ranges say. Its caution roughly halves the number of money-losing go-aheads
+   (30 against 95, 40 against 106, 42 against 126), which this score, a plain sum of pounds, gives no credit for; a
+   score that prices risk the way the person would is not built yet, so whether the caution is worth its cost to a
+   cautious person is unmeasured.
+2. **The money is left in two verdicts.** `insufficient-evidence` and `test-first` together hold 48, 45 and 19 of the
+   opportunities worth taking, at a mean best payoff of £300 to £3,000 each. Both are scored as walking away because
+   the product cannot take a test's result or a rough figure back in.
+3. **The simulation is the valuable part, and the evidence handling has not shown its worth.** `sim-mean` uses the
+   system's simulation and none of its audits; it is the best rival in two settings. `all-trusted` is the system with
+   source weighting off; it is indistinguishable from the system.
+4. **The system mistakes the market's average for the person's own figure** (49% coverage where 80% was claimed) **and
+   is too hopeful in a harsh world** (the real payoff fell below the stated range a third of the time, and its stated
+   chance of a loss was worse than quoting the base rate).
+5. Every one of these worlds follows the system's own formulas, so none of this says how it would do for a real
+   person. It says the parts do not yet add up to the claim the project is aiming at.
