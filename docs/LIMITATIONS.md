@@ -35,16 +35,21 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   every range, stake and first-stage forecast assumes a short trial tells the person their long-run figures exactly.
   The benchmark's truth makes the same assumption, which makes a wrong start cheap there and both recorded runs weak
   evidence about the verdict rule.
-- **The reader records misreadings as confirmed.** A mortgage, a grocery budget, money lost or spent, a pension, a
-  spouse's trade and a car that was sold have each been recorded as the person's savings, skill or asset. Ordinary
-  sentences that mention a thing with "don't have", "sold" or "drop" delete it from the profile.
+- **The reader is still a list of words and patterns, English only.** The misreadings the critique reproduced are
+  fixed and held by tests (a debt, a cost, a loss, a pension, another person's money or trade, a thing sold or rented
+  from someone are no longer recorded; an ordinary sentence no longer deletes anything). What it reads it still marks
+  confirmed, so a new misreading would be recorded as the person's own word. It now also misses true things it used
+  to catch by accident: "I spent £4,000 on a camera" records no camera, "my wife and I are both accountants" no
+  skill, and "I sold my car and bought a van" removes nothing (the van is recorded, the car stays until the person
+  says so in a sentence of its own).
 - **Yes-or-no evidence is read by nearby words.** A question, a condition, a plan, a denial or a sentence about
   something else can support or refute a claim. These claims never age.
 - **The usual range barely counts against one page,** and a result described as "widened to cover both" can contain
   neither.
 - **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
 - **Forecasts made on one day for two things from one template are stored as one.**
-- **An approval card shows the first 600 characters of a request body** and not its content type.
+- **A request for a yes that would run past 4,000 characters is refused, not shown in part.** A long form or a long
+  argument to a connected server's tool has to be sent in pieces that each fit.
 - **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever
   the sign or the sentence.
 - **Some IPv6 forms that carry a private IPv4 address are classed as public.**

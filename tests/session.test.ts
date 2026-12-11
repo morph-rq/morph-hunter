@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Session, readNumbers, spokenNumbers } from "../src/session/session.ts";
+import { Session, asksToForget, readNumbers, spokenNumbers } from "../src/session/session.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { fixedClock } from "../src/store/log.ts";
 import { decisionInputs } from "../src/profile/profile.ts";
@@ -201,6 +201,44 @@ test("a recommendation is not made on time that was counted as free", async () =
   assert.ok(!next.questions.some((q) => q.id === "profile:income.hourly"));
   assert.ok(next.questions.some((q) => q.id.startsWith("input:")), "the other question is still open");
   assert.doesNotMatch(service().reasons.join(" "), /your time as free/);
+});
+
+test("only a short message that asks for it removes something from the profile", async () => {
+  // Each of the first three removed the camera before 11 December 2026 (docs/CRITIQUE.md, fault 2).
+  const holds = (s: Session): string[] => s.store.profile.resources.map((r) => r.tag).sort();
+  for (const ordinary of [
+    "I don't have much experience renting out a camera, is that a problem?",
+    "I have sold cameras before, so I know the market.",
+    "Drop the savings idea for a moment, what about the camera?",
+    "Forget the camera idea, I'd rather hear about the bookkeeping one.",
+    "I don't have time for the camera thing this month.",
+    "My rent went up so I now pay £1,400 a month.",
+  ]) {
+    const s = open();
+    await s.say(BOOKKEEPER);
+    const before = holds(s);
+    assert.ok(before.includes("asset.camera"));
+    const turn = await s.say(ordinary);
+    assert.deepEqual(holds(s), before, ordinary);
+    assert.doesNotMatch(turn.text, /^Removed/, ordinary);
+  }
+  assert.equal(asksToForget("forget the camera"), "the camera");
+  assert.equal(asksToForget("Please remove my van from my profile."), "my van");
+  assert.equal(asksToForget("Forget that I have a camera"), "a camera");
+  assert.equal(asksToForget("I no longer have the van."), "van");
+  assert.equal(asksToForget("I sold my car last year."), "car");
+  assert.equal(asksToForget("Actually, I don't own a camera any more"), "camera");
+  assert.equal(asksToForget("Drop the camera from what you know about me"), "the camera");
+  assert.equal(asksToForget("I sold my car and bought a van."), null, "more than one thing is said: read it, do not delete on it");
+  assert.equal(asksToForget("Should I forget the camera?"), null);
+  assert.equal(asksToForget("forget it"), null);
+
+  const s = open();
+  await s.say(BOOKKEEPER);
+  const sold = await s.say("I sold my camera last year.");
+  assert.match(sold.took[0], /^Removed: camera\./);
+  assert.ok(!holds(s).includes("asset.camera"));
+  assert.ok(holds(s).length > 0, "the time in the sentence removes nothing else");
 });
 
 test("skipping a question means it is not asked again, and forgetting removes what rests on it", async () => {

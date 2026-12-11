@@ -59,6 +59,51 @@ test("what the person does not have is not recorded", () => {
   assert.deepEqual(tags("I never want to do cold calling or hold inventory."), ["constraint.no-inventory", "constraint.no-selling"]);
 });
 
+test("a figure, a thing or a trade is recorded only when the sentence says it is the person's own", () => {
+  // Each of these was recorded as confirmed before 11 December 2026 (docs/CRITIQUE.md, fault 2).
+  // Money owed, spent, lost, locked away or paid out regularly is not money to put into an idea.
+  assert.deepEqual(tags("I have a £200,000 mortgage and £3,000 in savings."), ["capital.liquid"]);
+  assert.equal(one("I have a £200,000 mortgage and £3,000 in savings.", "capital.liquid")!.value, 3000);
+  assert.deepEqual(tags("I'm a nurse. I owe £9,000 on my credit card and have no savings."), ["skill.medical"]);
+  assert.deepEqual(tags("I have a budget of £50 a week for groceries."), []);
+  assert.deepEqual(tags("I lost £2,000 in savings to a scam."), []);
+  assert.deepEqual(tags("I spent £4,000 on a camera I have never used."), []);
+  assert.deepEqual(tags("I charge £35 an hour but am fully booked; I have £20,000 invested in my pension."), ["income.hourly"]);
+  assert.deepEqual(tags("My rent went up so I now pay £1,400 a month."), []);
+  assert.deepEqual(tags("My rent is £900 a month and I have 5 hours a week."), ["time.weekly"]);
+  assert.deepEqual(tags("My brother has £50,000 in savings."), []);
+  // A limit on losses is read only where the amount is what would be lost.
+  assert.deepEqual(tags("I'd lose my job if I spent more than £500 on this."), []);
+  assert.deepEqual(tags("I can't afford to lose £500."), ["risk.low"]);
+  assert.equal(one("I can risk up to £800 on this.", "risk.affordable-loss")!.value, 800);
+  // A thing sold, lost or rented from someone is not the person's to use.
+  assert.deepEqual(tags("I sold my car last year. I have no garage."), []);
+  assert.deepEqual(tags("I used to have a van but it was stolen."), []);
+  assert.deepEqual(tags("I have a house I rent from a landlord."), []);
+  assert.deepEqual(tags("I have a spare room I rent out."), ["asset.space.room"]);
+  // Someone else's trade, a trade denied and a trade still being learned are not skills the person has.
+  assert.deepEqual(tags("My wife is an accountant and I am good at listening."), []);
+  assert.deepEqual(tags("I'm not a programmer but I'm learning python."), []);
+  assert.deepEqual(tags("I paid £500 for a course on marketing."), []);
+  assert.deepEqual(tags("I am growth-minded and have experience with customers who hate me."), []);
+  assert.deepEqual(tags("My wife is a nurse and I am an accountant."), ["skill.bookkeeping"]);
+  assert.equal(one("My partner and I have £5,000 saved.", "capital.liquid")!.value, 5000);
+  // A decimal comma is a decimal: one and a half hours, not five.
+  assert.equal(one("I have 1,5 hours a week.", "time.weekly")!.value, 1.5);
+  assert.equal(one("I can give it 2.5 hours a day.", "time.weekly")!.value, 12.5);
+
+  // What these rules must not cost: plain statements still read as before.
+  assert.equal(one("I have about $8,000 in savings.", "capital.liquid")!.value, 8000);
+  assert.equal(one("I can invest up to €2,000.", "capital.liquid")!.value, 2000);
+  assert.equal(one("I've got £1,500 set aside for this.", "capital.liquid")!.value, 1500);
+  assert.equal(one("I have a budget of £3,000 for this.", "capital.liquid")!.value, 3000);
+  assert.equal(one("I earn £2,400 a month.", "income.monthly")!.value, 2400);
+  assert.equal(one("I work as a developer for $120k a year and have 2 hours a day free.", "income.monthly")!.value, 10000);
+  assert.equal(one("My job pays £30,000 a year.", "income.monthly")!.value, 2500);
+  assert.ok(one("I'm a programmer and I know python.", "skill.software"));
+  assert.ok(one("I have a van and a camera.", "asset.vehicle.van"));
+});
+
 test("the profile keeps confirmed apart from inferred, survives a restart and honours a removal", () => {
   const log = new EventLog(null, fixedClock("2026-01-01T00:00:00Z"));
   const store = new ProfileStore(log);

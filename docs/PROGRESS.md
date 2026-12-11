@@ -3,6 +3,19 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-11. Repairs from the critique
+
+Branch `claude/review-and-refine`, pull request #2. Each repair has a test that fails on the first version.
+
+- **An approval shows the whole request or is not asked.** The approval builds its own text from the call's
+  arguments, every character, with hidden characters spelled out; past 4,000 characters the call is refused and the
+  model is told why. A tool supplies one line saying what it would do and nothing else. Verified: `tests/harness.test.ts`,
+  `tests/mcp.test.ts`, `tests/web.test.ts`.
+- **What the person says about themselves.** A figure is their money to use only when the clause says they hold it; a
+  thing is theirs only when it was not sold, lost or rented from someone; a trade is theirs only when the clause is
+  about them and does not deny it. Only a short message that asks for it removes anything from the profile.
+  Verified: `tests/profile.test.ts` (27 sentences, each wrong before), `tests/session.test.ts`.
+
 ## 2026-12-11. Critique of the first run
 
 Branch `claude/review-and-refine`, pull request #2, stacked on #1.

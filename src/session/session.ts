@@ -146,6 +146,39 @@ const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9][a-z
 const ASKS = /^(why|what|how|when|where|who|which|can|could|do|does|did|is|are|should|would|tell|show|more|explain|open)\b|\?\s*$/i;
 const STOP = new Set(["the", "your", "you", "can", "tell", "what", "how", "many", "much", "per", "for", "and", "that", "are", "with", "could", "this", "give", "worth", "about", "more", "not", "why", "did", "reject", "rejected", "idea", "show", "full", "out", "rent"]);
 
+/**
+ * Does this message ask for something to be taken out of the profile, and what? Removing is the one thing a
+ * sentence can do here that the next sentence cannot undo by itself, so only a whole short message that says so
+ * counts: "forget the camera", "remove my van from my profile", "I no longer have the van", "I sold my car last
+ * year". A question, a sentence with more to it, or talk about an idea ("drop the savings idea") is not a removal,
+ * and is read like any other message.
+ */
+export function asksToForget(message: string): string | null {
+  const t = message.trim();
+  if (t.includes("?")) return null;
+  const fromProfile = /\s+from\s+(?:my\s+profile|(?:the\s+)?list|what\s+you\s+(?:know|hold|have)(?:\s+(?:about|on)\s+me)?)$/i;
+  const when = /\s+(?:any\s?more|any\s+longer|now|yesterday|today|recently|already|(?:last|this)\s+(?:week|month|year|summer|winter|spring|autumn)|(?:a\s+(?:while|week|month|year)|ages|(?:\d+|two|three|a\s+few)\s+(?:days|weeks|months|years))\s+ago|in\s+(?:19|20)\d\d)$/i;
+  const short = (what: string, most: number): string | null => {
+    let w = what.trim().replace(/[.!]+$/, "").replace(fromProfile, "");
+    for (let again = true; again; ) { const next = w.replace(when, ""); again = next !== w; w = next; }
+    if (w === "" || /[,;:]/.test(w) || w.split(/\s+/).length > most) return null;
+    return w;
+  };
+  const command = /^(?:please\s+)?(?:forget|remove|delete)\s+(?:about\s+|that\s+(?:i|we)\s+(?:have|own|had)\s+)?(.+)$/i.exec(t);
+  if (command) {
+    // "forget the camera idea" and "forget it, what about the van" are talk about what was proposed, not about what the person has.
+    if (/\b(?:ideas?|plans?|options?|suggestions?|opportunit(?:y|ies)|it|that|this|one|ones|them|those)\b/i.test(command[1])) return null;
+    return short(command[1], 5);
+  }
+  const drop = /^(?:please\s+)?(?:drop|take)\s+(.+)$/i.exec(t);
+  if (drop && fromProfile.test(drop[1].replace(/[.!]+$/, ""))) return short(drop[1].replace(/\s+(?:out|off)$/i, ""), 5);
+  const none = /^(?:actually,?\s+)?(?:i|we)\s+(?:no\s+longer|don['’]t|do\s+not)\s+(?:have|own)\s+(?:(?:a|an|my|our|the|any|that)\s+)?(.+)$/i.exec(t)
+    ?? /^(?:actually,?\s+)?(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|already\s+)?(?:sold|lost|scrapped|given\s+away|gave\s+away|got\s+rid\s+of)\s+(?:my|our|the|that)\s+(.+)$/i.exec(t);
+  // "I don't have much experience…", "I don't have time for that" say something else.
+  if (none && !/\b(?:much|many|enough|experience|time|idea|clue|problem|issue|preference|plans?)\b/i.test(none[1])) return short(none[1], 3);
+  return null;
+}
+
 export class Session {
   readonly log: EventLog | null;
   readonly store: ProfileStore;
@@ -251,8 +284,8 @@ export class Session {
     if (/\bwhat (do|did) you (know|have|hold|assume)\b.*\b(me|my)\b|^(show )?(me )?(my )?profile$/i.test(text)) return this.showProfile();
     if (/\b(forecasts?|predict(ed|ions?)?)\b/i.test(text) && /\b(what|show|list|how)\b/i.test(text)) return this.showForecasts();
 
-    const forget = /^(?:please )?(?:forget|remove|delete|drop)\b(?: about| that)?(.*)$/i.exec(text) ?? /\b(?:i (?:no longer|don['’]t|do not) (?:have|own)|i(?:['’]ve| have)? sold)\b(.*)$/i.exec(text);
-    if (forget) return this.forget(forget[1], onStep);
+    const gone = asksToForget(text);
+    if (gone !== null) return this.forget(gone, onStep);
 
     const detail = /^(?:tell me )?more (?:about|on) (.+)$/i.exec(text) ?? /^why (?:not|did you (?:reject|drop|rule out)|is|isn['’]t)\b(.*)$/i.exec(text) ?? /^(?:show|open|explain) (?:me )?(.+?)(?: in full)?$/i.exec(text);
     if (detail && this.last) {
