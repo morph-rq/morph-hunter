@@ -181,6 +181,8 @@ export type ApprovalBlock = {
   /** Hash of the exact payload the yes would cover. */
   payloadHash: string;
   status: "waiting" | "approved" | "declined" | "expired";
+  /** After a yes: whether it went through, and what came back. The answer is outside text, shown as a quotation. */
+  outcome?: { ok: boolean; answer?: string };
 };
 
 export type Block =

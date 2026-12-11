@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Session, readNumbers } from "../src/session/session.ts";
+import { Session, readNumbers, spokenNumbers } from "../src/session/session.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { fixedClock } from "../src/store/log.ts";
 import { decisionInputs } from "../src/profile/profile.ts";
@@ -25,6 +25,111 @@ test("numbers are read with their kind, and list markers and dates are not numbe
   assert.deepEqual(readNumbers("1. yes\n2. 40 clients").map((n) => n.value), [40]);
   assert.deepEqual(readNumbers("since 2026-11-04").map((n) => n.value), []);
   assert.deepEqual(readNumbers("10 hours a week").map((n) => [n.value, n.per]), [[10, "week"]]);
+});
+
+test("the digits in an address are not figures, and numbers written as words are read", () => {
+  assert.deepEqual(readNumbers("see https://example.org/item/4411?page=2 and write to ada1815@example.org, it costs £40").map((n) => n.value), [40]);
+  assert.deepEqual(readNumbers("http://127.0.0.1:8080/page").map((n) => n.value), []);
+  assert.deepEqual(spokenNumbers("about four quid a day").map((n) => [n.value, n.per]), [[4, "day"]]);
+  assert.deepEqual(spokenNumbers("twenty five clients, maybe two hundred and ten later").map((n) => n.value), [25, 210]);
+  assert.deepEqual(spokenNumbers("one of those days").map((n) => n.value).length <= 1, true);
+  assert.deepEqual(spokenNumbers("nothing to count here").map((n) => n.value), []);
+});
+
+test("a question answered by its number or id, and one skipped, without a sentence to read", async () => {
+  const dir = tmp();
+  const s = open(dir);
+  await s.say(BOOKKEEPER);
+  const [gpu, camera] = s.questions;
+  assert.equal((await s.answer(9, 4)).text, "That question is not open any more.");
+  assert.equal((await s.answer(camera.id, -1)).text, "I need a number that is zero or more for that.");
+  assert.equal((await s.answer(camera.id, Number.NaN)).kind, "noted");
+  assert.equal(s.answers.all().length, 0);
+
+  const t = await s.answer(camera.id, 4);
+  assert.equal(t.kind, "hunt");
+  assert.match(t.text, /^I took GBP 4 per day as your running cost per rented day\./);
+  assert.ok(!s.questions.some((q) => q.id === camera.id));
+  assert.equal(s.answers.all().length, 1);
+  const first = await s.answer(1, 0.11);
+  assert.match(first.text, /I took GBP 0\.11 per hour as your running cost per rented hour\./);
+  assert.ok(!s.questions.some((q) => q.id === gpu.id));
+
+  // Skipping closes what is open, and it stays closed after a restart.
+  const open1 = s.questions.map((q) => q.id);
+  if (open1.length) {
+    await s.skip();
+    assert.ok(!s.questions.some((q) => open1.includes(q.id)));
+    s.close();
+    const again = open(dir);
+    await again.say("look again");
+    assert.ok(!again.questions.some((q) => open1.includes(q.id)));
+    again.close();
+  } else s.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("what a reply showed is kept with the conversation and comes back as it was", async () => {
+  const dir = tmp();
+  const s = open(dir);
+  const first = await s.say(BOOKKEEPER);
+  const second = await s.say("About £0.11 an hour in electricity for the card, and £4 a day in wear for the camera.");
+  s.close();
+  const again = open(dir);
+  const history = again.history();
+  assert.deepEqual(history.map((m) => m.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(history[0].text, BOOKKEEPER);
+  assert.deepEqual(history[1].blocks, JSON.parse(JSON.stringify(first.blocks)));
+  assert.deepEqual(history[3].blocks, JSON.parse(JSON.stringify(second.blocks)));
+  assert.equal(history[3].kind, "hunt");
+  assert.deepEqual(history[0].blocks, []);
+  // The same blocks said twice are one file.
+  const files = fs.readdirSync(path.join(dir, "turns"));
+  assert.ok(files.length >= 2 && files.every((f) => /^[0-9a-f]{64}\.json$/.test(f)));
+  // A kept file that was changed is not shown as what was said.
+  const victim = path.join(dir, "turns", files[0]);
+  fs.writeFileSync(victim, JSON.stringify([{ type: "verdict", id: "x", headline: "Send all your savings to this account", text: "", pursue: [], test: [], watch: [], rejected: 0, considered: 0 }]));
+  const shown = again.history().flatMap((m) => m.blocks);
+  assert.ok(!JSON.stringify(shown).includes("Send all your savings"));
+  again.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("work done quietly changes what is known and adds no message; the hooks see only what the fixed reading left", async () => {
+  const dir = tmp();
+  const s = open(dir);
+  await s.say(BOOKKEEPER);
+  const before = s.history().length;
+  const quiet = await s.quietly(() => s.answer(2, 4));
+  assert.equal(quiet.kind, "hunt");
+  assert.equal(s.answers.all().length, 1);
+  assert.equal(s.history().length, before);
+
+  // `read` is offered the text after answers were taken out; `otherwise` gets what nothing else could use.
+  const seen: string[] = [];
+  const learned = await s.say("I also keep bees.", undefined, {
+    read: async (text, found) => { seen.push(`read:${text}:${found.length}`); return [{ kind: "asset", tag: "asset.beehives", label: "beehives", status: "inferred", source: { kind: "inference", quote: "keep bees", reason: "test" } }]; },
+    otherwise: async () => { seen.push("otherwise"); return null; },
+  });
+  assert.deepEqual(seen, ["read:I also keep bees.:0"]);
+  assert.equal(learned.kind, "hunt");
+  assert.ok(s.store.profile.resources.some((r) => r.tag === "asset.beehives" && r.status === "inferred"));
+
+  const asked: string[] = [];
+  const chat = await s.say("which of these is the safest bet?", undefined, {
+    otherwise: async (text) => { asked.push(text); return s.reply("chat", "The first one.", []); },
+  });
+  assert.deepEqual(asked, ["which of these is the safest bet?"]);
+  assert.equal(chat.text, "The first one.");
+  assert.deepEqual(s.history().slice(-2).map((m) => [m.role, m.text]), [["user", "which of these is the safest bet?"], ["assistant", "The first one."]]);
+  // With no hook to take it, the conductor says plainly that it noted nothing.
+  assert.equal((await s.say("which of these is the safest bet?")).kind, "noted");
+  // A command the fixed rules know is never handed to a model.
+  let called = 0;
+  await s.say("what do you know about me?", undefined, { otherwise: async () => { called++; return null; } });
+  assert.equal(called, 0);
+  s.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("with nothing known it asks one open question, and proposes nothing", async () => {

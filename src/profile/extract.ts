@@ -117,6 +117,23 @@ const LIMITS: [RegExp, string, string][] = [
   [/\b(strangers)\b/i, "strangers-using-property", "no strangers using my things"], [/\b(shipping)\b/i, "shipping", "no shipping"],
 ];
 
+/**
+ * The tag and label a described resource goes under. A thing this file knows by a pattern gets that pattern's tag,
+ * so that "a Sony mirrorless" from any reader lands where "camera" does; anything else gets a tag from its words.
+ */
+export function canonical(kind: ResourceKind, label: string): { tag: string; label: string } {
+  const text = label.trim();
+  if (kind === "skill") for (const [re, tag, name] of SKILLS) if (re.test(text)) return { tag, label: name };
+  if (kind === "asset") for (const [re, tag, name] of ASSETS) if (re.test(text)) return { tag, label: name };
+  if (kind === "compute") {
+    const gpu = GPU.exec(text);
+    if (gpu) { const model = gpu[2].replace(/\s+/g, " ").trim(); return /^gpus?$/i.test(model) ? { tag: "compute.gpu", label: "GPU" } : { tag: `compute.gpu.${slugify(model)}`, label: model.toUpperCase() }; }
+  }
+  if (kind === "language") for (const l of LANGUAGES) if (new RegExp(`\\b${l}\\b`, "i").test(text)) return { tag: `language.${l}`, label: l[0].toUpperCase() + l.slice(1) };
+  if (kind === "audience") for (const [re, name] of PLATFORMS) if (re.test(text)) return { tag: `audience.${name}`, label: text };
+  return { tag: `${kind}.${slugify(text).slice(0, 48) || "unnamed"}`, label: text };
+}
+
 /** Everything one message states about the person's resources. Each record carries the sentence it came from. */
 export function extract(message: string, ref?: string): Found[] {
   const out: Found[] = [];

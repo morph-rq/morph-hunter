@@ -3,10 +3,12 @@
 // is, the reply is built from the kernel's own results. A language model, when one is configured, sits in front of
 // this and chooses among the same operations (see src/harness); it never gets to write a figure.
 
+import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { EventLog, systemClock, type Clock } from "../store/log.ts";
 import { ProfileStore, decisionInputs } from "../profile/profile.ts";
-import { extract, findMoney, parseNumber, sentences } from "../profile/extract.ts";
+import { extract, findMoney, parseNumber, sentences, type Found } from "../profile/extract.ts";
 import type { Resource } from "../profile/types.ts";
 import { World } from "../world/world.ts";
 import type { SearchSource } from "../research/types.ts";
@@ -29,7 +31,10 @@ export type SessionOptions = {
   maxQuestions?: number;
 };
 
-export type TurnKind = "welcome" | "hunt" | "profile" | "forgot" | "detail" | "help" | "noted" | "forecasts";
+export type TurnKind = "welcome" | "hunt" | "profile" | "forgot" | "detail" | "help" | "noted" | "forecasts" | "chat";
+
+/** One earlier message. An assistant message brings back the blocks it showed, when they are still on disk. */
+export type Said = { role: "user" | "assistant"; text: string; at: string; kind?: TurnKind; blocks: Block[] };
 
 export type Turn = {
   kind: TurnKind;
@@ -43,6 +48,13 @@ export type Turn = {
   /** Answers taken from the message, as sentences the person can check. */
   took: string[];
   questions: Question[];
+};
+
+export type SayHooks = {
+  /** More about the person from the same message, beyond what the fixed rules found. */
+  read?: (text: string, found: Resource[]) => Promise<Found[]>;
+  /** Called with a message the fixed reading can do nothing with. Its turn is the reply; null falls back. */
+  otherwise?: (text: string) => Promise<Turn | null>;
 };
 
 export type Reading = { value: number; percent: boolean; money: boolean; at: number; /** "hour" in "4 an hour". */ per?: string };
@@ -66,7 +78,9 @@ const PER_NAME: Record<string, string> = { hr: "hour", h: "hour", wk: "week", mo
 const perOf = (after: string): string | undefined => { const m = PER.exec(after); return m ? PER_NAME[m[1].toLowerCase()] ?? m[1].toLowerCase() : undefined; };
 
 /** Numbers in a message, with what kind each looks like. Dates and list markers are left out. */
-export function readNumbers(text: string): Reading[] {
+export function readNumbers(message: string): Reading[] {
+  // The digits in a web or mail address are not figures about anything. Blanked in place, so positions hold.
+  const text = message.replace(/\bhttps?:\/\/\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi, (m) => " ".repeat(m.length));
   const out: Reading[] = [];
   const taken: [number, number][] = [];
   for (const m of findMoney(text)) {
@@ -88,6 +102,40 @@ export function readNumbers(text: string): Reading[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
+const SMALL: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const SCALE_WORD: Record<string, number> = { hundred: 100, thousand: 1000, grand: 1000, million: 1e6 };
+
+/**
+ * Numbers written as words ("thirty-five", "two thousand five hundred", "a hundred"). Used only where something
+ * else has already said the phrase is an answer: read loosely, "one" and "a hundred" turn up in ordinary talk.
+ */
+export function spokenNumbers(text: string): Reading[] {
+  const toks = [...text.matchAll(/[a-z]+/gi)].map((m) => ({ w: m[0].toLowerCase(), at: m.index, end: m.index + m[0].length }));
+  const isNum = (w: string | undefined): boolean => w !== undefined && (w in SMALL || w in SCALE_WORD);
+  const out: Reading[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const article = (toks[i].w === "a" || toks[i].w === "an") && toks[i + 1] !== undefined && toks[i + 1].w in SCALE_WORD;
+    if (!(toks[i].w in SMALL) && !article) continue;
+    let total = 0, current = article ? 1 : 0, j = article ? i + 1 : i, money = false;
+    for (; j < toks.length; j++) {
+      const w = toks[j].w;
+      if (w in SMALL) current += SMALL[w];
+      else if (w === "hundred") current = (current || 1) * 100;
+      else if (w in SCALE_WORD) { total += (current || 1) * SCALE_WORD[w]; current = 0; if (w === "grand") money = true; }
+      else if (w === "and" && isNum(toks[j + 1]?.w)) continue;
+      else break;
+    }
+    const end = toks[j - 1].end;
+    const after = text.slice(end, end + 24);
+    const coin = /^\s*(pounds?|quid|dollars?|bucks?|euros?|tenge|roubles?|rubles?)\b/i.exec(after);
+    const rest = coin ? after.slice(coin[0].length) : after;
+    const hours = /^\s*(hours?|hrs?)\b/i.exec(rest);
+    out.push({ value: total + current, percent: /^\s*(percent|per cent)\b/i.test(after), money: money || coin !== null, at: toks[i].at, per: perOf(hours ? rest.slice(hours[0].length) : rest) });
+    i = j - 1;
+  }
+  return out;
+}
+
 /** A sentence in which the person is plainly describing themselves, so its figures are about them. */
 const SELF = /\b(i (have|own|charge|earn|make|bill|can|could|saved?|got)|i['’]ve (got|saved)|my (savings|rate|salary|income|budget)|i['’]m paid|i am paid)\b/i;
 
@@ -105,6 +153,7 @@ export class Session {
   last: HuntResult | null = null;
   private pending: Question[] = [];
   private declined: string[] = [];
+  private muted = 0;
   private readonly options: SessionOptions;
   private readonly clock: Clock;
 
@@ -126,22 +175,72 @@ export class Session {
 
   close(): void { this.log?.close(); }
 
-  /** Earlier messages, oldest first, for a client that opens the conversation again. */
-  history(): { role: "user" | "assistant"; text: string; at: string }[] {
-    return (this.log?.replay({ types: ["session.message"] }) ?? []).map((e) => ({ ...(e.data as { role: "user" | "assistant"; text: string }), at: e.at }));
+  /** The folder this workspace lives in, or null when it is kept in memory only. */
+  get dir(): string | null { return this.options.dir; }
+
+  /**
+   * Run operations without their replies being recorded as messages. The harness uses it when a model calls
+   * several operations in one turn and one reply, composed at the end, is what the person is shown.
+   */
+  async quietly<T>(fn: () => Promise<T> | T): Promise<T> {
+    this.muted++;
+    try { return await fn(); } finally { this.muted--; }
   }
+
+  /** Earlier messages, oldest first, for a client that opens the conversation again. */
+  history(): Said[] {
+    return (this.log?.replay({ types: ["session.message"] }) ?? []).map((e) => {
+      const d = e.data as { role: "user" | "assistant"; text: string; kind?: TurnKind; blocks?: string };
+      return { role: d.role, text: d.text, at: e.at, ...(d.kind ? { kind: d.kind } : {}), blocks: d.blocks ? this.kept(d.blocks) : [] };
+    });
+  }
+
+  /** The questions that are open, in the order they were asked. */
+  get questions(): Question[] { return this.pending; }
 
   private record(type: string, data: unknown, actor: string): void { this.log?.append(type, data, actor); }
 
-  private turn(kind: TurnKind, text: string, blocks: Block[] = [], extra: Partial<Turn> = {}): Turn {
-    const body = blocks.length ? toMarkdown(blocks, { now: this.last?.now ?? this.clock() }) : "";
-    const t: Turn = { kind, text, blocks, markdown: [text, body].filter(Boolean).join("\n\n").trim() + "\n", learned: [], took: [], questions: this.pending, ...extra };
-    this.record("session.message", { role: "assistant", text: t.text, kind }, "system");
+  /**
+   * What a reply showed is kept beside the log, under the hash of its content, and the log holds the hash. So the
+   * log stays small, and what was shown on a given day can be read again and cannot be changed unnoticed.
+   */
+  private keep(blocks: Block[]): string | undefined {
+    if (this.options.dir === null || blocks.length === 0) return undefined;
+    const body = JSON.stringify(blocks);
+    const hash = createHash("sha256").update(body).digest("hex");
+    const dir = path.join(this.options.dir, "turns");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${hash}.json`);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, body);
+    return hash;
+  }
+
+  private kept(hash: string): Block[] {
+    if (this.options.dir === null || !/^[0-9a-f]{64}$/.test(hash)) return [];
+    try {
+      const body = fs.readFileSync(path.join(this.options.dir, "turns", `${hash}.json`), "utf8");
+      return createHash("sha256").update(body).digest("hex") === hash ? JSON.parse(body) as Block[] : [];
+    } catch { return []; }
+  }
+
+  private said(t: Turn): Turn {
+    if (this.muted) return t;
+    const blocks = this.keep(t.blocks);
+    this.record("session.message", { role: "assistant", text: t.text, kind: t.kind, ...(blocks ? { blocks } : {}) }, "system");
     return t;
   }
 
+  /** A reply, recorded. The harness uses it for replies it composes itself. */
+  reply(kind: TurnKind, text: string, blocks: Block[] = [], extra: Partial<Turn> = {}): Turn {
+    const body = blocks.length ? toMarkdown(blocks, { now: this.last?.now ?? this.clock() }) : "";
+    return this.said({ kind, text, blocks, markdown: [text, body].filter(Boolean).join("\n\n").trim() + "\n", learned: [], took: [], questions: this.pending, ...extra });
+  }
+
+  private turn(kind: TurnKind, text: string, blocks: Block[] = [], extra: Partial<Turn> = {}): Turn { return this.reply(kind, text, blocks, extra); }
+
   /** Read one message from the person and answer it. */
-  async say(message: string, onStep?: (step: Step) => void): Promise<Turn> {
+  async say(message: string, onStep?: (step: Step) => void, hooks: SayHooks = {}): Promise<Turn> {
+    const otherwise = hooks.otherwise;
     const text = message.trim();
     this.record("session.message", { role: "user", text }, "user");
     const lowered = text.toLowerCase();
@@ -163,22 +262,31 @@ export class Session {
     }
 
     // Skipping a question is an answer too: it is not asked again.
-    if (this.pending.length > 0 && /^(skip|pass|no idea|not sure|i don['’]t know|don['’]t know|dunno|next)\b/i.test(lowered)) {
-      for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, "user"); }
-      const n = this.pending.length;
-      this.pending = [];
-      return this.hunt(onStep, { took: [n === 1 ? "I will not ask that again." : "I will not ask those again."] });
-    }
+    if (this.pending.length > 0 && /^(skip|pass|no idea|not sure|i don['’]t know|don['’]t know|dunno|next)\b/i.test(lowered)) return this.skip(onStep);
 
     // Figures that answer an open question are taken first, so that "£0.11 an hour" in reply to a question about a
     // running cost is not read as what the person earns.
     const { took, rest } = ASKS.test(text) ? { took: [], rest: text } : this.readAnswers(text);
     const learned = rest.trim() ? this.store.ingest(rest) : [];
+    // A second reader, when there is one, for what the fixed rules cannot read. It adds; it never replaces.
+    if (hooks.read && rest.trim()) {
+      for (const found of await hooks.read(rest, learned)) {
+        const r = this.store.put(found, "model");
+        if (r) learned.push(r);
+      }
+    }
     this.pending = this.pending.filter((q) => !(q.target.kind === "profile" && learned.some((r) => r.tag === (q.target as { tag: string }).tag)));
     const again = /^(look again|again|rerun|re-run|run it again|search again|hunt|go|start|what (?:should|can) i do\??|find (?:me )?(?:something|opportunities).*)$/i.test(text);
 
-    if (this.store.profile.resources.length === 0) return this.turn("welcome", WELCOME);
-    if (learned.length === 0 && took.length === 0 && !again && this.last) {
+    if (this.store.profile.resources.length === 0) {
+      const other = otherwise && text !== "" && !/^(hi|hello|hey)\b/i.test(text) ? await otherwise(text) : null;
+      return other ?? this.turn("welcome", WELCOME);
+    }
+    if (learned.length === 0 && took.length === 0 && !again && (this.last || otherwise)) {
+      // Nothing here that the fixed reading understands. With a model connected, it gets the message.
+      const other = otherwise ? await otherwise(text) : null;
+      if (other) return other;
+      if (!this.last) return this.hunt(onStep);
       return this.turn("noted", "I did not find anything in that to change the picture. Tell me what has changed, answer a question above, ask for \"more about\" one of the ideas, or say \"look again\".");
     }
     return this.hunt(onStep, { learned, took });
@@ -210,12 +318,10 @@ export class Session {
     }
     const text = lines.join("\n");
     const head = [learned.length ? lines[0] : "", ...took].filter(Boolean).join("\n");
-    const t: Turn = { kind: "hunt", text, blocks: report.blocks, markdown: [head, report.markdown].filter(Boolean).join("\n\n"), learned, took, questions: result.questions };
-    this.record("session.message", { role: "assistant", text, kind: "hunt" }, "system");
-    return t;
+    return this.said({ kind: "hunt", text, blocks: report.blocks, markdown: [head, report.markdown].filter(Boolean).join("\n\n"), learned, took, questions: result.questions });
   }
 
-  private showProfile(): Turn {
+  showProfile(): Turn {
     const p = this.store.profile;
     if (p.resources.length === 0) return this.turn("profile", "Nothing yet. " + WELCOME);
     const block = profileBlock(p, decisionInputs(p));
@@ -228,7 +334,7 @@ export class Session {
     return this.turn("profile", text, [block]);
   }
 
-  private showForecasts(): Turn {
+  showForecasts(): Turn {
     const all = this.forecasts.all();
     if (all.length === 0) return this.turn("forecasts", "I have not written down any forecast yet. I do that when something is worth starting.");
     const score = this.forecasts.score();
@@ -246,7 +352,7 @@ export class Session {
     return this.turn("forecasts", [summary, ...lines].join("\n"));
   }
 
-  private async forget(what: string, onStep?: (step: Step) => void): Promise<Turn> {
+  async forget(what: string, onStep?: (step: Step) => void): Promise<Turn> {
     const wanted = words(what).filter((w) => !STOP.has(w) && w !== "my" && w !== "any" && w !== "longer");
     const hit = this.store.profile.resources.filter((r) => {
       const hay = new Set([...words(r.label), ...r.tag.toLowerCase().split(/[.\-]/)]);
@@ -262,7 +368,7 @@ export class Session {
   }
 
   /** The candidate a phrase points at: its number in the last report, or the title sharing the most words. */
-  private find(phrase: string): string | null {
+  find(phrase: string): string | null {
     const r = this.last!;
     const n = /^\s*#?(\d{1,2})\b/.exec(phrase);
     if (n && r.assessments[Number(n[1]) - 1]) return r.assessments[Number(n[1]) - 1].candidate;
@@ -276,7 +382,7 @@ export class Session {
     return best;
   }
 
-  private detail(candidate: string): Turn {
+  detail(candidate: string): Turn {
     const r = this.last!;
     const a = r.assessments.find((x) => x.candidate === candidate)!;
     const report = buildReport(r, { world: this.world, profile: this.store.profile, expand: [candidate] });
@@ -318,29 +424,51 @@ export class Session {
     // Best match first; between equals, the question's own words in the message, then the order things were said in.
     pairs.sort((a, b) => b.score - a.score || about(b.q) - about(a.q) || Math.abs(a.qi - a.ni) - Math.abs(b.qi - b.ni) || a.qi - b.qi);
     const took: string[] = [], doneQ = new Set<string>(), doneN = new Set<number>(), usedParts = new Set<number>();
-    const cur = decisionInputs(this.store.profile).currency;
     const unsure = this.pending.length > 1 && free.length === 1 && pairs.length > 1 && pairs[0].score === pairs[1].score && about(pairs[0].q) === about(pairs[1].q);
     for (const p of pairs) {
       if (doneQ.has(p.q.id) || doneN.has(p.ni)) continue;
       doneQ.add(p.q.id); doneN.add(p.ni); usedParts.add(p.n.part);
-      const q = p.q, n = p.n;
-      const share = /percent|share/i.test(q.unit);
-      const value = share && (n.percent || n.value > 1) ? n.value / 100 : n.value;
-      if (q.target.kind === "input") {
-        this.answers.set(q.target.key, value, `you said so on ${this.clock().slice(0, 10)}`);
-        const label = q.text.replace(/^Can you tell me /, "").replace(/\?$/, "");
-        const unit = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
-        const shown = share ? `${plain(value * 100)}%` : unit ? `${money(value, cur)}${unit[2] ? ` per ${unit[2]}` : ""}` : `${plain(value)}${q.unit ? ` ${q.unit.replace("/", " a ")}` : ""}`;
-        took.push(`I took ${shown} as ${label}.`);
-      } else {
-        const tag = q.target.tag;
-        const label = tag === "income.hourly" ? `${money(value, cur)} an hour` : tag === "time.weekly" ? `${plain(value)} hours a week` : tag === "capital.liquid" ? `${money(value, cur)} to deploy` : `${plain(value)} (${q.text})`;
-        this.store.put({ kind: q.target.resource, tag, label, value, unit: tag === "time.weekly" ? "hours/week" : cur, status: "confirmed", source: { kind: "message", quote: text } }, "user");
-        took.push(`Noted: ${label}.`);
-      }
+      took.push(this.take(p.q, p.n, text));
     }
     if (unsure && took.length) took.push("I took that as the answer to the first question. If it was for the other one, say so.");
     this.pending = this.pending.filter((q) => !doneQ.has(q.id));
     return { took, rest: parts.filter((_, i) => !usedParts.has(i)).join(" ") };
+  }
+
+  /** Record one figure as the answer to one open question, and say so in a sentence the person can check. */
+  private take(q: Question, n: { value: number; percent: boolean }, quote: string): string {
+    const cur = decisionInputs(this.store.profile).currency;
+    const share = /percent|share/i.test(q.unit);
+    const value = share && (n.percent || n.value > 1) ? n.value / 100 : n.value;
+    if (q.target.kind === "input") {
+      this.answers.set(q.target.key, value, `you said so on ${this.clock().slice(0, 10)}`);
+      const label = q.text.replace(/^Can you tell me /, "").replace(/\?$/, "");
+      const unit = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
+      const shown = share ? `${plain(value * 100)}%` : unit ? `${money(value, cur)}${unit[2] ? ` per ${unit[2]}` : ""}` : `${plain(value)}${q.unit ? ` ${q.unit.replace("/", " a ")}` : ""}`;
+      return `I took ${shown} as ${label}.`;
+    }
+    const tag = q.target.tag;
+    const label = tag === "income.hourly" ? `${money(value, cur)} an hour` : tag === "time.weekly" ? `${plain(value)} hours a week` : tag === "capital.liquid" ? `${money(value, cur)} to deploy` : `${plain(value)} (${q.text})`;
+    this.store.put({ kind: q.target.resource, tag, label, value, unit: tag === "time.weekly" ? "hours/week" : cur, status: "confirmed", source: { kind: "message", quote } }, "user");
+    return `Noted: ${label}.`;
+  }
+
+  /** Answer one open question by its id or its number in the list, then look again. For a form or a tool. */
+  async answer(which: string | number, value: number, onStep?: (step: Step) => void): Promise<Turn> {
+    const q = typeof which === "number" ? this.pending[which - 1] : this.pending.find((x) => x.id === which);
+    if (!q) return this.turn("noted", "That question is not open any more.");
+    if (!Number.isFinite(value) || value < 0) return this.turn("noted", "I need a number that is zero or more for that.");
+    if (!this.muted) this.record("session.message", { role: "user", text: `${q.text} ${value}` }, "user");
+    const took = [this.take(q, { value, percent: false }, `${q.text} ${value}`)];
+    this.pending = this.pending.filter((x) => x.id !== q.id);
+    return this.hunt(onStep, { took });
+  }
+
+  /** Leave the open questions unanswered. They are not asked again. */
+  async skip(onStep?: (step: Step) => void): Promise<Turn> {
+    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, "user"); }
+    const n = this.pending.length;
+    this.pending = [];
+    return this.hunt(onStep, { took: n === 0 ? [] : [n === 1 ? "I will not ask that again." : "I will not ask those again."] });
   }
 }

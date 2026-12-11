@@ -81,7 +81,7 @@ export class Researcher {
     this.extractor = options.extractor ?? heuristicExtractor;
   }
 
-  private async fetch(query: string, limit: number): Promise<Doc[]> {
+  private async gather(query: string, limit: number): Promise<Doc[]> {
     const out: Doc[] = [];
     for (const s of this.sources) {
       for (const d of await s.search(query, { asOf: this.options.asOf, limit })) {
@@ -179,7 +179,7 @@ export class Researcher {
     const actor = this.options.actor ?? "research";
     const hits: { request: ResearchRequest; docs: Doc[] }[] = [];
     for (const request of requests) {
-      const docs = await this.fetch(`${request.question.terms.join(" ")} ${request.question.text}`, limit);
+      const docs = await this.gather(`${request.question.terms.join(" ")} ${request.question.text}`, limit);
       report.queries++;
       hits.push({ request, docs });
     }
@@ -223,7 +223,7 @@ export class Researcher {
         docs.push(d);
       }
     }
-    for (const q of queries) { docs.push(...await this.fetch(q, limit)); report.queries++; }
+    for (const q of queries) { docs.push(...await this.gather(q, limit)); report.queries++; }
     report.documents = this.admit(docs, report.notes);
     for (const d of docs) this.ingest(d.id, report);
     return report;

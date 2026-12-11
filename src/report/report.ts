@@ -454,9 +454,12 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         if (b.cautions.length) push("Pages read with suspicion:", ...b.cautions.map((c) => `- ${c}`), "");
         break;
       }
-      case "approval":
-        push(`- Waiting for your yes: ${b.summary} (${b.status})`, "");
+      case "approval": {
+        const state = b.status === "waiting" ? "Waiting for your yes" : b.status === "approved" ? (b.outcome ? (b.outcome.ok ? "Done, as you approved" : "Approved, but it did not go through") : "Approved") : b.status === "declined" ? "Declined, nothing was done" : "Lapsed, nothing was done";
+        push(`**${state}:** ${b.summary}`, "");
+        if (b.outcome?.answer) push("What came back (outside text, quoted as it was):", ...b.outcome.answer.split("\n").slice(0, 40).map((l) => `> ${l}`), "");
         break;
+      }
     }
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
