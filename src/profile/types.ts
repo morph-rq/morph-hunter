@@ -31,7 +31,8 @@ export type Profile = {
 /** A decision input that may be known, inferred or simply assumed. */
 export type Known = {
   value: number;
-  status: "confirmed" | "inferred" | "assumed";
+  /** unknown: there is no basis even for an assumption; the value is a placeholder and must not be used as a fact. */
+  status: "confirmed" | "inferred" | "assumed" | "unknown";
   /** For inferred and assumed values: the plausible range, used to test whether asking would change anything. */
   range?: Dist;
   why: string;

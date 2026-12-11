@@ -6,7 +6,7 @@ import type { Dist } from "../econ/dist.ts";
 import type { Condition } from "../genome/types.ts";
 import { Phi, logit, sigmoid } from "../core/math.ts";
 import { contentId, daysBetween } from "../core/util.ts";
-import type { CausalLink, Claim, ClaimStatus, ClaimUnit, Contradiction, Estimate, Evidence, Source, SourceKind } from "./types.ts";
+import type { CausalLink, Claim, ClaimStatus, ClaimUnit, Contradiction, Estimate, Evidence, Signal, Source, SourceKind } from "./types.ts";
 
 /** Prior chance that a statement from a source of this kind is right. */
 export const RELIABILITY: Record<SourceKind, number> = {
@@ -24,6 +24,7 @@ export class World {
   readonly sources = new Map<string, Source>();
   readonly claims = new Map<string, Claim>();
   readonly links: CausalLink[] = [];
+  readonly signals = new Map<string, Signal>();
   private readonly log: EventLog | null;
   /** The moment this view describes. Evidence recorded later is not in it. */
   readonly asOf: string | undefined;
@@ -52,6 +53,11 @@ export class World {
       case "world.retract": {
         const c = this.claims.get(d.key as string);
         if (c) c.retractedAt = e.at;
+        break;
+      }
+      case "world.signal": {
+        const g = d as Signal;
+        if (!this.signals.has(g.id)) this.signals.set(g.id, { ...g, at: e.at });
         break;
       }
       case "world.link": {
@@ -94,6 +100,14 @@ export class World {
     if (!this.sources.has(ev.sourceId)) throw new Error(`no source "${ev.sourceId}"`);
     if (claim.evidence.some((x) => x.sourceId === ev.sourceId && x.quote === ev.quote && x.stance === ev.stance)) return;
     this.record("world.evidence", { key, evidence: ev }, actor);
+  }
+
+  addSignal(g: Omit<Signal, "id" | "at">, actor = "research"): Signal {
+    const id = contentId("sig", [g.kind, g.claim, g.slots]);
+    const existing = this.signals.get(id);
+    if (existing) return existing;
+    this.record("world.signal", { ...g, id }, actor);
+    return this.signals.get(id)!;
   }
 
   retract(key: string, reason: string, actor = "system"): void {

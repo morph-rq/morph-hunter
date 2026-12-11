@@ -84,3 +84,21 @@ export type Contradiction = {
   detail: string;
   sides: { stance: string; origins: string[]; sourceIds: string[] }[];
 };
+
+/**
+ * A development that may open or close opportunities: a rule, a technology, a price in a market. A signal is
+ * only as believable as the claim behind it; discovery reads signals, verification reads the claim.
+ */
+export type Signal = {
+  id: string;
+  kind: "regulation" | "technology" | "price" | "demand";
+  title: string;
+  /** The claim that carries the signal's evidence: boolean for a rule or technology, money for a price. */
+  claim: string;
+  /** What the signal is about, in the words a template needs: who is affected, which good, which market. */
+  slots: Record<string, string | number>;
+  opens?: string;
+  closes?: string;
+  sourceId: string;
+  at: string;
+};
