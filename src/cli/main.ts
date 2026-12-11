@@ -72,7 +72,7 @@ export type Args = { command: string; rest: string[]; flags: Record<string, stri
 
 export function parseArgs(argv: string[]): Args {
   const flags: Record<string, string | true> = {}, rest: string[] = [];
-  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "out", "model", "base", "provider"]);
+  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "out", "model", "base", "provider"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {

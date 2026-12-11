@@ -1,3 +1,261 @@
-// Placeholder until the benchmark lands in this branch.
+// Track A: the whole pipeline against generated worlds whose truth is known, beside simple rivals.
+//
+//   npm run hunter -- bench [--split dev|heldout] [--worlds 100] [--regime matched|dispersed|harsh|all]
+//                           [--from <first seed>] [--n <draws>] [--out <file.json>]
+//
+// One world is one person with one thing to rent out and one skill to sell. The system reads the person's own
+// words and the world's pages, asks what it thinks worth asking, and gives each opportunity a verdict. A verdict
+// of "worth a first stage" counts as going ahead; anything else counts as not going ahead now. What going ahead
+// really pays is worked out from the world's truth, which the system never sees.
+
 import type { Args } from "../src/cli/main.ts";
-export async function bench(_args: Args): Promise<void> { throw new Error("the benchmark is not built yet"); }
+import { ProfileStore } from "../src/profile/profile.ts";
+import { World } from "../src/world/world.ts";
+import { CorpusSource } from "../src/research/corpus.ts";
+import type { Doc } from "../src/research/types.ts";
+import { Answers } from "../src/pipeline/answers.ts";
+import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { distQuantile } from "../src/econ/dist.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { makeWorld, REGIMES, type BenchWorld, type Item, type Regime } from "./worlds.ts";
+import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, truePayoff, wilson, type Interval } from "./score.ts";
+
+export const POLICIES = ["hunter", "sim-mean", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
+export type Policy = (typeof POLICIES)[number];
+
+/** Seeds for tuning and seeds for reporting never overlap. A confirmation run takes a range nobody has run before. */
+export const SPLITS: Record<string, number> = { dev: 1, heldout: 10_001 };
+
+export type ItemRow = {
+  seed: number; kind: Item["kind"]; label: string; promo: Item["promo"];
+  /** Honest pages that print the price or rate, and sales pages that print one. */
+  honestMoney: number; promoMoney: number;
+  verdict: Assessed["verdict"] | "absent";
+  /** What going ahead as the system set it up would really pay. */
+  truth: number;
+  oracle: number;
+  /** What each policy really earned on this opportunity. */
+  earned: Record<Policy, number>;
+  went: Record<Policy, boolean>;
+  /** The system's own forecast of the payoff, where it made one. */
+  forecast: { mean: number; p5: number; p25: number; p75: number; p95: number; pLoss: number } | null;
+  /** For every input the system put a range on: its 10% to 90% range, the true value, and whether evidence was used. */
+  inputs: { name: string; lo: number; hi: number; truth: number; grounded: boolean }[];
+};
+
+export type WorldRow = {
+  seed: number; regime: Regime; ms: number; rounds: number; asked: string[];
+  items: ItemRow[];
+  /** Candidates that are not one of the world's two opportunities (joined plans). Their real payoff is not scored. */
+  extra: { title: string; verdict: string }[];
+  pages: { honest: number; consulted: number; read: number; futureRead: number };
+};
+
+type Run = { result: HuntResult; world: World; rounds: number; asked: string[] };
+
+/** One conversation: the system hunts, the person answers what it asks about their own things, and it hunts again. */
+async function converse(w: BenchWorld, docs: Doc[], n: number): Promise<Run> {
+  const store = new ProfileStore(null);
+  store.ingest(w.message);
+  const world = new World(null), answers = new Answers(null), source = new CorpusSource("bench", docs);
+  const asked: string[] = [];
+  let result: HuntResult | null = null, rounds = 0;
+  for (; rounds < 4; ) {
+    result = await hunt({ profile: store.profile, world, sources: [source], answers }, { now: w.now, asOf: w.now, sim: { n, seed: w.seed }, maxQuestions: 4 });
+    rounds++;
+    let told = 0;
+    for (const q of result.questions) {
+      if (q.target.kind !== "input" || answers.get(q.target.key)) continue;
+      const key = q.target.key, item = w.items.find((it) => key.startsWith(it.template + ":"));
+      const value = item?.truth[q.target.quantity];
+      if (value === undefined) continue;
+      // A person answers in round figures.
+      answers.set(key, Number(value.toPrecision(2)), "the person's answer");
+      asked.push(q.target.quantity);
+      told++;
+    }
+    if (told === 0) break;
+  }
+  return { result: result!, world, rounds, asked };
+}
+
+const assessmentOf = (run: Run, item: Item): Assessed | undefined => run.result.assessments.find((a) => a.genome.lineage.template?.startsWith(item.template + ":"));
+
+export async function runWorld(seed: number, regime: Regime, n: number): Promise<WorldRow> {
+  const w = makeWorld(seed, regime);
+  const started = Date.now();
+  const run = await converse(w, w.docs, n);
+  const ms = Date.now() - started;
+  // The same conversation with every page taken for a careful study, to see what telling sources apart is worth.
+  const trusting = await converse(w, w.docs.map((d) => ({ ...d, kind: "research" as const })), n);
+
+  const items: ItemRow[] = w.items.map((item) => {
+    const a = assessmentOf(run, item), t = assessmentOf(trusting, item);
+    const plain = truePayoff(w, item), oracle = oraclePayoff(w, item);
+    const truth = a ? truePayoff(w, item, settingsOf(item, a.genome)) : plain;
+    const face = faceValue(w, item);
+    const went: Record<Policy, boolean> = {
+      hunter: a?.verdict === "pursue-staged",
+      "sim-mean": !!a?.sim && a.sim.summary.meanNpv > 0,
+      "all-trusted": t?.verdict === "pursue-staged",
+      "face-value": face.pursue,
+      "always-pursue": true,
+      "always-pass": false,
+      oracle: oracle > 0,
+    };
+    const earned = Object.fromEntries(POLICIES.map((p) => [p, !went[p] ? 0 : p === "oracle" ? oracle : p === "all-trusted" ? truePayoff(w, item, settingsOf(item, t!.genome)) : p === "face-value" || p === "always-pursue" ? plain : truth])) as Record<Policy, number>;
+    const inputs: ItemRow["inputs"] = [];
+    if (a) for (const [name, q] of Object.entries(a.genome.quantities)) {
+      if (q.formula !== undefined || !q.dist || q.dist.kind === "fixed" || !(name in item.truth)) continue;
+      inputs.push({ name, lo: distQuantile(q.dist, 0.1), hi: distQuantile(q.dist, 0.9), truth: item.truth[name], grounded: a.grounded.some((g) => g.quantity === name) });
+    }
+    const money = item.planted.filter((p) => (p.quantity === "rate" || p.quantity === "price") && !p.future);
+    const s = a?.sim?.summary;
+    return {
+      seed, kind: item.kind, label: item.label, promo: item.promo,
+      honestMoney: money.filter((p) => p.honest).length, promoMoney: money.filter((p) => !p.honest).length,
+      verdict: a?.verdict ?? "absent", truth, oracle, earned, went,
+      forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
+      inputs,
+    };
+  });
+
+  // What was read. A page counts as opened when the world model holds it as a source.
+  const byUrl = new Map([...run.world.sources.values()].map((s) => [s.url, s.id]));
+  const figures = new Map<string, number[]>();
+  for (const c of run.world.claims.values()) for (const e of c.evidence) if (typeof e.value === "number") figures.set(e.sourceId, [...(figures.get(e.sourceId) ?? []), e.value]);
+  const pages = { honest: 0, consulted: 0, read: 0, futureRead: 0 };
+  for (const item of w.items) for (const p of item.planted) {
+    const id = byUrl.get(w.docs.find((d) => d.id === p.docId)!.url ?? "");
+    if (p.future) { if (id) pages.futureRead++; continue; }
+    if (!p.honest) continue;
+    pages.honest++;
+    if (!id) continue;
+    pages.consulted++;
+    if ((figures.get(id) ?? []).some((v) => Math.abs(v - p.value) <= 1e-9 * Math.max(1, Math.abs(p.value)))) pages.read++;
+  }
+  const mine = new Set(w.items.map((item) => assessmentOf(run, item)?.candidate));
+  const extra = run.result.assessments.filter((a) => !mine.has(a.candidate)).map((a) => ({ title: a.genome.title, verdict: a.verdict }));
+  return { seed, regime, ms, rounds: run.rounds, asked: run.asked, items, extra, pages };
+}
+
+// ── Summary ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type Summary = {
+  regime: Regime; worlds: number; firstSeed: number; draws: number;
+  /** Money per world over the plan's horizon, with a 95% interval from resampling worlds. */
+  payoff: Record<Policy, Interval>;
+  /** The system's payoff less each rival's, world by world. */
+  lead: Record<string, Interval>;
+  went: Record<Policy, { went: number; lost: number; goodTaken: number; good: number }>;
+  verdicts: Record<string, { n: number; meanOracle: number; worthIt: number }>;
+  forecast: { n: number; in90: ReturnType<typeof coverage>; in50: ReturnType<typeof coverage>; brier: ReturnType<typeof brier> };
+  inputs: Record<string, ReturnType<typeof coverage>>;
+  salesOnly: { n: number; hunterWent: number; faceValueWent: number };
+  pages: WorldRow["pages"];
+  questionsPerWorld: number; extraCandidates: number; extraPursued: number; msPerWorld: number;
+};
+
+export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summary {
+  const items = rows.flatMap((r) => r.items);
+  const perWorld = (p: Policy): number[] => rows.map((r) => r.items.reduce((s, i) => s + i.earned[p], 0));
+  const payoff = Object.fromEntries(POLICIES.map((p) => [p, bootstrap(perWorld(p), 1)])) as Record<Policy, Interval>;
+  const hunter = perWorld("hunter");
+  const lead = Object.fromEntries(POLICIES.filter((p) => p !== "hunter").map((p) => { const other = perWorld(p); return [p, bootstrap(hunter.map((h, i) => h - other[i]), 2)]; }));
+  const went = Object.fromEntries(POLICIES.map((p) => {
+    const taken = items.filter((i) => i.went[p]);
+    return [p, { went: taken.length, lost: taken.filter((i) => i.earned[p] < 0).length, goodTaken: taken.filter((i) => i.oracle > 0 && i.earned[p] > 0).length, good: items.filter((i) => i.oracle > 0).length }];
+  })) as Summary["went"];
+  const verdicts: Summary["verdicts"] = {};
+  for (const i of items) {
+    const v = (verdicts[i.verdict] ??= { n: 0, meanOracle: 0, worthIt: 0 });
+    v.n++; v.meanOracle += i.oracle; if (i.oracle > 0) v.worthIt++;
+  }
+  for (const v of Object.values(verdicts)) v.meanOracle /= v.n;
+  const withForecast = items.filter((i) => i.forecast);
+  const forecast = {
+    n: withForecast.length,
+    in90: coverage(withForecast.map((i) => ({ lo: i.forecast!.p5, hi: i.forecast!.p95, truth: i.truth }))),
+    in50: coverage(withForecast.map((i) => ({ lo: i.forecast!.p25, hi: i.forecast!.p75, truth: i.truth }))),
+    brier: brier(withForecast.map((i) => i.forecast!.pLoss), withForecast.map((i) => i.truth < 0)),
+  };
+  const all = items.flatMap((i) => i.inputs);
+  const inputs: Summary["inputs"] = { "from evidence": coverage(all.filter((x) => x.grounded)), "from the usual range": coverage(all.filter((x) => !x.grounded)) };
+  for (const name of [...new Set(all.filter((x) => x.grounded).map((x) => x.name))].sort()) inputs[`${name} (evidence)`] = coverage(all.filter((x) => x.grounded && x.name === name));
+  const salesOnly = items.filter((i) => i.honestMoney === 0 && i.promoMoney > 0);
+  const pages = rows.reduce((s, r) => ({ honest: s.honest + r.pages.honest, consulted: s.consulted + r.pages.consulted, read: s.read + r.pages.read, futureRead: s.futureRead + r.pages.futureRead }), { honest: 0, consulted: 0, read: 0, futureRead: 0 });
+  return {
+    regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, payoff, lead, went, verdicts, forecast, inputs,
+    salesOnly: { n: salesOnly.length, hunterWent: salesOnly.filter((i) => i.went.hunter).length, faceValueWent: salesOnly.filter((i) => i.went["face-value"]).length },
+    pages,
+    questionsPerWorld: rows.reduce((s, r) => s + r.asked.length, 0) / Math.max(1, rows.length),
+    extraCandidates: rows.reduce((s, r) => s + r.extra.length, 0), extraPursued: rows.reduce((s, r) => s + r.extra.filter((e) => e.verdict === "pursue-staged").length, 0),
+    msPerWorld: rows.reduce((s, r) => s + r.ms, 0) / Math.max(1, rows.length),
+  };
+}
+
+const money = (x: number): string => (Number.isFinite(x) ? `${x < 0 ? "-" : ""}£${Math.round(Math.abs(x)).toLocaleString("en")}` : "n/a");
+const share = (x: number): string => (Number.isFinite(x) ? `${Math.round(x * 100)}%` : "n/a");
+const range = (i: Interval): string => `${money(i.mean)} (${money(i.lo)} to ${money(i.hi)})`;
+
+export function render(s: Summary): string {
+  const out: string[] = [];
+  out.push(`Regime "${s.regime}": ${s.worlds} worlds from seed ${s.firstSeed}, ${s.worlds * 2} opportunities, ${s.draws} draws a simulation.`);
+  out.push("", "What each way of deciding really earned per world (95% interval), and how it got there:");
+  for (const p of POLICIES) {
+    const g = s.went[p];
+    out.push(`  ${p.padEnd(14)} ${range(s.payoff[p]).padEnd(34)} went ahead on ${String(g.went).padStart(4)}, of which ${String(g.lost).padStart(4)} lost money; took ${g.goodTaken} of the ${g.good} worth taking`);
+  }
+  out.push("", "The system's payoff per world less each rival's (95% interval; an interval that includes £0 shows no difference):");
+  for (const [p, i] of Object.entries(s.lead)) out.push(`  less ${p.padEnd(14)} ${range(i)}`);
+  out.push("", "Verdicts, with what someone who knew the truth could have earned on those opportunities:");
+  for (const [v, x] of Object.entries(s.verdicts).sort((a, b) => b[1].n - a[1].n)) out.push(`  ${v.padEnd(22)} ${String(x.n).padStart(4)}   really worth taking: ${String(x.worthIt).padStart(4)}   mean best payoff ${money(x.meanOracle)}`);
+  const f = s.forecast;
+  out.push("", `The system's own forecasts of the payoff (${f.n} made):`);
+  out.push(`  the real payoff fell inside its 5% to 95% range ${share(f.in90.inside)} of the time (it should be 90%); below ${share(f.in90.below)}, above ${share(f.in90.above)}`);
+  out.push(`  inside its 25% to 75% range ${share(f.in50.inside)} of the time (it should be 50%); below ${share(f.in50.below)}, above ${share(f.in50.above)}`);
+  out.push(`  chance of a loss: Brier score ${f.brier.score.toFixed(3)} against ${f.brier.base.toFixed(3)} for always stating the share that lost (lower is better)`);
+  out.push("", "The system's 10% to 90% range for each input against the person's true value (it should hold it 80% of the time):");
+  for (const [name, c] of Object.entries(s.inputs)) if (c.n > 0) out.push(`  ${name.padEnd(28)} ${String(c.n).padStart(5)} ranges   inside ${share(c.inside)}   truth below ${share(c.below)}   above ${share(c.above)}`);
+  const so = s.salesOnly, w1 = wilson(so.hunterWent, so.n), w2 = wilson(so.faceValueWent, so.n);
+  out.push("", `Opportunities whose price was printed only on a sales page: ${so.n}. The system went ahead on ${so.hunterWent} (${share(w1.lo)} to ${share(w1.hi)}), the spreadsheet rival on ${so.faceValueWent} (${share(w2.lo)} to ${share(w2.hi)}).`);
+  out.push(`Pages: ${s.pages.honest} honest figures planted, ${s.pages.consulted} on pages the system opened, ${s.pages.read} read correctly. Pages dated after the day of the hunt that were opened: ${s.pages.futureRead} (must be 0).`);
+  out.push(`Questions put to the person per world: ${s.questionsPerWorld.toFixed(2)}. Joined plans proposed and not scored: ${s.extraCandidates}, of which given a go-ahead: ${s.extraPursued}. Time per world: ${Math.round(s.msPerWorld)} ms.`);
+  return out.join("\n");
+}
+
+export async function runRegime(regime: Regime, firstSeed: number, worlds: number, draws: number, progress?: (done: number) => void): Promise<{ rows: WorldRow[]; summary: Summary }> {
+  const rows: WorldRow[] = [];
+  for (let i = 0; i < worlds; i++) {
+    rows.push(await runWorld(firstSeed + i, regime, draws));
+    progress?.(i + 1);
+  }
+  return { rows, summary: summarise(rows, regime, draws) };
+}
+
+export async function bench(args: Args): Promise<void> {
+  const flag = (name: string): string | undefined => (typeof args.flags[name] === "string" ? (args.flags[name] as string) : undefined);
+  const split = flag("split") ?? "dev";
+  if (!(split in SPLITS)) throw new Error(`--split is one of: ${Object.keys(SPLITS).join(", ")}`);
+  const firstSeed = flag("from") !== undefined ? Number(flag("from")) : SPLITS[split];
+  const worlds = Number(flag("worlds") ?? 100), draws = Number(flag("n") ?? 1000);
+  const which = flag("regime") ?? "all";
+  const regimes = which === "all" ? REGIMES : REGIMES.filter((r) => r === which);
+  if (regimes.length === 0) throw new Error(`--regime is one of: ${REGIMES.join(", ")}, all`);
+  if (!(Number.isInteger(firstSeed) && firstSeed >= 0 && Number.isInteger(worlds) && worlds >= 1 && Number.isInteger(draws) && draws >= 100)) throw new Error("--from and --worlds are whole numbers, and --n is at least 100");
+
+  console.log(`Track A, ${split} seeds ${firstSeed} to ${firstSeed + worlds - 1}. Generated worlds whose truth follows the system's own formulas; see docs/EXPERIMENTS.md for what that does and does not show.\n`);
+  const summaries: Summary[] = [];
+  for (const regime of regimes) {
+    const { summary } = await runRegime(regime, firstSeed, worlds, draws);
+    summaries.push(summary);
+    console.log(render(summary) + "\n");
+  }
+  const out = flag("out");
+  if (out) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, JSON.stringify({ track: "A", split, firstSeed, worlds, draws, summaries }, null, 2) + "\n");
+    console.log(`Summary written to ${out}`);
+  }
+}
