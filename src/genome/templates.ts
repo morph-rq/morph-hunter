@@ -249,6 +249,12 @@ const resaleArbitrage: Template = {
   build(b, currency) {
     const good = str(b, "good"), buy = str(b, "buyMarket"), sell = str(b, "sellMarket"), s = slug(String(b.slug ?? good));
     const buyClaim = String(b.buyClaim ?? `price.${s}.${slug(buy)}`), sellClaim = String(b.sellClaim ?? `price.${s}.${slug(sell)}`);
+    const H = 9;
+    // The gap narrows as others find it. A batch is bought only while it is expected to pay for itself and for
+    // the person's time at the price it will sell at; once it does not, the person stops.
+    const price = (t: string): string => `(buy_price + (sell_price - buy_price) * decay(${t}, 1, closing))`;
+    const active = (t: string): string =>
+      `if(${price(t)} * sell_through * (1 - fee) * (1 - returns) + buy_price * salvage * (1 - sell_through) - buy_price * (1 + shipping) - minutes_per_unit / 60 * hourly_value > 0, 1, 0)`;
     return {
       title: `Resell ${good}: buy on ${buy}, sell on ${sell}`,
       summary: `${good} sells for less on ${buy} than on ${sell}. Buy a small batch, sell it, and scale only if the gap survives fees, shipping and returns.`,
@@ -266,22 +272,24 @@ const resaleArbitrage: Template = {
         fee: ref(`share taken by ${sell}`, pert(0.05, 0.12, 0.2)),
         returns: ref("share returned or lost", beta(2, 30)),
         closing: ref("monthly rate at which the gap closes", pert(0, 0.06, 0.3)),
+        salvage: ref("share of the buying price recovered on stock that does not sell in the month", pert(0.3, 0.6, 0.9)),
         minutes_per_unit: assumed("minutes of work per unit", pert(10, 25, 60)),
-        unit_margin: derived("margin per unit sold, before your time", "sell_price * (1 - fee) * (1 - returns) - buy_price * (1 + shipping)", currency),
+        unit_margin: derived("margin per unit bought at today's prices, before your time", "sell_price * sell_through * (1 - fee) * (1 - returns) + buy_price * salvage * (1 - sell_through) - buy_price * (1 + shipping)", currency),
       },
       cashflow: [
-        { name: "buying stock", kind: "outflow", category: "working-capital", amount: "units * buy_price * (1 + shipping)", every: "month", from: 0 },
-        { name: "sales", kind: "inflow", category: "revenue", amount: "units * sell_through * (1 - returns) * (buy_price + (sell_price - buy_price) * decay(t, 1, closing))", every: "month", from: 1 },
-        { name: "marketplace fee", kind: "outflow", category: "fees", amount: "units * sell_through * fee * (buy_price + (sell_price - buy_price) * decay(t, 1, closing))", every: "month", from: 1 },
+        { name: "buying stock", kind: "outflow", category: "working-capital", amount: `units * buy_price * (1 + shipping) * ${active("t + 1")}`, every: "month", from: 0, to: H - 2 },
+        { name: "sales", kind: "inflow", category: "revenue", amount: `units * sell_through * (1 - returns) * ${price("t")} * ${active("t")}`, every: "month", from: 1 },
+        { name: "clearing unsold stock", kind: "inflow", category: "revenue", amount: `units * (1 - sell_through) * buy_price * salvage * ${active("t")}`, every: "month", from: 1 },
+        { name: "marketplace fee", kind: "outflow", category: "fees", amount: `units * sell_through * fee * ${price("t")} * ${active("t")}`, every: "month", from: 1 },
       ],
-      effort: [{ name: "sourcing, listing and shipping", hoursPerMonth: "units * minutes_per_unit / 60", from: 0 }],
+      effort: [{ name: "sourcing, listing and shipping", hoursPerMonth: `units * minutes_per_unit / 60 * ${active("t + 1")}`, from: 0, to: H - 2 }],
       requirements: [],
       produces: [`track-record.resale.${s}`],
       enablers: [],
       killConditions: [],
       stages: [{
         id: "trial-batch", name: "One small batch", description: "Buy a handful, sell them, and count what is left after every cost.",
-        from: 0, months: 2, passIf: "sell_through * unit_margin > minutes_per_unit / 60 * hourly_value", resolves: ["sell_through", "sell_price", "buy_price"], reversible: true,
+        from: 0, months: 2, passIf: "unit_margin > minutes_per_unit / 60 * hourly_value", resolves: ["sell_through", "sell_price", "buy_price"], reversible: true,
       }],
       experiments: [
         { id: "sold-listings", name: "Check ten completed sales", description: `Look up ten completed sales of ${good} on ${sell}.`, measures: "sell_price", kind: "noisy", relSd: 0.1, cost: 0, days: 1, hours: 1 },
@@ -294,7 +302,7 @@ const resaleArbitrage: Template = {
       ],
       levers: [{ id: "units", label: "units a month", quantity: "units", options: [5, 10, 30] }],
       involves: ["inventory", "shipping"],
-      horizonMonths: 9, currency, domain: "trade",
+      horizonMonths: H, currency, domain: "trade",
     };
   },
 };
