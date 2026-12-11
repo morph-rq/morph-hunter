@@ -211,6 +211,11 @@ test("the calculator combines figures the model was given and refuses one it bro
   assert.equal((await tool("calculate").run({ expression: "rate * 2", values: { rate: "35" } }, ctx)).ok, false);
   assert.equal((await tool("calculate").run({ expression: "1 / 0" }, ctx)).ok, false);
   assert.equal((await tool("calculate").run({ expression: "35 +* 2" }, ctx)).ok, false);
+  // `t` is the month in the system's formulas. Here it would quietly be zero, so both spellings are refused.
+  const month = await tool("calculate").run({ expression: "t * 10", values: { t: 35 } }, ctx);
+  assert.equal(month.ok, false);
+  assert.match(month.text, /"t" is taken/);
+  assert.equal((await tool("calculate").run({ expression: "35 * t" }, ctx)).ok, false);
 
   // A result worked out from a page's figure is still that page's figure.
   const page = "The listing says cameras rent for £120 a day.";

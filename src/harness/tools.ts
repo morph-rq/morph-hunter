@@ -13,7 +13,7 @@ import { readNumbers, spokenNumbers } from "../session/session.ts";
 import type { SearchSource } from "../research/types.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { Block } from "../report/blocks.ts";
-import { evaluate } from "../econ/expr.ts";
+import { evaluate, usesTime } from "../econ/expr.ts";
 import { asOutcome } from "../learn/forecasts.ts";
 import { plain } from "../research/text.ts";
 import { FetchRefused, safeFetch } from "../net/safe-fetch.ts";
@@ -192,6 +192,8 @@ const calculate: Tool = {
     const unknown = inputs.filter((n) => !CONSTANTS.has(Number(n)) && !givenExactly(Number(n), ctx.given));
     if (unknown.length) return failed(`These inputs are not in anything the person said or a tool returned: ${[...new Set(unknown)].join(", ")}. Use only figures you were given, or ask the person.`);
     try {
+      // In the system's own formulas "t" is the month. Here it would quietly be zero, so it is refused.
+      if (Object.hasOwn(values, "t") || usesTime(expression)) return failed(`The name "t" is taken: it means the month in the system's own formulas. Use another name.`);
       const value = evaluate(expression, values);
       if (!Number.isFinite(value)) return failed("That does not come to a number.");
       // A result worked out from a figure that only a page or a file gave is still that page's figure.

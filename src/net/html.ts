@@ -37,7 +37,7 @@ export function htmlToText(html: string, maxChars = 200_000): PageText {
   const src = html.length > 4_000_000 ? html.slice(0, 4_000_000) : html;
   const out: string[] = [];
   const stack: { name: string; unseen: boolean }[] = [];
-  let title = "", hidden = 0, unseen = 0, size = 0;
+  let title = "", hidden = 0, unseen = 0, size = 0, cells = 0;
   const tag = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![^>]*>|<\?[^>]*>|<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
   let at = 0;
   const text = (to: number): void => {
@@ -55,6 +55,9 @@ export function htmlToText(html: string, maxChars = 200_000): PageText {
       continue;
     }
     if (BLOCK.has(name)) out.push("\n");
+    // Cells of one row are set apart, or "RTX 4090" and "$0.36" would read as one word.
+    if (name === "tr") cells = 0;
+    else if (name === "td" || name === "th") { if (cells++ > 0 && unseen === 0) out.push(" | "); }
     if (RAW.has(name)) {
       const close = new RegExp(`</${name}\\s*>`, "i").exec(src.slice(at));
       const body = close ? src.slice(at, at + close.index) : src.slice(at);
@@ -72,4 +75,26 @@ export function htmlToText(html: string, maxChars = 200_000): PageText {
   text(src.length);
   const lines = out.join("").split(/\n+/).map((l) => plain(l)).filter(Boolean);
   return { title, text: lines.join("\n").slice(0, maxChars), hidden };
+}
+
+/**
+ * Plain text as paragraphs. Text files are often wrapped at a fixed width, and a line break in the middle of a
+ * sentence would cut it in two for every reader after this. A line that runs close to the width of the longest
+ * lines is taken as wrapped and joined to the next; a short line, a blank line or a list mark ends the paragraph.
+ */
+export function unwrapPlain(raw: string, maxChars = 200_000): string {
+  const lines = raw.slice(0, 4_000_000).split(/\r\n|\r|\n/).map((l) => plain(l));
+  const lengths = lines.map((l) => l.length).filter((n) => n > 0).sort((a, b) => a - b);
+  // The width the text was wrapped at: near the longest lines. Text that was never wrapped has no such width.
+  const width = lengths.length ? lengths[Math.floor(lengths.length * 0.9)] : 0;
+  const wrapped = width >= 40 && width <= 140;
+  const out: string[] = [];
+  let open = false;
+  for (const line of lines) {
+    if (!line) { open = false; continue; }
+    const mark = /^(?:[-*•–]\s|\d{1,3}[.)]\s|#{1,6}\s|\|)/.test(line);
+    if (open && !mark) out[out.length - 1] += " " + line; else out.push(line);
+    open = wrapped && line.length >= width * 0.7;
+  }
+  return out.join("\n").slice(0, maxChars);
 }

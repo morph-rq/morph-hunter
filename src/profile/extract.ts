@@ -43,8 +43,14 @@ export function findMoney(text: string): Money[] {
   return out;
 }
 
+/**
+ * A line break ends a sentence: a heading, a list item or a table row is not part of the sentence after it.
+ * Text that is wrapped at a fixed width must be unwrapped before it comes here.
+ */
 export function sentences(text: string): string[] {
-  return text.replace(/\s+/g, " ").split(/(?<=[.!?;])\s+(?=[A-Z0-9"'(])|\n+/).map((s) => s.trim()).filter(Boolean);
+  return text.split(/\n+/)
+    .flatMap((line) => line.replace(/\s+/g, " ").split(/(?<=[.!?;])\s+(?=[A-Z0-9"'(])/))
+    .map((s) => s.trim()).filter(Boolean);
 }
 const slugify = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 

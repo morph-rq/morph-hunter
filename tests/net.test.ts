@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { addressKind, FetchRefused, safeFetch } from "../src/net/safe-fetch.ts";
-import { decodeEntities, htmlToText } from "../src/net/html.ts";
+import { decodeEntities, htmlToText, unwrapPlain } from "../src/net/html.ts";
 
 test("an address is public only when it plainly is", () => {
   const kinds: [string, string][] = [
@@ -108,4 +108,36 @@ test("a page becomes the text a reader would see, without what it hides", () => 
   assert.equal(decodeEntities("&lt;b&gt; &#x41;&#65; &unknown; &#0; &#xD800;"), `<b> AA &unknown;${" ".repeat(4)}`);
   assert.equal(htmlToText("<p>unclosed <b>bold").text, "unclosed bold");
   assert.equal(htmlToText("x".repeat(50), 10).text.length, 10);
+});
+
+test("the cells of a table row are set apart, and a hidden cell leaves no mark", () => {
+  const html = `<table><tr><th>Card</th><th>Price per hour</th></tr>
+    <tr><td>RTX 4090</td><td>$0.36</td><td hidden>secret</td><td>-2%</td></tr></table><p>After.</p>`;
+  // Before this the row read "RTX 4090$0.36-2%": two figures and a name in one word.
+  assert.deepEqual(htmlToText(html).text.split("\n"), ["Card | Price per hour", "RTX 4090 | $0.36 | | -2%", "After."]);
+});
+
+test("plain text wrapped at a fixed width is joined back into paragraphs; lists and short lines stay apart", () => {
+  const wrapped = [
+    "Rental prices this spring",
+    "",
+    "Renting an RTX 4090 costs about $0.35 per hour on most marketplaces this",
+    "spring, a little less than a year ago, according to the listings we follow",
+    "every week.",
+    "",
+    "- one card: $0.35 per hour on the larger marketplaces we have looked at so",
+    "- two cards: $0.33 per hour each",
+    "Notes",
+  ].join("\r\n");
+  assert.deepEqual(unwrapPlain(wrapped).split("\n"), [
+    "Rental prices this spring",
+    "Renting an RTX 4090 costs about $0.35 per hour on most marketplaces this spring, a little less than a year ago, according to the listings we follow every week.",
+    "- one card: $0.35 per hour on the larger marketplaces we have looked at so",
+    "- two cards: $0.33 per hour each",
+    "Notes",
+  ]);
+  // Text that was never wrapped: one long line a paragraph, short lines between. Nothing is joined.
+  const loose = `Heading\n${"A long paragraph that was never wrapped and simply runs on. ".repeat(6).trim()}\nA short line\nAnother`;
+  assert.equal(unwrapPlain(loose).split("\n").length, 4);
+  assert.equal(unwrapPlain("x".repeat(50), 10).length, 10);
 });

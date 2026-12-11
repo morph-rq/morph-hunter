@@ -19,11 +19,10 @@
 
 import fs from "node:fs";
 import net from "node:net";
-import { addressKind, safeFetch } from "./safe-fetch.ts";
-import { htmlToText } from "./html.ts";
+import { addressKind, assertFetchable, FetchRefused, safeFetch, type Fetched } from "./safe-fetch.ts";
+import { htmlToText, unwrapPlain } from "./html.ts";
 import { isLocalHost } from "../model/config.ts";
 import { contentId } from "../core/util.ts";
-import { plain } from "../research/text.ts";
 import type { Doc, SearchSource } from "../research/types.ts";
 import type { SourceKind } from "../world/types.ts";
 import { Backends, brave, reason, retryAfterMs, searxng, type Hit, type SearchBackend } from "./search-backends.ts";
@@ -217,6 +216,7 @@ const ROBOTS_BYTES = 512_000;
 const READ_TYPES = new Set(["text/html", "application/xhtml+xml", "text/plain"]);
 /** An address that ends like this names a file that is never a page to read. It is not requested at all. */
 const NOT_A_PAGE = /\.(pdf|docx?|xlsx?|pptx?|zip|gz|7z|rar|tar|png|jpe?g|gif|webp|mp3|mp4|mov|avi|exe|dmg|iso)$/i;
+const MAX_REDIRECTS = 5;
 const PDF_WHY = "it is a PDF, and only web pages and plain text are read";
 
 /** A page as it is kept: the text a person would read, and what the page says about itself. */
@@ -331,7 +331,8 @@ class Web implements WebSource {
       this.sums[counted]++;
       const res = await safeFetch(address, {
         headers: { "user-agent": this.agent, accept, "accept-encoding": "identity" },
-        allowHosts: this.allowHosts, timeoutMs: this.pageTimeoutMs, maxBytes, maxRedirects: 5,
+        // A redirect comes back as the answer: the next address is held to its own site's rules before it is asked for.
+        allowHosts: this.allowHosts, timeoutMs: this.pageTimeoutMs, maxBytes, manualRedirects: true,
         // The time-out above is for a silent connection. This one is for the whole answer, however it trickles in.
         signal: AbortSignal.timeout(this.pageTimeoutMs * 2),
       });
@@ -429,26 +430,35 @@ class Web implements WebSource {
   }
 
   private async fetchPage(address: string): Promise<Read> {
-    const u = new URL(address);
-    const ending = NOT_A_PAGE.exec(u.pathname)?.[1].toLowerCase();
-    if (ending !== undefined) return { why: ending === "pdf" ? PDF_WHY : `its address names a file that is not a web page (.${ending})` };
-    // Asked before any request for the page: a page its site closed to programs is never requested.
-    const closed = await this.refusal(u);
-    if (closed !== null) return { why: closed };
+    let u = new URL(address);
+    let res: Fetched;
+    // Each address on the way is looked at before it is asked for: what kind of file it names, whether it may be
+    // fetched at all, and what its own site's robots.txt says. Each request waits its turn for its own site.
+    for (let hop = 0; ; hop++) {
+      const moved = hop > 0;
+      const ending = NOT_A_PAGE.exec(u.pathname)?.[1].toLowerCase();
+      if (ending !== undefined) {
+        const why = ending === "pdf" ? PDF_WHY : `its address names a file that is not a web page (.${ending})`;
+        return moved ? this.fail(address, `it led to another address, and there ${why}`) : { why };
+      }
+      // Before the site's rules are asked for: an address that is never fetched gets no request at all, not even for robots.txt.
+      if (moved) await assertFetchable(u.href, this.allowHosts);
+      const closed = await this.refusal(u);
+      if (closed !== null) return moved ? this.fail(address, `it led to another address, and there ${closed}`) : { why: closed };
 
-    const res = await this.get(u, address, "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.1", this.maxPageBytes, "pagesFetched");
+      res = await this.get(u, u.href, "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.1", this.maxPageBytes, "pagesFetched");
+      const location = res.headers.location;
+      if (res.status < 300 || res.status >= 400 || !location) break;
+      if (hop >= MAX_REDIRECTS) throw new FetchRefused("too many redirects");
+      let next: URL;
+      try { next = new URL(location, u); } catch { return this.fail(address, "it led to something that is not an address"); }
+      next.hash = "";
+      u = next;
+    }
     const final = canonicalAddress(res.url);
     if (final === null) return this.fail(address, "it led to an address that is not read");
-    const end = new URL(final);
-    // safeFetch followed the redirect by itself. The site it ended at is owed the same pause from here on.
-    if (hostPort(end) !== hostPort(u)) this.gate.rest(hostPort(end), this.clock.now() + this.gate.gap(hostPort(end)));
     if (res.status === 429 || res.status === 503) return this.fail(address, res.status === 429 ? "its site said it is getting too many requests (429)" : "its site is not answering now (503)");
     if (res.status < 200 || res.status >= 300) return this.fail(address, `its site answered ${res.status}`);
-    if (final !== address) {
-      // The rules of the place the page was found at in the end apply to it too. What came back is not used otherwise.
-      const closedThere = await this.refusal(end);
-      if (closedThere !== null) return this.fail(address, `it led to another address, and there ${closedThere}`);
-    }
 
     const type = (res.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
     if (!READ_TYPES.has(type)) {
@@ -462,7 +472,7 @@ class Web implements WebSource {
 
     let title = "", text: string, dates: PageDates = { types: [] };
     if (type === "text/plain") {
-      text = raw.split(/\r\n|\r|\n/).map((line) => plain(line)).filter(Boolean).join("\n").slice(0, this.maxTextChars);
+      text = unwrapPlain(raw, this.maxTextChars);
     } else {
       const read = htmlToText(raw, this.maxTextChars);
       title = read.title;

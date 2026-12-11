@@ -95,6 +95,26 @@ test("only Morph Hunter's own settings are read from the environment, never anot
   }
 });
 
+test("another program is started from one place only, directly and never through a shell", () => {
+  // Tool servers the person set up are the only programs Morph Hunter starts. The command is run as it was
+  // written, with its arguments as a list, so nothing a model or a page wrote can become a shell command; and the
+  // program gets a short named list of variables, not this process's environment.
+  for (const file of sources(SRC)) {
+    const name = rel(file), body = fs.readFileSync(file, "utf8");
+    const starts = imports(file).filter((s) => /^(?:node:)?(?:child_process|worker_threads|cluster|vm)$/.test(s));
+    assert.doesNotMatch(body, /\bnew Function\b|\beval\s*\(|\bprocess\.binding\b|\brequire\s*\(/, `${name} runs text as code`);
+    if (starts.length === 0) continue;
+    assert.equal(name, "mcp/client.ts", `${name} starts another program`);
+    assert.deepEqual(starts, ["node:child_process"]);
+    const taken = /import\s*\{([^}]*)\}\s*from\s*"node:child_process"/.exec(body)?.[1].split(",").map((part) => part.trim()).filter((part) => !part.startsWith("type "));
+    assert.deepEqual(taken, ["spawn"], "only spawn is used: exec and execFile-with-shell read a command line");
+    const calls = [...body.matchAll(/\bspawn\(([^;]*)\);/g)].map((m) => m[1]);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /shell: false/);
+    assert.match(calls[0], /env: childEnv\(/);
+  }
+});
+
 test("the workspace server listens on this machine and nowhere else", () => {
   const body = fs.readFileSync(path.join(SRC, "server", "app.ts"), "utf8");
   const listens = [...body.matchAll(/\.listen\(([^)]*)\)/g)].map((m) => m[1]);

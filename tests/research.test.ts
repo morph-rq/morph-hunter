@@ -48,6 +48,58 @@ test("the extractor reads a number only in the right unit, beside the subject", 
   assert.ok("value" in c && c.value === 12000);
 });
 
+test("the extractor tells a figure that moved from a range, and reads a range that names its unit once", () => {
+  const usd = (text: string, q = rate) => extractAnswer({ title: "Prices", text }, q, "USD");
+  // "from A to B" after a word that says it moved: B is where it stands now, not the middle of the two.
+  const fell = usd("The price to rent an RTX 4090 fell from $0.50 to $0.35 per hour this year.");
+  assert.ok("value" in fell); close(fell.value!, 0.35, 1e-9); assert.deepEqual(fell.numbers, [0.35]);
+  const rose = usd("Renting an RTX 4090 rose to $0.42 per hour from $0.35 as demand grew.");
+  assert.ok("value" in rose); close(rose.value!, 0.42, 1e-9);
+  const down = usd("The rate to rent an RTX 4090 is down from $0.50 to $0.36 per hour.");
+  assert.ok("value" in down); close(down.value!, 0.36, 1e-9);
+  // Years beside the figures do not decide which is the new one.
+  const years = usd("From 2024 to 2025 the price to rent an RTX 4090 rose to $0.40 per hour from $0.30.");
+  assert.ok("value" in years); close(years.value!, 0.4, 1e-9);
+  // No word says it moved: "from A to B" is a range, and so is "from A up to B".
+  const span = usd("Prices to rent an RTX 4090 range from $0.30 to $0.40 per hour.");
+  assert.ok("value" in span && span.numbers.length === 2); close(span.value!, 0.35, 1e-9);
+  const upTo = usd("Rent for an RTX 4090 runs from $0.30 up to $0.40 per hour.");
+  assert.ok("value" in upTo); close(upTo.value!, 0.35, 1e-9);
+  // A move by an amount names two figures and neither is the answer.
+  assert.deepEqual(usd("The price to rent an RTX 4090 fell from $0.50 per hour by $0.15."), { reason: "several-numbers" });
+
+  const months: ResearchQuestion = { text: "How long does approval take?", terms: ["licence approval", "takes", "wait"], unit: "months" };
+  const read = (text: string, q = months) => extractAnswer({ title: "Licences", text }, q, "USD");
+  // The unit word stands once, after the second number. Before this, only the 4 was read.
+  for (const text of ["Licence approval takes between 2 and 4 months.", "Licence approval takes 2 to 4 months.", "Licence approval takes 2–4 months.", "Licence approval takes 2 or 4 months."]) {
+    const a = read(text);
+    assert.ok("value" in a, text); assert.equal(a.value, 3, text); assert.deepEqual(a.numbers, [2, 4], text);
+  }
+  const one = read("Licence approval takes 3 months for most applicants.");
+  assert.ok("value" in one && one.value === 3);
+  // "and" joins two numbers into a range only after "between": the 12 here counts offices.
+  const offices = read("Licence approval across 12 offices and 4 months of wait is the norm.");
+  assert.ok("value" in offices && offices.value === 4);
+
+  const share: ResearchQuestion = { text: "What share is rented?", terms: ["RTX 4090", "utilisation", "rented", "booked"], unit: "percent" };
+  const between = usd("Hosts report RTX 4090 cards are rented between 40 and 50 percent of the time.", share);
+  assert.ok("value" in between); close(between.value!, 0.45, 1e-9);
+  const dash = usd("RTX 4090 cards are rented 40–50% of the time.", share);
+  assert.ok("value" in dash); close(dash.value!, 0.45, 1e-9);
+  const grew = usd("The share of RTX 4090 cards rented grew from 30% to 45%.", share);
+  assert.ok("value" in grew); close(grew.value!, 0.45, 1e-9);
+});
+
+test("a line break ends a sentence: a heading or a table row is not read into the next line", () => {
+  const usd = (text: string) => extractAnswer({ title: "Prices", text }, rate, "USD");
+  // The heading has no full stop. Joined to the next line it would put two figures in one sentence.
+  const page = "Electricity is $0.12 per hour of use\nRenting an RTX 4090 costs $0.35 per hour on most marketplaces.";
+  const a = usd(page);
+  assert.ok("value" in a); close(a.value!, 0.35, 1e-9);
+  assert.equal(a.quote, "Renting an RTX 4090 costs $0.35 per hour on most marketplaces.");
+  assert.deepEqual(verifyCitation(page, a.quote, a.numbers), { ok: true });
+});
+
 test("a yes/no question distinguishes support from refutal", () => {
   const q: ResearchQuestion = { text: "Is the mandate in force?", terms: ["e-invoicing mandate", "in force", "takes effect", "mandatory"], against: ["delayed", "postponed", "withdrawn"], unit: "boolean" };
   const read = (text: string) => extractAnswer({ title: "News", text }, q, "USD");

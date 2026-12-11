@@ -211,8 +211,11 @@ export function compile(src: string, resolve: (name: string) => Evaluator): Eval
 
 /** Evaluate once with plain numbers. */
 export function evaluate(src: string, values: Record<string, number>, t = 0): number {
+  // `t` always means the month. A value given under that name would be passed over without a word.
+  if (Object.hasOwn(values, "t")) throw new ExprError(`"t" is the month and cannot be given as a value; use another name`);
   const fn = compile(src, (name) => {
-    if (!(name in values)) throw new ExprError(`unknown name "${name}" in "${src}"`);
+    // Own names only: `toString` or `constructor` are not values somebody gave.
+    if (!Object.hasOwn(values, name)) throw new ExprError(`unknown name "${name}" in "${src}"`);
     const v = values[name];
     return () => v;
   });

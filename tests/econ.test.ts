@@ -35,6 +35,17 @@ test("expr: time helpers", () => {
   assert.equal(usesTime("a * 3"), false);
 });
 
+test("expr: a value named t is refused, and only names somebody gave count", () => {
+  // `t` is the month. Before this, evaluate("t * 2", { t: 35 }) came to 0 without a word.
+  assert.throws(() => evaluate("t * 2", { t: 35 }), /"t" is the month/);
+  assert.throws(() => evaluate("rate * 2", { rate: 35, t: 1 }), /"t" is the month/);
+  assert.equal(evaluate("t * 2", {}, 3), 6);
+  // An inherited name is not a value: `constructor` and `toString` are on every plain object.
+  assert.throws(() => evaluate("constructor * 2", {}), /unknown name "constructor"/);
+  assert.throws(() => evaluate("toString + 1", {}), /unknown name "toString"/);
+  assert.equal(evaluate("constructor * 2", { constructor: 4 } as unknown as Record<string, number>), 8);
+});
+
 test("expr: rejects what it does not know", () => {
   assert.throws(() => parse("a +"), ExprError);
   assert.throws(() => parse("eval(1)"), ExprError);

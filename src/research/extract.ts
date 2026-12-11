@@ -16,7 +16,25 @@ export type Answer = {
 export type Miss = { reason: "no-relevant-sentence" | "no-number" | "other-currency" | "several-numbers" };
 
 /** Two numbers with nothing between them but a joining word: "£110 to £130", "between 5 and 8", "20–30%". */
-const RANGE = /\d\s?(?:k|m|%|percent|per cent)?\s*(?:to|and|or|[-–—])\s*[$€£₸₽₹¥]?\s?\d/i;
+const RANGE = /\d\s?(?:k|m|%|percent|per cent)?\s*(?:(?:up\s+)?to|and|or|[-–—])\s*[$€£₸₽₹¥]?\s?\d/i;
+/** A word that says a figure moved. With "from A to B" beside it, B is where the figure stands now. */
+const MOVED = /\b(?:fell|falls?|fallen|drop(?:s|ped)?|rose|rises?|risen|increas(?:ed|es)|decreas(?:ed|es)|went|gone|grew|grown|cut|raised|lowered|reduced|climb(?:ed|s)|declin(?:ed|es)|chang(?:ed|es)|mov(?:ed|es)|jump(?:ed|s)|slid|(?:up|down)\s+from)\b/i;
+const AFTER = (word: string): RegExp => new RegExp(`\\b${word}\\s+(?:(?:about|around|roughly|just|only|under|over|nearly|almost|an?|the)\\s+)?[$€£₸₽₹¥]?\\s?(\\d[\\d,.]*\\d|\\d)\\s?(k|m|thousand|million)?`, "gi");
+/**
+ * Of two figures in a sentence that says one became the other ("fell from $0.50 to $0.35", "rose to 40% from
+ * 30%"), the one it stands at now. Null when the sentence does not say that of exactly these two.
+ */
+function movedTo(sentence: string, a: number, b: number): number | null {
+  if (!MOVED.test(sentence)) return null;
+  const after = (word: string): number[] => [...sentence.matchAll(AFTER(word))].map((m) => parseNumber(m[1], m[2]));
+  const from = after("from"), to = after("to");
+  const has = (list: number[], v: number): boolean => list.some((x) => close(x, v) || close(x / 100, v));
+  if (has(from, a) && has(to, b)) return b;
+  if (has(from, b) && has(to, a)) return a;
+  return null;
+}
+/** The first number of "2 to 4 months", "5 or 6 hours", "2–4%", and of "between 2 and 4 months". It carries no unit of its own. */
+const LEAD = "(?:(?<=\\bbetween\\s)(\\d[\\d,.]*)\\s?and\\s?|(\\d[\\d,.]*)\\s?(?:to|or|[-–—])\\s?)?";
 
 function numbersOf(sentence: string, unit: ResearchQuestion["unit"], currency: string): { values: number[]; otherCurrency: boolean } {
   if (unit.startsWith("money")) {
@@ -28,14 +46,22 @@ function numbersOf(sentence: string, unit: ResearchQuestion["unit"], currency: s
   }
   if (unit === "percent") {
     const out: number[] = [];
-    for (const m of sentence.matchAll(/(\d+(?:[.,]\d+)?)\s?(?:%|percent\b|per cent\b)/gi)) out.push(parseNumber(m[1]) / 100);
+    for (const m of sentence.matchAll(new RegExp(`${LEAD}(\\d+(?:[.,]\\d+)?)\\s?(?:%|percent\\b|per cent\\b)`, "gi"))) {
+      const lead = m[1] ?? m[2];
+      if (lead !== undefined) out.push(parseNumber(lead) / 100);
+      out.push(parseNumber(m[3]) / 100);
+    }
     for (const m of sentence.matchAll(/\b(?:one|1) in (\d{1,4})\b/gi)) out.push(1 / Number(m[1]));
     return { values: out.filter((v) => v >= 0 && v <= 1), otherCurrency: false };
   }
   const word = unit === "hours" ? "(?:hours?|hrs?)" : unit === "months" ? "months?" : null;
   const out: number[] = [];
   if (word) {
-    for (const m of sentence.matchAll(new RegExp(`(\\d[\\d,.]*)\\s?${word}\\b`, "gi"))) out.push(parseNumber(m[1]));
+    for (const m of sentence.matchAll(new RegExp(`${LEAD}(\\d[\\d,.]*)\\s?${word}\\b`, "gi"))) {
+      const lead = m[1] ?? m[2];
+      if (lead !== undefined) out.push(parseNumber(lead));
+      out.push(parseNumber(m[3]));
+    }
   } else {
     // A count: a bare number that is not money, a percentage, a year or a date.
     for (const m of sentence.matchAll(/(?<![$€£₸₽₹¥\d.,])(\d[\d,.]*\d|\d)\s?(k|m|thousand|million)?\b(?!\s?(?:%|percent|per cent|usd|eur|gbp|kzt|dollars?|euros?))/gi)) {
@@ -55,7 +81,8 @@ const DENIED = /\b(?:not|no longer|never|isn't|aren't|won't|wasn't|denied|false|
  * the number is, not merely its unit) and a number in the right unit. A range is read as its midpoint.
  */
 export function extractAnswer(doc: { title: string; text: string }, question: ResearchQuestion, currency: string): Answer | Miss {
-  const text = plain(doc.text);
+  // Line by line: a line break ends a sentence, so a heading or a table row is never read into the next one.
+  const text = doc.text.split(/\n+/).map(plain).filter(Boolean).join("\n");
   const title = new Set(tokens(doc.title));
   const [subject, ...rest] = question.terms;
   const meaning = rest.filter((t) => !/^per\s/i.test(t)), unitHints = rest.filter((t) => /^per\s/i.test(t));
@@ -81,10 +108,14 @@ export function extractAnswer(doc: { title: string; text: string }, question: Re
       if (otherCurrency) sawOther = true;
       if (values.length === 0) continue;
       const distinct = [...new Set(values)];
-      const range = distinct.length === 2 && RANGE.test(s) && Math.max(...distinct) / Math.max(1e-12, Math.min(...distinct)) < 5;
+      // "fell from $0.50 to $0.35": not a range. The figure after "to" is where it stands now.
+      const moved = distinct.length === 2 && values.length === 2 ? movedTo(s, distinct[0], distinct[1]) : null;
+      const range = moved === null && distinct.length === 2 && RANGE.test(s) && Math.max(...distinct) / Math.max(1e-12, Math.min(...distinct)) < 5;
       // Two different figures in one sentence that are not a range: nothing here says which one answers the question.
-      if (distinct.length > 1 && !range) { sawSeveral = true; continue; }
-      answer = { value: range ? (distinct[0] + distinct[1]) / 2 : distinct[0], stance: "supports", quote: s, numbers: distinct };
+      if (distinct.length > 1 && !range && moved === null) { sawSeveral = true; continue; }
+      answer = moved !== null
+        ? { value: moved, stance: "supports", quote: s, numbers: [moved] }
+        : { value: range ? (distinct[0] + distinct[1]) / 2 : distinct[0], stance: "supports", quote: s, numbers: distinct };
     }
     const score = subjectHere * 2 + subjectTitle * 0.5 + others + units * 0.5;
     if (!best || score > best.score) best = { score, answer };

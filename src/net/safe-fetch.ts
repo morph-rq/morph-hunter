@@ -56,6 +56,12 @@ export type SafeFetchOptions = {
   maxBytes?: number;
   maxRedirects?: number;
   /**
+   * Hand a redirect back as the answer instead of following it. For a caller with rules of its own about where
+   * it may go next (a site's robots.txt, a pause between requests to one site): it looks at each address before
+   * that address is asked for, and asks for it through here again.
+   */
+  manualRedirects?: boolean;
+  /**
    * Hosts on this machine or a private network that may be reached, as "host:port". For tests against a local
    * server, and for services the person themselves pointed Morph Hunter at. Never filled from fetched content.
    */
@@ -122,6 +128,16 @@ function once(url: URL, pinned: { address: string; family: number }, o: SafeFetc
 }
 
 /**
+ * The checks made before anything is sent to an address, without sending anything: throws FetchRefused for an
+ * address safeFetch would not fetch. For a caller that wants to know before it does other work for that address.
+ */
+export async function assertFetchable(address: string, allowHosts: string[] = []): Promise<void> {
+  let url: URL;
+  try { url = new URL(address); } catch { throw new FetchRefused(`"${address.slice(0, 80)}" is not an address`); }
+  await checked(url, allowHosts);
+}
+
+/**
  * Fetch one address. Redirects are followed only for GET and HEAD, each hop checked like the first; a request
  * that sends something is never sent on to an address it was not made out to.
  */
@@ -134,7 +150,7 @@ export async function safeFetch(address: string, options: SafeFetchOptions = {})
     const pinned = await checked(url, options.allowHosts ?? []);
     const res = await once(url, pinned, { ...options, method });
     const location = res.headers.location;
-    if (!follow || res.status < 300 || res.status >= 400 || !location) return res;
+    if (!follow || options.manualRedirects || res.status < 300 || res.status >= 400 || !location) return res;
     if (hop >= (options.maxRedirects ?? 5)) throw new FetchRefused("too many redirects");
     url = new URL(location, url);
   }

@@ -1110,9 +1110,8 @@ test("a redirect is followed to the page's real address, and that address is the
   assert.equal(why["/into-members"], "it led to another address, and there its site's robots.txt does not allow it");
   assert.equal(other.count("/robots.txt"), 1);
   assert.ok(!fs.readdirSync(dir).some((name) => fs.readFileSync(path.join(dir, name), "utf8").includes("Members only")));
-  // Known limit: safeFetch follows a redirect before anyone can look at where it leads, so the closed page is
-  // requested once. Its answer is thrown away. With a way to refuse a hop in safeFetch, this count becomes 0.
-  assert.equal(other.count("/members/area"), 1);
+  // Each address a redirect leads to is held to its own site's rules before it is asked for: the closed page gets no request.
+  assert.equal(other.count("/members/area"), 0);
   // A redirect into this machine or its network is refused before anything is sent there.
   assert.match(why["/inside"], /^it could not be fetched: .*loopback/);
   assert.equal(inner.log.length, 0);
