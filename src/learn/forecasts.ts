@@ -30,6 +30,23 @@ export type Forecast = {
 
 export type Resolution = { id: string; outcome: number | boolean; note?: string; at: string };
 
+/** Is this forecast about a share? Shares are held as fractions: 0.27, not 27. */
+export const isShare = (f: Pick<Forecast, "unit">): boolean => /percent|share/i.test(f.unit ?? "");
+
+/**
+ * A figure a person gave, in the scale the forecast is held in. For a share, "27%" and "27" both mean 0.27, and
+ * "0.27" is left as it is. A percentage given for something that is not a share is refused.
+ */
+export function asOutcome(f: Pick<Forecast, "unit">, value: number, percent = false): number {
+  if (!Number.isFinite(value)) throw new Error("the outcome must be a number");
+  if (!isShare(f)) {
+    if (percent) throw new Error("that forecast is not a share, and the figure is a percentage");
+    return value;
+  }
+  if (value < 0 || value > 100) throw new Error("a share is between 0 and 100 percent");
+  return percent || value > 1 ? value / 100 : value;
+}
+
 export type Bucket = { from: number; to: number; n: number; meanP: number; observed: number };
 
 export type Score = {

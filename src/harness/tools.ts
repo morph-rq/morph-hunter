@@ -14,6 +14,7 @@ import type { SearchSource } from "../research/types.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { Block } from "../report/blocks.ts";
 import { evaluate } from "../econ/expr.ts";
+import { asOutcome } from "../learn/forecasts.ts";
 import { plain } from "../research/text.ts";
 import { FetchRefused, safeFetch } from "../net/safe-fetch.ts";
 import { htmlToText } from "../net/html.ts";
@@ -160,7 +161,8 @@ const recordOutcome: Tool = {
     } else {
       const read = readNumbers(quote).length ? readNumbers(quote) : spokenNumbers(quote);
       if (read.length !== 1) return failed("That forecast needs one figure, and the quote does not hold exactly one.");
-      outcome = read[0].percent && f.unit !== "percent" ? read[0].value / 100 : read[0].value;
+      try { outcome = asOutcome(f, read[0].value, read[0].percent); }
+      catch (e) { return failed(`That figure does not fit: ${(e as Error).message}.`); }
     }
     ctx.session.forecasts.resolve(f.id, outcome, quote);
     return shown(await ctx.session.quietly(() => ctx.session.showForecasts()));

@@ -29,6 +29,8 @@ export type SessionOptions = {
   caution?: string;
   sim?: Pick<SimOptions, "n" | "seed">;
   maxQuestions?: number;
+  /** Set when messages reach this workspace through something other than the person typing, such as "mcp". Kept with each. */
+  via?: string;
 };
 
 export type TurnKind = "welcome" | "hunt" | "profile" | "forgot" | "detail" | "help" | "noted" | "forecasts" | "chat";
@@ -242,7 +244,7 @@ export class Session {
   async say(message: string, onStep?: (step: Step) => void, hooks: SayHooks = {}): Promise<Turn> {
     const otherwise = hooks.otherwise;
     const text = message.trim();
-    this.record("session.message", { role: "user", text }, "user");
+    this.record("session.message", { role: "user", text, ...(this.options.via ? { via: this.options.via } : {}) }, "user");
     const lowered = text.toLowerCase();
 
     if (text === "" || /^(help|\?|what can you do\??|how does this work\??)$/i.test(text)) return this.turn("help", HELP);
@@ -461,6 +463,27 @@ export class Session {
     if (!this.muted) this.record("session.message", { role: "user", text: `${q.text} ${value}` }, "user");
     const took = [this.take(q, { value, percent: false }, `${q.text} ${value}`)];
     this.pending = this.pending.filter((x) => x.id !== q.id);
+    return this.hunt(onStep, { took });
+  }
+
+  /** The person confirms one thing that was inferred, from a button, and the ideas are looked at again. */
+  async confirm(tag: string, onStep?: (step: Step) => void): Promise<Turn> {
+    const r = this.store.profile.resources.find((x) => x.tag === tag);
+    if (!r) return this.turn("noted", "I do not hold that any more.");
+    if (r.status === "confirmed") return this.turn("noted", `"${r.label}" was already confirmed.`);
+    if (!this.muted) this.record("session.message", { role: "user", text: `Yes: ${r.label}.` }, "user");
+    this.store.confirm(tag);
+    return this.hunt(onStep, { took: [`Confirmed: ${r.label}.`] });
+  }
+
+  /** The person removes one thing by name, from a button. It is not brought back from what they said earlier. */
+  async remove(tag: string, onStep?: (step: Step) => void): Promise<Turn> {
+    const r = this.store.profile.resources.find((x) => x.tag === tag);
+    if (!r) return this.turn("noted", "I do not hold that any more.");
+    if (!this.muted) this.record("session.message", { role: "user", text: `Forget ${r.label}.` }, "user");
+    this.store.retract(tag);
+    const took = [`Removed: ${r.label}. I will not bring it back from what you said earlier.`];
+    if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
     return this.hunt(onStep, { took });
   }
 

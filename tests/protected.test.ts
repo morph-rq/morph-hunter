@@ -69,10 +69,36 @@ test("what the system learns cannot reach the permission code", () => {
 });
 
 test("the network is reached from named places only", () => {
-  const allowed = /^(net\/|server\/|mcp\/|model\/providers\/|research\/web)/;
+  const allowed = /^(net\/|server\/|mcp\/|model\/providers\/)/;
   for (const file of sources(SRC)) {
     const name = rel(file);
     const reaches = imports(file).some((s) => /^node:(http|https|net|dns|tls)$/.test(s)) || /\bfetch\s*\(/.test(fs.readFileSync(file, "utf8"));
     if (reaches) assert.ok(allowed.test(name), `${name} reaches the network`);
   }
+});
+
+test("only Morph Hunter's own settings are read from the environment, never another program's key", () => {
+  // A key that happens to be set for some other tool is not this program's to use. A model or a search service is
+  // used only when the person set it up under a MORPH_HUNTER_ name.
+  const system = new Set(["PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "SystemRoot", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TERM", "NO_COLOR"]);
+  for (const file of sources(SRC)) {
+    const name = rel(file), body = fs.readFileSync(file, "utf8");
+    for (const m of body.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)|process\.env\[\s*["']([^"']+)["']\s*\]/g)) {
+      const variable = m[1] ?? m[2];
+      assert.ok(/^MORPH_HUNTER_[A-Z0-9_]+$/.test(variable) || system.has(variable), `${name} reads ${variable} from the environment`);
+    }
+    for (const m of body.matchAll(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:API_KEY|KEY|AUTH_TOKEN|TOKEN|SECRET|PASSWORD|BASE_URL))\b/g)) {
+      assert.match(m[1], /^MORPH_HUNTER_/, `${name} names ${m[1]}`);
+    }
+    // The environment as a whole is handed only to the function that picks the settings out of it.
+    if (/process\.env(?![.\[\w])/.test(body)) assert.equal(name, "cli/main.ts", `${name} passes the whole environment on`);
+  }
+});
+
+test("the workspace server listens on this machine and nowhere else", () => {
+  const body = fs.readFileSync(path.join(SRC, "server", "app.ts"), "utf8");
+  const listens = [...body.matchAll(/\.listen\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.equal(listens.length, 1);
+  assert.match(listens[0], /"127\.0\.0\.1"/);
+  assert.doesNotMatch(body, /0\.0\.0\.0|access-control-allow-origin/i);
 });

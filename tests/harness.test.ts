@@ -259,6 +259,7 @@ test("an outcome is recorded from the person's words, once", async () => {
   assert.match((await record.run({ forecast: "f_nothing", quote: "yes it did" }, ctx)).text, /no forecast/);
   assert.match((await record.run({ forecast: binary.id, quote: "The first month went fine" }, ctx)).text, /does not say plainly which/);
   assert.match((await record.run({ forecast: price.id, quote: "yes it did" }, ctx)).text, /needs one figure/);
+  assert.match((await record.run({ forecast: price.id, quote: "27%" }, ctx)).text, /not a share, and the figure is a percentage/);
   assert.equal(s.forecasts.open().length, 3);
 
   assert.notEqual((await record.run({ forecast: binary.id, quote: "yes it did" }, ctx)).ok, false);
@@ -267,7 +268,7 @@ test("an outcome is recorded from the person's words, once", async () => {
   const all = s.forecasts.all();
   assert.equal(all.find((f) => f.id === binary.id)!.resolution!.outcome, true);
   assert.equal(all.find((f) => f.id === price.id)!.resolution!.outcome, 118);
-  assert.equal(all.find((f) => f.id === share.id)!.resolution!.outcome, 27);
+  assert.equal(all.find((f) => f.id === share.id)!.resolution!.outcome, 0.27, "a share is held as a fraction, as its range is");
   assert.match((await record.run({ forecast: binary.id, quote: "yes it did" }, ctx)).text, /already has an outcome/);
 });
 
