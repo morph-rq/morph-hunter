@@ -11,7 +11,7 @@ import { evsi } from "../decision/voi.ts";
 import { mean } from "../core/util.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
-import { audit, evidenceBar, type AuditInput } from "./audit.ts";
+import { audit, evidenceBar, money, type AuditInput } from "./audit.ts";
 import type { Assessment, ExperimentValue, Valuation, Verdict } from "./types.ts";
 
 export function econContext(inputs: DecisionInputs): EconContext {
@@ -101,11 +101,21 @@ export function assess(a: AssessInput): Assessment {
   const auditInput: AuditInput = { genome, fit, grounded, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now });
+  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs) });
   return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, reasons };
 }
 
-type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & { now: string };
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & { now: string; material?: number };
+
+/**
+ * A gain smaller than this is not told apart from nothing by a model of this kind, and is not worth a person's
+ * attention: five hours of their time, or a hundredth of the money they could put to work, whichever is more.
+ */
+export function materiality(inputs: DecisionInputs): number {
+  const time = inputs.hourlyValue.status === "unknown" ? 0 : 5 * inputs.hourlyValue.value;
+  const capital = inputs.liquidCapital.status === "unknown" ? 0 : 0.01 * inputs.liquidCapital.value;
+  return Math.max(time, capital);
+}
 
 /** The verdict and the reasons for it, in the order a person would want them. */
 export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; test?: ExperimentValue } {
@@ -130,6 +140,10 @@ export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; t
     return { verdict: "reject", reasons: [v.riskNeutral || s.meanNpv <= 0
       ? "After your time and the costs are counted, it is not expected to beat doing nothing."
       : "The average is positive, but not by enough to be worth the risk at your level of capital and caution."] };
+  }
+  const material = d.material ?? 0;
+  if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
+    return { verdict: "reject", reasons: [`It comes out ahead, but only by about ${money(v.certaintyEquivalent, d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
   }
   if (unconfirmed.length > 0) return { verdict: "monitor", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
   if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {

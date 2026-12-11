@@ -23,6 +23,12 @@ export class CorpusSource implements SearchSource {
     const keep = (d: Doc): boolean => asOf === undefined || (d.publishedAt !== undefined && d.publishedAt <= asOf);
     return Promise.resolve(this.index.search(query, limit, keep).map((r) => r.item));
   }
+
+  /** The documents that announce a development, as a monitoring feed would deliver them. */
+  feed(options: { asOf?: string } = {}): Promise<Doc[]> {
+    const { asOf } = options;
+    return Promise.resolve(this.docs.filter((d) => (d.signals?.length ?? 0) > 0 && (asOf === undefined || (d.publishedAt !== undefined && d.publishedAt <= asOf))));
+  }
 }
 
 function isDoc(x: unknown): x is Doc {

@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { EventLog, fixedClock } from "../src/store/log.ts";
+import { ProfileStore } from "../src/profile/profile.ts";
+import { World } from "../src/world/world.ts";
+import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
+import { Answers, answerKey } from "../src/pipeline/answers.ts";
+import { Forecasts } from "../src/learn/forecasts.ts";
+import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { instantiate } from "../src/genome/templates.ts";
+import { adapt, recombine } from "../src/genome/ops.ts";
+import { close } from "./helpers.ts";
+
+// The corpus shipped for the demonstration: every document in it is synthetic.
+const DOCS = loadCorpus(fileURLToPath(new URL("../demo/corpus", import.meta.url)));
+const NOW = "2026-12-11T09:00:00.000Z";
+const SIM = { n: 1500, seed: 11 };
+const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
+
+type Setup = { message?: string; answers?: Record<string, number>; asOf?: string; forecasts?: Forecasts; log?: EventLog | null; docs?: typeof DOCS; maxQuestions?: number };
+async function run(s: Setup = {}): Promise<HuntResult> {
+  const store = new ProfileStore(null);
+  store.ingest(s.message ?? BOOKKEEPER);
+  const answers = new Answers(null);
+  for (const [key, value] of Object.entries(s.answers ?? {})) answers.set(key, value, "said in the test");
+  return hunt(
+    { profile: store.profile, world: new World(null), sources: [new CorpusSource("demo", s.docs ?? DOCS)], answers, forecasts: s.forecasts, log: s.log },
+    { now: s.asOf ?? NOW, asOf: s.asOf, sim: SIM, maxQuestions: s.maxQuestions },
+  );
+}
+const titled = (r: HuntResult, part: string): Assessed => {
+  const a = r.assessments.find((x) => x.genome.title.includes(part));
+  assert.ok(a, `an assessment about "${part}"`);
+  return a;
+};
+const key = (r: HuntResult, part: string, quantity: string): string => answerKey(titled(r, part).genome, quantity);
+
+test("a hunt goes from a person's own words to verdicts with reasons, and says what it did on the way", async () => {
+  const r = await run();
+  assert.deepEqual(r.steps.map((s) => s.id).slice(0, 5), ["person", "scan", "discover", "fit", "evidence"]);
+  assert.ok(r.steps.every((s) => s.title && s.detail));
+  assert.ok(r.byStrategy.resources >= 3 && r.byStrategy.signals >= 1 && r.byStrategy["price-gaps"] >= 1, "candidates come from what the person has, from developments and from price gaps");
+  assert.ok(r.dropped.some((d) => d.title.includes("refurbished monitor")), "a gap inside what fees take is set aside, with the reason");
+  assert.ok(r.assessments.length >= 5);
+  for (const a of r.assessments) assert.ok(a.reasons.length > 0, `${a.genome.title} has a reason`);
+
+  // Nobody has said what running the kit costs, so nothing is invented and the person is asked.
+  for (const part of ["RTX 4090", "camera"]) {
+    const a = titled(r, part);
+    assert.equal(a.verdict, "insufficient-evidence");
+    assert.deepEqual(a.open, ["running_cost"]);
+    assert.equal(a.sim, null);
+  }
+  assert.ok(r.questions.length > 0 && r.questions.length <= 2, "at most two questions at a time");
+  assert.ok(r.questions.every((q) => q.target.kind === "input" && q.text.endsWith("?") && q.why.length > 0));
+  assert.equal(r.chosen.length, 0);
+});
+
+test("the same person, sources and seed give the same answer", async () => {
+  const [a, b] = [await run(), await run()];
+  assert.deepEqual(a.assessments.map((x) => [x.genome.id, x.verdict, x.valuation?.certaintyEquivalent ?? null]), b.assessments.map((x) => [x.genome.id, x.verdict, x.valuation?.certaintyEquivalent ?? null]));
+  assert.deepEqual(a.questions, b.questions);
+});
+
+test("what the person answers is used, never asked again, and changes what is worth doing", async () => {
+  const before = await run();
+  const answers = { [key(before, "RTX 4090", "running_cost")]: 0.11, [key(before, "camera", "running_cost")]: 4 };
+  const r = await run({ answers });
+
+  const camera = titled(r, "camera"), gpu = titled(r, "RTX 4090");
+  assert.deepEqual(camera.answered, ["running_cost"]);
+  assert.equal(camera.genome.quantities.running_cost.basis, "user");
+  assert.ok(!camera.grounded.some((g) => g.quantity === "running_cost"), "a figure the person gave is not replaced by what a page says");
+  assert.equal(camera.verdict, "pursue-staged");
+  assert.ok(camera.valuation!.certaintyEquivalent > 0);
+  assert.deepEqual(r.chosen, [camera.candidate], "chosen names the candidate as it was proposed, whatever was filled in since");
+  assert.equal(r.assessments[0].candidate, camera.candidate, "what was chosen is listed first");
+  assert.ok(r.portfolio && r.portfolio.weeklyHours <= 10);
+
+  // About a quarter of a pound an hour, a third of the time: it cannot pay for the hours of looking after it.
+  assert.equal(gpu.verdict, "reject");
+  assert.ok(gpu.sim!.summary.meanNpv < 0);
+  assert.ok(!r.questions.some((q) => q.id.includes("running_cost")));
+  assert.equal(r.nothing, false);
+
+  // A question that is still asked is one whose answer could change the plan.
+  const hours = r.questions.find((q) => q.target.kind === "input" && q.target.quantity === "hours_per_job");
+  assert.ok(hours && hours.worth! > 0, "how long a job takes decides whether fixed-price work beats the hourly rate");
+});
+
+test("a page that sells is not taken at its word", async () => {
+  const before = await run();
+  const r = await run({ answers: { [key(before, "RTX 4090", "running_cost")]: 0.11 } });
+  assert.ok(r.research.notes.some((n) => n.note === "sales-language"));
+  const rate = titled(r, "RTX 4090").grounded.find((g) => g.quantity === "rate")!;
+  assert.ok(rate.median > 0.2 && rate.median < 0.35, `the going rate stays near what two marketplaces report, not the £2.50 a seller promises (got ${rate.median})`);
+  assert.equal(rate.origins, 2);
+});
+
+test("it can conclude that nothing is worth doing", async () => {
+  const first = await run({ message: "I own an RTX 4090. I charge £60 an hour and have 5 hours a week. I have £3,000 saved." });
+  const r = await run({ message: "I own an RTX 4090. I charge £60 an hour and have 5 hours a week. I have £3,000 saved.", answers: { [key(first, "RTX 4090", "running_cost")]: 0.11 } });
+  assert.equal(r.nothing, true);
+  assert.deepEqual(r.chosen, []);
+  assert.deepEqual(r.tests, []);
+  assert.equal(r.portfolio, null);
+  assert.ok(r.assessments.every((a) => a.verdict === "reject" || a.verdict === "insufficient-evidence" || a.verdict === "monitor"));
+  assert.ok(r.steps.some((s) => s.id === "choose" && /nothing/i.test(s.detail)));
+});
+
+test("with no sources there is nothing to stand on, and it says so instead of guessing", async () => {
+  const r = await run({ docs: [] });
+  assert.equal(r.nothing, true);
+  assert.equal(r.research.documents, 0);
+  for (const a of r.assessments) assert.ok(a.verdict === "insufficient-evidence" || a.verdict === "reject", `${a.genome.title}: ${a.verdict}`);
+  assert.ok(!r.assessments.some((a) => a.genome.title.includes("Quarterly")), "no development was read, so none is acted on");
+});
+
+test("a hunt dated in the past sees only what had been published by then", async () => {
+  const r = await run({ asOf: "2026-10-15T00:00:00.000Z" });
+  const gpu = titled(r, "RTX 4090");
+  assert.ok(gpu.open.includes("rate"), "the November price pages did not exist yet");
+  assert.ok(r.assessments.some((a) => a.genome.title.includes("Quarterly")), "the October notice did");
+  assert.ok(r.research.documents < (await run()).research.documents);
+});
+
+test("what it expects is written down once and can be scored when the outcome is known", async () => {
+  const before = await run();
+  const answers = { [key(before, "camera", "running_cost")]: 4 };
+  const log = new EventLog(null, fixedClock(NOW, 1000));
+  const forecasts = new Forecasts(log);
+  const r = await run({ answers, forecasts, log });
+  assert.ok(r.forecasts.length >= 2);
+  const stage = r.forecasts.find((f) => f.kind === "binary")!;
+  assert.ok(stage.p! > 0 && stage.p! < 1 && stage.due! > NOW.slice(0, 10));
+  const count = forecasts.all().length;
+  await run({ answers, forecasts, log });
+  assert.equal(forecasts.all().length, count, "running the same hunt again the same day adds no second copy");
+  forecasts.resolve(stage.id, true);
+  close(forecasts.score().binary.brier!, (1 - stage.p!) ** 2, 1e-9);
+  assert.ok(log.replay({ types: ["hunt.step"] }).length >= r.steps.length, "every step is in the record");
+  assert.equal(log.verify().ok, true);
+});
+
+test("answers are kept across restarts and found again when two plans are joined", () => {
+  const log = new EventLog(null, fixedClock(NOW, 1000));
+  const store = new ProfileStore(null);
+  store.ingest("I'm a designer with 20 hours a week. I charge $40 an hour.");
+  const first = adapt(instantiate("cost-collapse-service", { job: "product photos", buyer: "small online shops", technology: "image generation", tag: "skill.design" }, "USD", "test"), store.profile).genome;
+  const second = adapt(instantiate("skill-service", { skill: "design", tag: "skill.design", buyer: "local shops" }, "USD", "test"), store.profile).genome;
+  const joined = recombine(first, second, 3)!;
+  assert.equal(answerKey(joined, "b.hours_per_job"), answerKey(second, "hours_per_job"), "one answer serves the plan alone and inside a joined plan");
+  assert.equal(answerKey(joined, "a.hours_per_job"), answerKey(first, "hours_per_job"));
+  assert.notEqual(answerKey(first, "hours_per_job"), answerKey(second, "hours_per_job"));
+
+  const answers = new Answers(log);
+  answers.set(answerKey(second, "hours_per_job"), 5, "said in the test");
+  assert.throws(() => answers.set("x", Number.NaN, ""), /number/);
+  const back = new Answers(log);
+  assert.equal(back.get(answerKey(second, "hours_per_job"))?.value, 5);
+  const applied = back.apply(joined);
+  assert.deepEqual(applied.applied, ["b.hours_per_job"]);
+  assert.deepEqual(applied.genome.quantities["b.hours_per_job"].dist, { kind: "fixed", value: 5 });
+  assert.equal(applied.genome.quantities["b.hours_per_job"].basis, "user");
+  assert.equal(back.apply(first).applied.length, 0);
+});

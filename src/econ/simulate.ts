@@ -199,7 +199,8 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
           const h = ef.fn(i, t);
           if (!Number.isFinite(h) || h < 0) throw new GenomeError(`effort "${ef.e.name}" is not a non-negative number in month ${t}`);
           totalHours += h;
-          timeCost += h * ctx.hourlyValue;
+          // An hour spent elsewhere would have been taxed too, so time is charged at what the hour would have left.
+          timeCost += h * ctx.hourlyValue * (1 - ctx.taxRate);
         }
       }
       cumProfit += net;

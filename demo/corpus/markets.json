@@ -1,0 +1,49 @@
+[
+  {
+    "id": "chairs-auction-results",
+    "title": "Office clearance auction results, November",
+    "url": "https://clearance-hall.example/results/2026-11",
+    "origin": "clearance-hall.example",
+    "kind": "market",
+    "publishedAt": "2026-11-25",
+    "text": "Results from this month's office clearance sales. Mesh task chairs sold at £42 each on average at Clearance Hall, in lots of ten. Buyers collect within a week.",
+    "facts": [
+      { "claim": "price.mesh-task-chair.clearance-hall", "text": "Price of a mesh task chair at Clearance Hall", "unit": "money", "value": 42, "quote": "Mesh task chairs sold at £42 each on average at Clearance Hall, in lots of ten." }
+    ],
+    "signals": [
+      { "kind": "price", "title": "Mesh task chairs at Clearance Hall", "claim": "price.mesh-task-chair.clearance-hall", "slots": { "good": "mesh task chair", "market": "Clearance Hall" }, "quote": "Mesh task chairs sold at £42 each on average at Clearance Hall, in lots of ten." }
+    ]
+  },
+  {
+    "id": "chairs-marketplace-sold",
+    "title": "Sold listings: mesh task chairs on Homeboard",
+    "url": "https://homeboard.example/sold/mesh-task-chair",
+    "origin": "homeboard.example",
+    "kind": "market",
+    "publishedAt": "2026-11-27",
+    "text": "Completed sales in the last 30 days. A used mesh task chair sold for £88 on Homeboard on average. About 60% of listings sold within the month.",
+    "facts": [
+      { "claim": "price.mesh-task-chair.homeboard", "text": "Price of a mesh task chair on Homeboard", "unit": "money", "value": 88, "quote": "A used mesh task chair sold for £88 on Homeboard on average." }
+    ],
+    "signals": [
+      { "kind": "price", "title": "Mesh task chairs on Homeboard", "claim": "price.mesh-task-chair.homeboard", "slots": { "good": "mesh task chair", "market": "Homeboard" }, "quote": "A used mesh task chair sold for £88 on Homeboard on average." }
+    ]
+  },
+  {
+    "id": "monitors-two-markets",
+    "title": "Refurbished monitors: trade and retail prices compared",
+    "url": "https://refurb-watch.example/monitors",
+    "origin": "refurb-watch.example",
+    "kind": "press",
+    "publishedAt": "2026-11-12",
+    "text": "A 27 inch refurbished monitor costs £96 at TradeLot and sells for £108 on Homeboard. The gap is small once postage is counted.",
+    "facts": [
+      { "claim": "price.refurbished-monitor.tradelot", "text": "Price of a refurbished monitor at TradeLot", "unit": "money", "value": 96, "quote": "A 27 inch refurbished monitor costs £96 at TradeLot and sells for £108 on Homeboard." },
+      { "claim": "price.refurbished-monitor.homeboard", "text": "Price of a refurbished monitor on Homeboard", "unit": "money", "value": 108, "quote": "A 27 inch refurbished monitor costs £96 at TradeLot and sells for £108 on Homeboard." }
+    ],
+    "signals": [
+      { "kind": "price", "title": "Refurbished monitors at TradeLot", "claim": "price.refurbished-monitor.tradelot", "slots": { "good": "refurbished monitor", "market": "TradeLot" }, "quote": "A 27 inch refurbished monitor costs £96 at TradeLot and sells for £108 on Homeboard." },
+      { "kind": "price", "title": "Refurbished monitors on Homeboard", "claim": "price.refurbished-monitor.homeboard", "slots": { "good": "refurbished monitor", "market": "Homeboard" }, "quote": "A 27 inch refurbished monitor costs £96 at TradeLot and sells for £108 on Homeboard." }
+    ]
+  }
+]

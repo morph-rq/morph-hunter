@@ -21,13 +21,15 @@ export function stem(word: string): string {
   let w = word.toLowerCase();
   if (w.length > 4 && w.endsWith("ies")) w = w.slice(0, -3) + "y";
   else if (w.length > 4 && w.endsWith("ing")) w = w.slice(0, -3);
-  else if (w.length > 3 && w.endsWith("ed")) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith("ed")) w = w.slice(0, -2);
   else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
+  // "price", "priced" and "prices" are one word to a reader.
+  if (w.length > 3 && w.endsWith("e")) w = w.slice(0, -1);
   return w;
 }
 
 export function tokens(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) ?? []).map(stem).filter((w) => w.length > 1 && !STOP.has(w));
+  return (text.toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) ?? []).filter((w) => !STOP.has(w)).map(stem).filter((w) => w.length > 1 && !STOP.has(w));
 }
 
 /** Share of a phrase's words that appear in a set of words. */

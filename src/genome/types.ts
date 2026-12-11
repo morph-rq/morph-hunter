@@ -31,6 +31,8 @@ export type ResearchQuestion = {
   text: string;
   /** Words that must be near the answer; used for retrieval and for the offline extractor. */
   terms: string[];
+  /** Names that must all be in the sentence or the title: the market, the place, whatever makes it this figure and not a similar one. */
+  must?: string[];
   /** For a yes/no question: words that, next to the subject, say the answer is no. */
   against?: string[];
   /** What kind of number is expected. */

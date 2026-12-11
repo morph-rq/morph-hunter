@@ -13,9 +13,10 @@ export type Answer = {
   /** Every number the value was computed from; each must be visible in the quote. */
   numbers: number[];
 };
-export type Miss = { reason: "no-relevant-sentence" | "no-number" | "other-currency" };
+export type Miss = { reason: "no-relevant-sentence" | "no-number" | "other-currency" | "several-numbers" };
 
-const RANGE = /\b(?:to|and|or)\b|[-–—]/;
+/** Two numbers with nothing between them but a joining word: "£110 to £130", "between 5 and 8", "20–30%". */
+const RANGE = /\d\s?(?:k|m|%|percent|per cent)?\s*(?:to|and|or|[-–—])\s*[$€£₸₽₹¥]?\s?\d/i;
 
 function numbersOf(sentence: string, unit: ResearchQuestion["unit"], currency: string): { values: number[]; otherCurrency: boolean } {
   if (unit.startsWith("money")) {
@@ -50,23 +51,27 @@ const DENIED = /\b(?:not|no longer|never|isn't|aren't|won't|wasn't|denied|false|
 
 /**
  * Read the answer to a question from a document. The first of the question's terms names the subject; it must
- * be in the sentence or the title, and the sentence must also carry another of the terms and a number in the
- * right unit. A range is read as its midpoint.
+ * be in the sentence or the title, and the sentence must also carry another of the terms (one that says what
+ * the number is, not merely its unit) and a number in the right unit. A range is read as its midpoint.
  */
 export function extractAnswer(doc: { title: string; text: string }, question: ResearchQuestion, currency: string): Answer | Miss {
   const text = plain(doc.text);
   const title = new Set(tokens(doc.title));
   const [subject, ...rest] = question.terms;
+  const meaning = rest.filter((t) => !/^per\s/i.test(t)), unitHints = rest.filter((t) => /^per\s/i.test(t));
   let best: { score: number; answer: Answer } | null = null;
-  let sawRelevant = false, sawOther = false;
+  let sawRelevant = false, sawOther = false, sawSeveral = false;
   for (const s of sentences(text)) {
     const words = new Set(tokens(s));
     const subjectHere = coverage(subject, words), subjectTitle = coverage(subject, title);
     if (Math.max(subjectHere, subjectTitle) < 0.5) continue;
-    const others = rest.map((t) => coverage(t, words)).filter((c) => c >= 0.99).length;
+    if ((question.must ?? []).some((m) => Math.max(coverage(m, words), coverage(m, title)) < 0.99)) continue;
+    // "per hour" says what the number is measured in, not what it is a number of: it never makes a sentence relevant.
+    const others = meaning.map((t) => coverage(t, words)).filter((c) => c >= 0.99).length;
+    const units = unitHints.map((t) => coverage(t, words)).filter((c) => c >= 0.99).length;
     // "Yes" words beside the subject support a yes/no claim unless the sentence denies them; "no" words refute it.
     const no = question.unit === "boolean" && (question.against ?? []).some((t) => coverage(t, words) >= 0.99);
-    if (rest.length > 0 && others === 0 && !no) continue;
+    if (meaning.length > 0 && others === 0 && !no) continue;
     sawRelevant = true;
     let answer: Answer;
     if (question.unit === "boolean") {
@@ -75,15 +80,17 @@ export function extractAnswer(doc: { title: string; text: string }, question: Re
       const { values, otherCurrency } = numbersOf(s, question.unit, currency);
       if (otherCurrency) sawOther = true;
       if (values.length === 0) continue;
-      const range = values.length === 2 && RANGE.test(s) && values[0] !== values[1] && Math.max(...values) / Math.max(1e-12, Math.min(...values)) < 5;
-      const numbers = range ? values : [values[0]];
-      answer = { value: range ? (values[0] + values[1]) / 2 : values[0], stance: "supports", quote: s, numbers };
+      const distinct = [...new Set(values)];
+      const range = distinct.length === 2 && RANGE.test(s) && Math.max(...distinct) / Math.max(1e-12, Math.min(...distinct)) < 5;
+      // Two different figures in one sentence that are not a range: nothing here says which one answers the question.
+      if (distinct.length > 1 && !range) { sawSeveral = true; continue; }
+      answer = { value: range ? (distinct[0] + distinct[1]) / 2 : distinct[0], stance: "supports", quote: s, numbers: distinct };
     }
-    const score = subjectHere * 2 + subjectTitle * 0.5 + others;
+    const score = subjectHere * 2 + subjectTitle * 0.5 + others + units * 0.5;
     if (!best || score > best.score) best = { score, answer };
   }
   if (best) return best.answer;
-  return { reason: sawOther ? "other-currency" : sawRelevant ? "no-number" : "no-relevant-sentence" };
+  return { reason: sawOther ? "other-currency" : sawSeveral ? "several-numbers" : sawRelevant ? "no-number" : "no-relevant-sentence" };
 }
 
 /**

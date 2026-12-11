@@ -42,7 +42,10 @@ test("every template builds a valid genome whose money amounts start open", () =
     assert.deepEqual(validate(g), [], `${id} is valid`);
     const open = openQuantities(g);
     assert.ok(open.length >= 1, `${id} leaves at least one amount open`);
-    for (const name of open) assert.ok(g.quantities[name].claim && g.quantities[name].question, `${id}.${name} says how it can be found out`);
+    for (const name of open) {
+      const q = g.quantities[name];
+      assert.ok((q.claim && q.question) || q.userKnows, `${id}.${name} says how it can be found out, or that only the person knows`);
+    }
     assert.throws(() => simulate(g, CTX, { n: 50 }), /still open/, `${id} cannot be valued while amounts are open`);
     const sim = simulate(filled(g), CTX, { n: 400 });
     assert.ok(Number.isFinite(sim.summary.meanNpv), `${id} simulates once filled`);
@@ -197,5 +200,5 @@ test("recombine: one opportunity supplies what the next one needs, and the joine
 test("claimKeys lists every fact a genome rests on", () => {
   const g = instantiate("requirement-service", BINDINGS["requirement-service"], "USD", "test");
   const keys = claimKeys(g);
-  for (const k of ["regulation.the-e-invoicing-rule.in_force", "regulation.the-e-invoicing-rule.delayed", "regulation.the-e-invoicing-rule.price", "regulation.the-e-invoicing-rule.affected"]) assert.ok(keys.includes(k), k);
+  for (const k of ["regulation.the-e-invoicing-rule.in_force", "regulation.the-e-invoicing-rule.delayed", "regulation.the-e-invoicing-rule.price", "regulation.the-e-invoicing-rule.share"]) assert.ok(keys.includes(k), k);
 });

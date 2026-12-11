@@ -136,7 +136,7 @@ const skillService: Template = {
       ],
       quantities: {
         price: open("price per job", `service.${s}.price`, { text: `What do ${buyer} pay for ${skill}, per job?`, terms: [skill, "price", "rate", "per project", "charge"], unit: "money-per-unit" }, { critical: true, unit: currency }),
-        hours_per_job: assumed("your hours per job", pert(4, 10, 30), { userKnows: true }),
+        hours_per_job: assumed("your hours per job", pert(4, 10, 30), { userKnows: true, unit: "hours" }),
         outreach: { label: "people you contact a month", dist: fixed(60), basis: "user", unit: "contacts/month" },
         conversion: ref("share of contacts who buy", beta(1.5, 60), {
           claim: `service.${s}.conversion`, critical: true,
@@ -267,10 +267,10 @@ const resaleArbitrage: Template = {
         { kind: "attention", text: "The volume is too small to attract professional resellers." },
       ],
       quantities: {
-        buy_price: open(`price on ${buy}`, buyClaim, { text: `What does ${good} cost on ${buy}?`, terms: [good, buy, "price"], unit: "money-per-unit" }, { critical: true, unit: currency }),
-        sell_price: open(`price on ${sell}`, sellClaim, { text: `What does ${good} sell for on ${sell}?`, terms: [good, sell, "price", "sold"], unit: "money-per-unit" }, { critical: true, unit: currency }),
+        buy_price: open(`price on ${buy}`, buyClaim, { text: `What does ${good} cost on ${buy}?`, terms: [good, "price", "cost", "sold", "sell"], must: [buy], unit: "money-per-unit" }, { critical: true, unit: currency }),
+        sell_price: open(`price on ${sell}`, sellClaim, { text: `What does ${good} sell for on ${sell}?`, terms: [good, "price", "sold", "sell"], must: [sell], unit: "money-per-unit" }, { critical: true, unit: currency }),
         units: { label: "units bought a month", dist: fixed(10), basis: "user", unit: "units/month" },
-        sell_through: ref("share sold within the month", beta(6, 3), { claim: `resale.${s}.sell_through`, question: { text: `How quickly does ${good} sell on ${sell}?`, terms: [good, sell, "sell-through", "sold within", "days to sell"], unit: "percent" } }),
+        sell_through: ref("share sold within the month", beta(6, 3), { claim: `resale.${s}.sell_through`, question: { text: `How quickly does ${good} sell on ${sell}?`, terms: [good, "sell-through", "sold within", "days to sell"], must: [sell], unit: "percent" } }),
         shipping: ref("shipping and handling as a share of the buying price", pert(0.03, 0.08, 0.2)),
         fee: ref(`share taken by ${sell}`, pert(0.05, 0.12, 0.2)),
         returns: ref("share returned or lost", beta(2, 30)),
@@ -327,10 +327,14 @@ const requirementService: Template = {
         { kind: "knowledge", text: `Understanding what ${rule} actually requires takes reading most of ${who} will not do.`, requirement: "skill" },
       ],
       quantities: {
-        affected: open(`${who} within your reach who must comply`, `regulation.${s}.affected`, { text: `How many ${who} are affected by ${rule}?`, terms: [rule, who, "affected", "must", "number of"], unit: "count" }, { critical: true }),
-        price: open("price per client", `regulation.${s}.price`, { text: `What do ${who} pay to have ${task} done?`, terms: [task, "price", "fee", "cost", "per"], unit: "money-per-unit" }, { critical: true, unit: currency }),
-        share: ref("share of them you win over the window", beta(1.5, 60), { claim: `regulation.${s}.share`, critical: true }),
-        hours_per_client: assumed("your hours per client", pert(2, 6, 20), { userKnows: true }),
+        // How many of them this person can actually put the offer to: no source knows that.
+        affected: { label: `how many ${who} you could put the offer to`, basis: "assumption", userKnows: true, critical: true, unit: who },
+        price: open("price per client", `regulation.${s}.price`, { text: `What do ${who} pay for help with ${rule}?`, terms: [rule, "price", "fee", "charge", "cost"], unit: "money-per-unit" }, { critical: true, unit: currency }),
+        share: ref("share of them you win over the window", beta(1.5, 60), {
+          claim: `regulation.${s}.share`, critical: true,
+          question: { text: `What share of ${who} take up an offer of help with ${rule}?`, terms: [rule, "took up", "conversion", "became clients", "uptake"], unit: "percent" },
+        }),
+        hours_per_client: assumed("your hours per client", pert(2, 6, 20), { userKnows: true, unit: "hours" }),
         late: ref("share of the demand that arrives in the last third of the window", pert(0.3, 0.5, 0.8)),
         learn_hours: assumed("hours to learn the rule properly", pert(10, 25, 60)),
         clients: derived("clients over the window", "affected * share", "clients"),
@@ -390,7 +394,7 @@ const costCollapseService: Template = {
         outreach: { label: "buyers you contact a month", dist: fixed(60), basis: "user" },
         conversion: ref("share of contacts who buy", beta(2, 50), { claim: `technology.${s}.conversion`, critical: true, question: { text: `What share of ${buyer} buy ${job} when it is offered much cheaper?`, terms: [job, buyer, "conversion", "uptake", "adoption"], unit: "percent" } }),
         erosion: ref("monthly fall in the price you can charge as others arrive", pert(0.02, 0.07, 0.2)),
-        hours_per_job: assumed("your hours per job", pert(1, 3, 10), { userKnows: true }),
+        hours_per_job: assumed("your hours per job", pert(1, 3, 10), { userKnows: true, unit: "hours" }),
         minutes_per_contact: assumed("minutes per contact", pert(3, 6, 15)),
         jobs: derived("jobs a month", "min(outreach * conversion, weekly_hours * 4.33 * 0.7 / hours_per_job)", "jobs/month"),
       },

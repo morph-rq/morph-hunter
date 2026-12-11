@@ -216,6 +216,13 @@ export class Researcher {
   async scan(queries: string[], limit = 8): Promise<ResearchReport> {
     const report = this.empty();
     const docs: Doc[] = [];
+    for (const s of this.sources) {
+      if (!s.feed) continue;
+      for (const d of await s.feed({ asOf: this.options.asOf })) {
+        if (this.options.asOf !== undefined && (d.publishedAt === undefined || d.publishedAt > this.options.asOf)) continue;
+        docs.push(d);
+      }
+    }
     for (const q of queries) { docs.push(...await this.fetch(q, limit)); report.queries++; }
     report.documents = this.admit(docs, report.notes);
     for (const d of docs) this.ingest(d.id, report);

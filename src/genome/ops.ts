@@ -330,7 +330,12 @@ export function recombine(first: Genome, second: Genome, delay: number): Genome 
     currency: first.currency,
     domain: first.domain === second.domain ? first.domain : `${first.domain}+${second.domain}`,
   };
-  return finalise(draft, { operator: "recombine", strategy: "complementarity", parents: [first.id, second.id], note: `the first step produces ${satisfied.join(", ")} for the second` });
+  return finalise(draft, {
+    operator: "recombine", strategy: "complementarity", parents: [first.id, second.id],
+    // Where each half's inputs came from, so a figure the person gave for one plan is found again in the joined one.
+    bindings: { a: first.lineage.template ?? first.id, b: second.lineage.template ?? second.id },
+    note: `the first step produces ${satisfied.join(", ")} for the second`,
+  });
 }
 
 function prefixKeys(

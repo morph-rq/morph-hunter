@@ -149,8 +149,9 @@ function rule(price: number, confirmed: boolean): Assessment {
   const store = person("I'm a bookkeeper and I charge $30 an hour. I have $20,000 saved. I can do 20 hours a week.");
   const w = new World(null);
   const g0 = instantiate("requirement-service", { rule: "the e-invoicing rule", who: "small traders", task: "e-invoicing setup", tag: "skill.bookkeeping", windowMonths: 9 }, "USD", "test");
-  const { genome, fit } = adapt(g0, store.profile);
-  for (const origin of ["gov.example", "chamber.example"]) report(w, "regulation.the-e-invoicing-rule.affected", origin, "official", 900, "count");
+  const adapted = adapt(g0, store.profile);
+  // How many traders the person can reach is theirs to say; no source is asked.
+  const genome = setQuantity(adapted.genome, "affected", 900, "the person said so"), fit = adapted.fit;
   for (const origin of ["a.example", "b.example"]) report(w, "regulation.the-e-invoicing-rule.price", origin, "market", price);
   if (confirmed) report(w, "regulation.the-e-invoicing-rule.in_force", "gov.example", "official", undefined, "boolean");
   const gr = ground(genome, w, NOW);

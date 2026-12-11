@@ -24,4 +24,9 @@ export interface SearchSource {
   readonly name: string;
   /** Documents for a query, best first. With `asOf`, nothing published later may be returned. */
   search(query: string, options?: { asOf?: string; limit?: number }): Promise<Doc[]>;
+  /**
+   * For a source that publishes developments rather than answering queries (a notices feed, a price tracker):
+   * everything it has published, under the same date rule. A scan reads feeds whole.
+   */
+  feed?(options?: { asOf?: string }): Promise<Doc[]>;
 }

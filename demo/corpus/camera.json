@@ -1,0 +1,38 @@
+[
+  {
+    "id": "camera-gearshare-rates",
+    "title": "Camera kit hire rates in Leeds, November 2026",
+    "url": "https://gearshare.example/leeds/camera-rates",
+    "origin": "gearshare.example",
+    "kind": "market",
+    "publishedAt": "2026-11-20",
+    "text": "This page lists what owners charge on the marketplace. A cinema camera kit with two lenses rents for £110 to £130 per day in Leeds, a price that has held since the summer. Lighting kits go for less. Weekend bookings are the most common."
+  },
+  {
+    "id": "camera-lenslend-report",
+    "title": "Peer hire report: camera rates outside London",
+    "url": "https://lenslend.example/reports/2026-q3",
+    "origin": "lenslend.example",
+    "kind": "market",
+    "publishedAt": "2026-10-08",
+    "text": "Our third quarter report covers 1,400 listings. Outside London, owners rent a camera body with lenses at a rate of £115 per day on average. Insurance is included in the listing fee."
+  },
+  {
+    "id": "camera-owners-survey",
+    "title": "How often does hired-out camera gear actually get booked?",
+    "url": "https://filmkit-forum.example/threads/bookings-survey",
+    "origin": "filmkit-forum.example",
+    "kind": "community",
+    "publishedAt": "2026-09-14",
+    "text": "We asked 212 owners. On average their camera kits were booked on 31% of the days they listed them. Owners near a film school did better. A few said listings were rarely rented at all."
+  },
+  {
+    "id": "camera-lenslend-occupancy",
+    "title": "Occupancy on the platform, year to date",
+    "url": "https://lenslend.example/reports/occupancy-2026",
+    "origin": "lenslend.example",
+    "kind": "market",
+    "publishedAt": "2026-10-30",
+    "text": "Across all camera listings, occupancy was 27% of listed days in the year to date. A camera kit that is booked more often than that is usually priced below the market."
+  }
+]

@@ -22,7 +22,7 @@ export type AuditInput = {
   now: string;
 };
 
-const money = (v: number, currency: string): string => {
+export const money = (v: number, currency: string): string => {
   const a = Math.abs(v);
   const digits = a >= 100 ? 0 : a >= 10 ? 1 : 2;
   return `${v < 0 ? "−" : ""}${currency} ${a.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: 0 })}`;
