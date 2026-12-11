@@ -31,6 +31,8 @@ export type ResearchQuestion = {
   text: string;
   /** Words that must be near the answer; used for retrieval and for the offline extractor. */
   terms: string[];
+  /** For a yes/no question: words that, next to the subject, say the answer is no. */
+  against?: string[];
   /** What kind of number is expected. */
   unit: "money" | "money-per-hour" | "money-per-month" | "money-per-unit" | "percent" | "count" | "count-per-month" | "hours" | "months" | "boolean";
 };
@@ -118,6 +120,8 @@ export type Condition = {
   claim: string;
   op: "<" | "<=" | ">" | ">=" | "==" | "!=" | "exists";
   value?: number | string | boolean;
+  /** How to look for evidence about the claim. */
+  question?: ResearchQuestion;
 };
 
 export type Stage = {

@@ -96,7 +96,7 @@ const capacityRental: Template = {
       requirements: [{ id: "asset", tag, description: `a ${asset} you can spare`, critical: true }],
       produces: [`track-record.rental.${s}`],
       enablers: [],
-      killConditions: [{ id: "terms", text: `Listing platforms stop accepting a ${asset}`, claim: `rental.${s}.listing_banned`, op: "==", value: true }],
+      killConditions: [{ id: "terms", text: `Listing platforms stop accepting a ${asset}`, claim: `rental.${s}.listing_banned`, op: "==", value: true, question: { text: `Do rental platforms still accept a ${asset}?`, terms: [asset, "banned", "prohibited", "delisted", "no longer accepted"], unit: "boolean" } }],
       stages: [{
         id: "trial", name: "List it and watch a month", description: `List the ${asset}, take the first bookings and see what it really earns.`,
         from: 0, months: 2, passIf: "rented * margin > admin_hours * hourly_value", resolves: ["utilisation", "rate"], reversible: true,
@@ -335,8 +335,8 @@ const requirementService: Template = {
       ],
       requirements: [{ id: "skill", tag, description: `the background to do "${task}" properly`, critical: true }],
       produces: ["network.clients", `track-record.compliance.${s}`],
-      enablers: [{ id: "in-force", text: `${rule} is in force or firmly scheduled`, claim: signal, op: "==", value: true }],
-      killConditions: [{ id: "delayed", text: `${rule} is delayed, narrowed or withdrawn`, claim: `regulation.${s}.delayed`, op: "==", value: true }],
+      enablers: [{ id: "in-force", text: `${rule} is in force or firmly scheduled`, claim: signal, op: "==", value: true, question: { text: `Is ${rule} in force or firmly scheduled?`, terms: [rule, "in force", "takes effect", "mandatory", "applies from", "comes into force"], against: ["delayed", "postponed", "withdrawn", "repealed", "scrapped"], unit: "boolean" } }],
+      killConditions: [{ id: "delayed", text: `${rule} is delayed, narrowed or withdrawn`, claim: `regulation.${s}.delayed`, op: "==", value: true, question: { text: `Has ${rule} been delayed, narrowed or withdrawn?`, terms: [rule, "delayed", "postponed", "withdrawn", "repealed", "narrowed", "scrapped"], unit: "boolean" } }],
       stages: [{
         id: "first-five", name: "Five paying clients", description: "Learn the rule, do it for five clients and time the work.",
         from: 0, months: 2, passIf: "price * 0.95 > hours_per_client * hourly_value * 1.2", resolves: ["price", "hours_per_client"], reversible: true,
@@ -394,8 +394,8 @@ const costCollapseService: Template = {
       ],
       requirements: [{ id: "skill", tag, description: `the skill to get reliable results from ${tech}`, critical: true }],
       produces: ["network.clients", `track-record.${s}`],
-      enablers: [{ id: "available", text: `${tech} is available and good enough for ${job}`, claim: signal, op: "==", value: true }],
-      killConditions: [{ id: "commodity", text: `${buyer} can do ${job} themselves in one click`, claim: `technology.${s}.self_serve`, op: "==", value: true }],
+      enablers: [{ id: "available", text: `${tech} is available and good enough for ${job}`, claim: signal, op: "==", value: true, question: { text: `Is ${tech} available and good enough for ${job}?`, terms: [tech, "available", "released", "launched", "now handles"], against: ["discontinued", "withdrawn", "unreliable"], unit: "boolean" } }],
+      killConditions: [{ id: "commodity", text: `${buyer} can do ${job} themselves in one click`, claim: `technology.${s}.self_serve`, op: "==", value: true, question: { text: `Can ${buyer} already do ${job} themselves for free?`, terms: [job, "built in", "one click", "free tool", "themselves"], unit: "boolean" } }],
       stages: [{
         id: "ten-jobs", name: "Ten paid jobs", description: "Deliver ten paid jobs and measure the real cost and time of each.",
         from: 0, months: 2, passIf: "conversion * (old_price * (discount - delivery) - hours_per_job * hourly_value) > minutes_per_contact / 60 * hourly_value", resolves: ["conversion", "delivery", "hours_per_job"], reversible: true,
