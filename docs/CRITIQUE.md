@@ -276,7 +276,7 @@ seeds only, and are confirmed once on seeds from 20,001.
 | --- | --- | --- |
 | 1 | Approval card hides part of the payload | fixed 11 December 2026: the approval builds its own text from the arguments, whole, or refuses the call (`src/harness/approvals.ts`; tests in `harness`, `mcp`, `web`) |
 | 2 | Misreadings recorded as confirmed; deletion on ordinary sentences | fixed 11 December 2026 for every sentence reproduced in 3.1: money owed, spent, lost, put away or paid out regularly, another person's money or trade, a trade denied or being learned, a thing sold or rented from someone, a decimal comma; only a short message that asks for it removes anything (`src/profile/extract.ts`, `asksToForget` in `src/session/session.ts`; tests in `profile`, `session`). Still a word-list reader, English only: see `docs/LIMITATIONS.md` |
-| 3 | Forecast identity collides | open |
+| 3 | Forecast identity collides | fixed 11 December 2026: a forecast belongs to an event (kind of opportunity, its title, the question); two opportunities of one kind have two; a different number later is a revision that keeps the earlier one; the outcome settles the event once and is scored once, by the last forecast before it or by the first (`src/learn/forecasts.ts`; tests in `learn`) |
 | 4 | Yes-or-no evidence by nearby words; never ages | open |
 | 5 | Perfect-information trial gates, product and benchmark | open |
 | 6 | A test cannot be followed through | open |

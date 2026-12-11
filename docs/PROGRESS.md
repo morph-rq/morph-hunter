@@ -15,6 +15,11 @@ Branch `claude/review-and-refine`, pull request #2. Each repair has a test that 
   thing is theirs only when it was not sold, lost or rented from someone; a trade is theirs only when the clause is
   about them and does not deny it. Only a short message that asks for it removes anything from the profile.
   Verified: `tests/profile.test.ts` (27 sentences, each wrong before), `tests/session.test.ts`.
+- **Forecasts keep their identity.** A forecast belongs to an event: the kind of opportunity, its title and the
+  question. Two opportunities of one kind no longer overwrite each other. A different number on a later assessment is
+  a revision; the earlier forecast stays on the record. An outcome settles the event once, nothing said after it is
+  a forecast, and the event is scored once. Logs written by the first version are read as they are. Verified:
+  `tests/learn.test.ts`.
 
 ## 2026-12-11. Critique of the first run
 

@@ -21,7 +21,7 @@ import { evppi } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
 import { mean, quantile } from "../core/util.ts";
 import { Answers, answerKey } from "./answers.ts";
-import type { Forecast, Forecasts } from "../learn/forecasts.ts";
+import { eventOf, type Forecast, type Forecasts, type NewForecast } from "../learn/forecasts.ts";
 
 export type HuntOptions = {
   /** The moment of the hunt. Passed in, never read from a clock, so a hunt can be repeated exactly. */
@@ -307,9 +307,9 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
 
 const round = (x: number): string => (Math.abs(x) >= 100 ? Math.round(x).toLocaleString("en") : Number(x.toPrecision(2)).toString());
 
-function forecastsFor(a: Assessed, now: string): Omit<Forecast, "id">[] {
+function forecastsFor(a: Assessed, now: string): NewForecast[] {
   if (!a.sim) return [];
-  const out: Omit<Forecast, "id">[] = [];
+  const out: NewForecast[] = [];
   const base = { genome: a.genome.id, template: a.genome.lineage.template?.split(":")[0], subject: a.genome.title, madeAt: now };
   const first = a.genome.stages[0];
   if (first && (first.passIf !== undefined || first.pSuccess !== undefined)) {
@@ -454,7 +454,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   // 11. Predictions, written down before anything happens.
   const forecasts: Forecast[] = [];
   for (const a of [...chosen, ...tests]) {
-    for (const f of forecastsFor(a, now)) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}` });
+    for (const f of forecastsFor(a, now)) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}`, event: eventOf(f) });
   }
   if (forecasts.length > 0) step("forecast", "Wrote down what I expect, to be checked later", `${plural(forecasts.length, "forecast")} recorded.`);
 

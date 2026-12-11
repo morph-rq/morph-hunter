@@ -47,7 +47,9 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **The usual range barely counts against one page,** and a result described as "widened to cover both" can contain
   neither.
 - **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
-- **Forecasts made on one day for two things from one template are stored as one.**
+- **Two opportunities with the same kind, title and question would still share a forecast.** The title is what the
+  person sees, so they could not tell the two apart either; no case of it is known. A revised forecast is scored by
+  its last number before the outcome; the score on first numbers is kept (`score(…, "first")`) but not yet shown.
 - **A request for a yes that would run past 4,000 characters is refused, not shown in part.** A long form or a long
   argument to a connected server's tool has to be sent in pieces that each fit.
 - **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever

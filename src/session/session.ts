@@ -382,7 +382,8 @@ export class Session {
       const unit = f.unit === cur ? "money" : f.unit ?? "";
       const said = f.kind === "binary" ? `${pct(f.p ?? 0)} likely` : `${showRange(f.lo ?? 0, f.hi ?? 0, unit, cur)}, ${count(Math.round((f.level ?? 0.8) * 5))} times in five`;
       const came = f.resolution ? ` Outcome: ${typeof f.resolution.outcome === "boolean" ? (f.resolution.outcome ? "yes" : "no") : plain(f.resolution.outcome)}.` : f.due ? ` Known by ${f.due}.` : "";
-      return `- [${f.id}] ${f.subject}. ${f.question}: ${said}.${came}`;
+      const was = f.earlier?.length ? ` Revised ${f.earlier.length === 1 ? "once" : `${f.earlier.length} times`}; first ${f.kind === "binary" ? `${pct(f.earlier[0].p ?? 0)} likely` : showRange(f.earlier[0].lo ?? 0, f.earlier[0].hi ?? 0, unit, cur)}, on ${f.earlier[0].madeAt.slice(0, 10)}.` : "";
+      return `- [${f.id}] ${f.subject}. ${f.question}: ${said}.${was}${came}`;
     });
     const scored = score.binary.n + score.interval.n;
     const summary = scored === 0

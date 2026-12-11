@@ -150,7 +150,7 @@ const recordOutcome: Tool = {
   run: async (args, ctx) => {
     const quote = String(args.quote);
     if (!inMessage(quote, ctx.message)) return failed("That quote is not in the person's last message. An outcome is recorded only from their own words.");
-    const f = ctx.session.forecasts.all().find((x) => x.id === String(args.forecast));
+    const f = ctx.session.forecasts.find(String(args.forecast));
     if (!f) return failed(`There is no forecast "${String(args.forecast)}". Call show_forecasts for the ids.`);
     if (f.resolution) return failed("That forecast already has an outcome. It is not changed.");
     let outcome: number | boolean;

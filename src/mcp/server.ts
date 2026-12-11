@@ -230,7 +230,7 @@ const TOOLS: HunterTool[] = [
     run: async (args, session) => {
       const id = String(args.id), raw = args.outcome;
       if (typeof raw !== "boolean" && typeof raw !== "number" && typeof raw !== "string") throw new Mistake("\"outcome\" must be true, false or a number.");
-      const f = session.forecasts.all().find((x) => x.id === id);
+      const f = session.forecasts.find(id);
       if (!f) throw new Mistake(`There is no forecast "${echo(id)}". Call hunter_forecasts for the ids.`);
       if (f.resolution) throw new Mistake("That forecast already has an outcome. It is not changed.");
       let outcome: number | boolean;

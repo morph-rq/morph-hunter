@@ -226,7 +226,7 @@ export async function startServer(options: ServerOptions): Promise<Running> {
     if (resolve) {
       if (method !== "POST") throw new Refused(405, "Use POST.");
       const body = await readJson(req);
-      const f = session.forecasts.all().find((x) => x.id === resolve[1]);
+      const f = session.forecasts.find(resolve[1]);
       if (!f) throw new Refused(404, "There is no such forecast.");
       if (f.resolution) throw new Refused(409, "That forecast already has an outcome. It is not changed.");
       let outcome: number | boolean;
