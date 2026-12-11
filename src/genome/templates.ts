@@ -43,6 +43,14 @@ function open(label: string, claim: string, question: ResearchQuestion, extra: P
   return { label, basis: "assumption", claim, question, ...extra };
 }
 /** The unit a label states in so many words, so a share is shown as a percentage and hours as hours. */
+/** "a camera", "an RTX 4090": an initialism is said letter by letter, so its first letter's name decides. */
+export function an(noun: string): string {
+  const first = noun.trim().split(/\s+/)[0] ?? "";
+  const spelled = /^[A-Z0-9]{2,5}$/.test(first) && !/[AEIOU]/.test(first);
+  const vowel = spelled ? /^[AEFHILMNORSX]/.test(first) : /^[aeiou]/i.test(first);
+  return `${vowel ? "an" : "a"} ${noun}`;
+}
+
 function unitIn(label: string): { unit?: string } {
   if (/^(share|monthly (fall|rate))\b| as a share of /.test(label)) return { unit: "percent" };
   if (/^(your )?hours\b/.test(label)) return { unit: "hours" };
@@ -70,9 +78,9 @@ const capacityRental: Template = {
     return {
       title: `Rent out your ${asset}`,
       summary: `Your ${asset} is idle part of the time. Listing it for rent by the ${unit} turns idle ${unit}s into income without buying anything.`,
-      mechanism: { kind: "capacity-utilisation", payer: `People who need a ${asset} for a short time`, job: "Use of the asset without owning it", valueSource: "The asset is already paid for, so each rented unit costs only its running cost." },
+      mechanism: { kind: "capacity-utilisation", payer: `People who need ${an(asset)} for a short time`, job: "Use of the asset without owning it", valueSource: "The asset is already paid for, so each rented unit costs only its running cost." },
       persistence: [
-        { kind: "access", text: `Only people who already own a ${asset} can offer it at running cost.`, requirement: "asset" },
+        { kind: "access", text: `Only people who already own ${an(asset)} can offer it at running cost.`, requirement: "asset" },
         { kind: "attention", text: "A single unit is too small for a rental company to bother with." },
       ],
       quantities: {
@@ -84,8 +92,8 @@ const capacityRental: Template = {
           claim: `rental.${s}.utilisation`, critical: true,
           question: { text: `What share of listed ${asset} time is actually rented?`, terms: [asset, "utilisation", "occupancy", "rented", "booked"], unit: "percent" },
         }),
-        rate: open(`rental price per ${unit}`, `rental.${s}.rate`, { text: `What does renting a ${asset} cost per ${unit}?`, terms: [asset, "per " + unit, "rent", "rate", "price"], unit: unit === "hour" ? "money-per-hour" : "money-per-unit" }, { critical: true, unit: `${currency}/${unit}` }),
-        running_cost: open(`your running cost per rented ${unit}`, `rental.${s}.running_cost`, { text: `What does running a ${asset} cost per ${unit} (power, consumables, cleaning)?`, terms: [asset, "running cost", "electricity", "per " + unit], unit: unit === "hour" ? "money-per-hour" : "money-per-unit" }, { userKnows: true, unit: `${currency}/${unit}` }),
+        rate: open(`rental price per ${unit}`, `rental.${s}.rate`, { text: `What does renting ${an(asset)} cost per ${unit}?`, terms: [asset, "per " + unit, "rent", "rate", "price"], unit: unit === "hour" ? "money-per-hour" : "money-per-unit" }, { critical: true, unit: `${currency}/${unit}` }),
+        running_cost: open(`your running cost per rented ${unit}`, `rental.${s}.running_cost`, { text: `What does running ${an(asset)} cost per ${unit} (power, consumables, cleaning)?`, terms: [asset, "running cost", "electricity", "per " + unit], unit: unit === "hour" ? "money-per-hour" : "money-per-unit" }, { userKnows: true, unit: `${currency}/${unit}` }),
         platform_fee: ref("share taken by the listing platform", pert(0.05, 0.15, 0.3)),
         wear: ref("share of revenue lost to wear, damage and disputes", pert(0.01, 0.04, 0.12)),
         setup_hours: assumed("hours to list it and set up handover", pert(2, 5, 12)),
@@ -103,10 +111,10 @@ const capacityRental: Template = {
         { name: "listing and setup", hoursPerMonth: "setup_hours", from: 0, to: 0 },
         { name: "handover and messages", hoursPerMonth: "admin_hours", from: 1 },
       ],
-      requirements: [{ id: "asset", tag, description: `a ${asset} you can spare`, critical: true }],
+      requirements: [{ id: "asset", tag, description: `${an(asset)} you can spare`, critical: true }],
       produces: [`track-record.rental.${s}`],
       enablers: [],
-      killConditions: [{ id: "terms", text: `Listing platforms stop accepting a ${asset}`, claim: `rental.${s}.listing_banned`, op: "==", value: true, question: { text: `Do rental platforms still accept a ${asset}?`, terms: [asset, "banned", "prohibited", "delisted", "no longer accepted"], unit: "boolean" } }],
+      killConditions: [{ id: "terms", text: `Listing platforms stop accepting ${an(asset)}`, claim: `rental.${s}.listing_banned`, op: "==", value: true, question: { text: `Do rental platforms still accept ${an(asset)}?`, terms: [asset, "banned", "prohibited", "delisted", "no longer accepted"], unit: "boolean" } }],
       stages: [{
         id: "trial", name: "List it and watch a month", description: `List the ${asset}, take the first bookings and see what it really earns.`,
         from: 0, months: 2, passIf: "rented * margin > admin_hours * hourly_value", resolves: ["utilisation", "rate"], reversible: true,
@@ -118,7 +126,7 @@ const capacityRental: Template = {
       risks: [
         { kind: "counterparty", text: "A renter damages it or disputes a charge.", tags: ["rental-damage"] },
         { kind: "platform", text: "The listing platform changes its fees or rules.", tags: ["platform-terms"] },
-        { kind: "market", text: `More people list a ${asset} and prices fall.`, tags: [`price.${s}`] },
+        { kind: "market", text: `More people list ${an(asset)} and prices fall.`, tags: [`price.${s}`] },
       ],
       involves: ["strangers-using-property"],
       horizonMonths: 12, currency, domain: tag.split(".")[0] === "compute" ? "compute" : "assets",

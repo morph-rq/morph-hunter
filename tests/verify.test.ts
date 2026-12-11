@@ -216,3 +216,16 @@ test("the stake is what can be lost before the first chance to stop", () => {
   assert.ok(committed >= early);
   assert.ok(tornado(sim).length > 0);
 });
+
+test("nothing is recommended on time counted as free, or on capital nobody stated", () => {
+  // The same resale that is worth starting for someone whose time and capital are known.
+  const noRate = resale("I have $8,000 in savings. I can spare 8 hours a week.", true);
+  assert.ok(noRate.sim!.summary.meanHours >= 20);
+  assert.equal(noRate.verdict, "insufficient-evidence");
+  assert.match(noRate.reasons[0], /I do not know what an hour of your time is worth\. It beats doing nothing only if that is under about USD \d+\. The figures count your time as free\./);
+
+  const noCapital = resale("I charge $25 an hour. I can spare 8 hours a week.", true);
+  assert.ok(noCapital.sim!.summary.peakCapitalP90 > 0);
+  assert.equal(noCapital.verdict, "insufficient-evidence");
+  assert.match(noCapital.reasons.join(" "), /I do not know how much you could put to work/);
+});

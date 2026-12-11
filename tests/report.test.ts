@@ -108,7 +108,7 @@ test("every quote shown as evidence is in a document that was read, word for wor
 test("an open figure is shown as not known, and the question for it is in the report", async () => {
   const { report, result } = await run(BOOKKEEPER);
   assert.equal(result.nothing, true);
-  assert.match(report.headline, /^Nothing I looked at can be recommended yet\. Three of them hinge on a figure only you have\.$/);
+  assert.match(report.headline, /^Nothing I looked at can be recommended yet\. Three of them hinge on something only you can tell me\.$/);
   const verdict = report.blocks[0];
   assert.ok(verdict.type === "verdict" && verdict.nothing && verdict.counts.pursue === 0 && verdict.counts.unknown === 3);
   const open = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs.filter((i) => i.basis === "open"));

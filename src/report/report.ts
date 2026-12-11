@@ -19,6 +19,8 @@ export type ReportContext = {
   profile: Profile;
   /** Said at the top when the sources are not real ones. */
   caution?: string;
+  /** Candidates to show in full although they are not recommended: the person asked about them. */
+  expand?: string[];
 };
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
@@ -158,7 +160,8 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
 
 function sensitivity(a: Assessed): SensitivityBlock | null {
   if (!a.sim || a.swings.length === 0) return null;
-  const top = a.swings.filter((s) => Math.abs(s.swing) > 0).slice(0, 5);
+  // An input whose low and high cases round to the same figure does not move the result in any way worth showing.
+  const top = a.swings.filter((s) => sig(s.low, 2) !== sig(s.high, 2)).slice(0, 5);
   if (top.length === 0) return null;
   return {
     type: "sensitivity", id: a.candidate, title: a.genome.title, currency: a.genome.currency, base: sig(a.sim.summary.meanNpv, 2),
@@ -212,7 +215,7 @@ function knownLine(label: string, k: Known, show: (v: number) => string): Profil
   return { label, value: k.status === "unknown" ? "not known" : show(k.value), status: k.status, why: k.why };
 }
 
-function profileBlock(profile: Profile, inputs: DecisionInputs): ProfileBlock {
+export function profileBlock(profile: Profile, inputs: DecisionInputs): ProfileBlock {
   const cur = inputs.currency;
   return {
     type: "profile",
@@ -237,9 +240,9 @@ function headline(r: HuntResult, by: Map<string, Assessed>): string {
     return `${capital(count(n))} ${n === 1 ? "thing is" : "things are"} worth starting now: ${titles(r.chosen)}.${tests}`;
   }
   if (t > 0) return `Nothing is ready to commit to, but ${count(t)} small ${t === 1 ? "test is" : "tests are"} worth running: ${titles(r.tests)}.`;
-  const waiting = r.assessments.filter((a) => a.verdict === "insufficient-evidence" && a.open.length > 0).length;
+  const waiting = r.assessments.filter((a) => a.verdict === "insufficient-evidence" && (a.open.length > 0 || r.questions.some((q) => q.bearsOn.includes(a.genome.title)))).length;
   if (r.assessments.length === 0) return "I found nothing to propose from what I know about you and the sources I could read.";
-  if (waiting > 0 && r.questions.length > 0) return `Nothing I looked at can be recommended yet. ${capital(count(waiting))} of them ${waiting === 1 ? "hinges" : "hinge"} on a figure only you have.`;
+  if (waiting > 0 && r.questions.length > 0) return `Nothing I looked at can be recommended yet. ${waiting === r.assessments.length && waiting === 1 ? "It hinges" : `${capital(count(waiting))} of them ${waiting === 1 ? "hinges" : "hinge"}`} on something only you can tell me.`;
   return "Nothing I looked at is worth doing now. That is a result, not a failure to find one.";
 }
 
@@ -250,7 +253,7 @@ const firstReason = (a: Assessed): string => a.reasons[0] ?? "";
 
 export function buildReport(r: HuntResult, ctx: ReportContext): Report {
   const by = new Map(r.assessments.map((a) => [a.candidate, a]));
-  const lead = new Set([...r.chosen, ...r.tests]);
+  const lead = new Set([...r.chosen, ...r.tests, ...(ctx.expand ?? [])]);
   const countOf = (v: Verdict): number => r.assessments.filter((a) => a.verdict === v).length;
   const head = headline(r, by);
 
@@ -341,7 +344,7 @@ function sparkline(values: number[]): string {
   return values.map((v) => marks[Math.min(marks.length - 1, Math.floor(((v - lo) / (hi - lo)) * marks.length))]).join("");
 }
 
-export function toMarkdown(blocks: Block[], r: HuntResult): string {
+export function toMarkdown(blocks: Block[], r: { now: string }): string {
   const out: string[] = [];
   const push = (...lines: string[]): void => { out.push(...lines); };
   let compactHeader = "";

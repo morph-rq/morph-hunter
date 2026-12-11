@@ -13,7 +13,7 @@ import type { SearchSource } from "../research/types.ts";
 import { Researcher, type DocNote, type Extractor, type Rejection, type ResearchRequest } from "../research/research.ts";
 import { discover, scanQueries, type Dropped } from "../discover/discover.ts";
 import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
-import { assess, econContext, value } from "../verify/assess.ts";
+import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
 import { simulate, type SimOptions } from "../econ/simulate.ts";
 import { distQuantile } from "../econ/dist.ts";
@@ -37,6 +37,8 @@ export type HuntOptions = {
   depth?: { first?: number; second?: number };
   /** Most questions put to the person. */
   maxQuestions?: number;
+  /** Questions the person chose not to answer. They are not asked again; the next most useful ones take their place. */
+  declined?: string[];
 };
 
 export type HuntDeps = {
@@ -242,7 +244,7 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
   needed.push(...[...blocked.values()].sort((a, b) => b.bearsOn.length - a.bearsOn.length));
 
   // 2. Facts about the person that every valuation rests on and that are missing outright.
-  const timeHeavy = valued.filter((a) => a.sim!.summary.meanHours >= 20);
+  const timeHeavy = valued.filter((a) => a.sim!.summary.meanHours >= TIME_MATTERS_HOURS);
   if (inputs.hourlyValue.status === "unknown" && timeHeavy.length > 0) {
     needed.push({
       id: "profile:income.hourly", target: { kind: "profile", tag: "income.hourly", resource: "income" }, text: "What is an hour of your spare time worth to you?",
@@ -256,6 +258,9 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
       why: "Some of these tie up cash before they pay back, and without this I cannot allow for the risk to you.", unit: inputs.currency, worth: null, bearsOn: cashHeavy.map((a) => a.genome.title),
     });
   }
+
+  // What bears on most opportunities is asked first.
+  needed.sort((a, b) => b.bearsOn.length - a.bearsOn.length);
 
   // 3. Things assumed or inferred, asked about only when the answer could change what is worth doing.
   const cheap: SimOptions = { n: Math.min(sim.n ?? 4000, 1000), seed: sim.seed };
@@ -438,7 +443,8 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${tests.length ? `, ${plural(tests.length, "small test")} worth running` : ""}.`);
 
   // 10. What to ask, if anything.
-  const questions = questionsFor(assessed, inputs, sim, options.maxQuestions ?? 2);
+  const declined = new Set(options.declined ?? []);
+  const questions = questionsFor(assessed, inputs, sim, (options.maxQuestions ?? 2) + declined.size).filter((q) => !declined.has(q.id)).slice(0, options.maxQuestions ?? 2);
   if (questions.length > 0) step("ask", "Worked out what is worth asking you", `${plural(questions.length, "question")}; everything else would not change the answer enough to be worth your time.`);
 
   // 11. Predictions, written down before anything happens.

@@ -6,7 +6,7 @@ import type { Genome } from "../genome/types.ts";
 import type { Profile, Resource } from "../profile/types.ts";
 import type { World } from "../world/world.ts";
 import type { Signal } from "../world/types.ts";
-import { instantiate, type Binding } from "../genome/templates.ts";
+import { an, instantiate, type Binding } from "../genome/templates.ts";
 import { complements, matchResource, recombine, similarity } from "../genome/ops.ts";
 import { day, daysBetween } from "../core/util.ts";
 
@@ -50,7 +50,7 @@ const fromResources: Strategy = {
     for (const r of input.profile.resources) {
       if (r.kind === "compute" || r.kind === "asset") {
         const t = rentalTerms(r);
-        out.push(make("capacity-rental", { asset: r.label, tag: r.tag, unit: t.unit, capacity: t.capacity, capacityAssumed: 1 }, input, this.id, `You said you have ${article(r.label)} ${r.label}.`));
+        out.push(make("capacity-rental", { asset: r.label, tag: r.tag, unit: t.unit, capacity: t.capacity, capacityAssumed: 1 }, input, this.id, `You said you have ${an(r.label)}.`));
       } else if (r.kind === "skill") {
         out.push(make("skill-service", { skill: r.label, tag: r.tag }, input, this.id, `You said you can do ${r.label}.`));
       } else if (r.kind === "audience" && r.value !== undefined && r.value > 0) {
@@ -61,7 +61,6 @@ const fromResources: Strategy = {
   },
 };
 
-const article = (label: string): string => (/^[aeiou]/i.test(label) ? "an" : "a");
 const text = (s: Signal, slot: string): string | undefined => { const v = s.slots[slot]; return v === undefined || v === "" ? undefined : String(v); };
 
 /** A rule, a technology or a shift in demand changes who needs what. Each recorded signal is read for who gains. */

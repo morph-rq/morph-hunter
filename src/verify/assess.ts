@@ -101,11 +101,37 @@ export function assess(a: AssessInput): Assessment {
   const auditInput: AuditInput = { genome, fit, grounded, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs) });
+  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
   return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, reasons };
 }
 
-type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & { now: string; material?: number };
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & {
+  now: string;
+  material?: number;
+  /** Things about the person that are not known and that this opportunity's value turns on. */
+  personGaps?: string[];
+};
+
+/** An opportunity that takes real time or cash is judged on the person's time and cash. Below this, time is noise. */
+export const TIME_MATTERS_HOURS = 20;
+
+/**
+ * What is not known about the person and decides this opportunity. Time is counted as free when its value is
+ * unknown, and risk is not allowed for when capital is unknown, so a result that leans on either is not a result.
+ */
+export function personGaps(genome: Genome, inputs: DecisionInputs, sim: SimResult | null): string[] {
+  if (!sim) return [];
+  const s = sim.summary, gaps: string[] = [];
+  if (inputs.hourlyValue.status === "unknown" && s.meanHours >= TIME_MATTERS_HOURS) {
+    const perHour = s.meanNpv / (s.meanHours * (1 - inputs.taxRate.value));
+    const limit = perHour > 0 ? ` It beats doing nothing only if that is under about ${money(Number(perHour.toPrecision(2)), genome.currency)}.` : "";
+    gaps.push(`It takes about ${Number(s.meanHours.toPrecision(2))} hours of your time over ${genome.horizonMonths} months, and I do not know what an hour of your time is worth.${limit} The figures count your time as free.`);
+  }
+  if (inputs.liquidCapital.status === "unknown" && s.peakCapitalP90 > 0) {
+    gaps.push(`It ties up about ${money(Number(s.peakCapitalP90.toPrecision(2)), genome.currency)} in a bad case before it pays back, and I do not know how much you could put to work, so I cannot allow for the risk to you.`);
+  }
+  return gaps;
+}
 
 /**
  * A gain smaller than this is not told apart from nothing by a model of this kind, and is not worth a person's
@@ -143,8 +169,9 @@ export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; t
   }
   const material = d.material ?? 0;
   if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
-    return { verdict: "reject", reasons: [`It comes out ahead, but only by about ${money(v.certaintyEquivalent, d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
+    return { verdict: "reject", reasons: [`It comes out ahead, but only by about ${money(Number(v.certaintyEquivalent.toPrecision(2)), d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
   }
+  if (d.personGaps && d.personGaps.length > 0) return { verdict: "insufficient-evidence", reasons: d.personGaps };
   if (unconfirmed.length > 0) return { verdict: "monitor", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
   if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
     const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
