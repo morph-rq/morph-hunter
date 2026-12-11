@@ -7,7 +7,7 @@ import type { SimResult } from "../econ/simulate.ts";
 import type { Swing } from "../econ/sensitivity.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
-import { isoDate } from "../core/util.ts";
+import { day } from "../core/util.ts";
 import type { AuditFinding, EvidenceBar } from "./types.ts";
 
 export type AuditInput = {
@@ -56,9 +56,9 @@ export function audit(a: AuditInput): AuditFinding[] {
     if (p !== null && p >= 0.7) add("kill-condition", "block", `A condition that ends it appears to hold: ${c.text}.`, { claim: c.claim });
     else if (p !== null && p >= 0.3) add("kill-condition", "warn", `A condition that would end it may hold (about ${Math.round(p * 100)}%): ${c.text}.`, { claim: c.claim });
   }
-  const today = isoDate(now);
-  if (g.timing?.closes && g.timing.closes < today) add("expiry", "block", `The window closed on ${g.timing.closes}.`);
-  if (g.timing?.opens && g.timing.opens > today) add("expiry", "note", `Nothing can be earned before ${g.timing.opens}.`);
+  const today = day(now);
+  if (g.timing?.closes && day(g.timing.closes) < today) add("expiry", "block", `The window closed on ${day(g.timing.closes)}.`);
+  if (g.timing?.opens && day(g.timing.opens) > today) add("expiry", "note", `Nothing can be earned before ${day(g.timing.opens)}.`);
 
   // Why has nobody closed the gap?
   if (g.persistence.length === 0) add("persistence", "warn", "Nothing explains why others have not already taken this. Unexplained profit is usually a missing cost.");

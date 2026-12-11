@@ -80,6 +80,11 @@ export function isoDate(d: Date | string | number): string {
   return new Date(d).toISOString();
 }
 
+/** The calendar day of a moment, as YYYY-MM-DD in UTC. */
+export function day(d: Date | string | number): string {
+  return new Date(d).toISOString().slice(0, 10);
+}
+
 /** Whole days from a to b (b later is positive). */
 export function daysBetween(a: string, b: string): number {
   return (Date.parse(b) - Date.parse(a)) / 86400000;

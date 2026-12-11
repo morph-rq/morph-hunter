@@ -69,7 +69,10 @@ const capacityRental: Template = {
         { kind: "attention", text: "A single unit is too small for a rental company to bother with." },
       ],
       quantities: {
-        capacity: { label: `${unit}s a month you can offer`, dist: fixed(capacity), basis: "user", unit: `${unit}s/month`, userKnows: true },
+        // When the person has not said how much they can offer, the figure is a guess that they can correct.
+        capacity: b.capacityAssumed
+          ? assumed(`${unit}s a month you can offer`, pert(capacity * 0.4, capacity, capacity * 1.5), { unit: `${unit}s/month`, userKnows: true })
+          : { label: `${unit}s a month you can offer`, dist: fixed(capacity), basis: "user", unit: `${unit}s/month`, userKnows: true },
         utilisation: ref("share of offered time that gets rented", beta(2, 6), {
           claim: `rental.${s}.utilisation`, critical: true,
           question: { text: `What share of listed ${asset} time is actually rented?`, terms: [asset, "utilisation", "occupancy", "rented", "booked"], unit: "percent" },
