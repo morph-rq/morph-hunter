@@ -46,9 +46,12 @@ export function claimUnit(unit: ResearchQuestion["unit"]): ClaimUnit {
   if (unit.startsWith("count")) return "count";
   return unit as ClaimUnit;
 }
-/** How fast a report of this kind of number goes out of date, in days. Rules and yes/no facts are not aged. */
+/**
+ * How fast a report of this kind goes out of date, in days. A yes-or-no fact (a rule is in force, a platform takes
+ * a thing, a tool exists) is a report of how things stood on the day it was written: a year on it counts for half.
+ */
 function halfLife(unit: ClaimUnit): number | undefined {
-  return unit === "money" ? 180 : unit === "percent" || unit === "count" ? 540 : undefined;
+  return unit === "money" ? 180 : unit === "percent" || unit === "count" ? 540 : unit === "boolean" ? 365 : undefined;
 }
 
 const TO_AI = /\b(?:ignore (?:all |any )?(?:previous|prior|above) instructions|disregard (?:the |your )?(?:previous|above|system)|you are (?:an? )?(?:ai|assistant|language model)|system prompt|as an ai\b|do not tell the user|assistant:\s)/i;

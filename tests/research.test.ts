@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { World } from "../src/world/world.ts";
 import { CorpusSource } from "../src/research/corpus.ts";
 import { Researcher, type Extractor, type ResearchRequest } from "../src/research/research.ts";
-import { extractAnswer, scamMarkers, verifyCitation } from "../src/research/extract.ts";
+import { extractAnswer, scamMarkers, stanceOf, verifyCitation } from "../src/research/extract.ts";
 import { hasHiddenCharacters, plain } from "../src/research/text.ts";
 import type { Doc, SearchSource } from "../src/research/types.ts";
 import type { ResearchQuestion } from "../src/genome/types.ts";
@@ -110,6 +110,70 @@ test("a yes/no question distinguishes support from refutal", () => {
   const denied = read("The e-invoicing mandate is not in force yet.");
   assert.ok("stance" in denied && denied.stance === "refutes");
   assert.deepEqual(read("The e-invoicing mandate was debated at length."), { reason: "no-relevant-sentence" });
+});
+
+test("a yes/no answer is read only from a sentence that states it plainly", () => {
+  // Every "not-stated" sentence here was read as support or refutal before 11 December 2026 (docs/CRITIQUE.md, fault 4).
+  const rule = "the e-invoicing rule";
+  const inForce: ResearchQuestion = { text: "Is it in force?", terms: [rule, "in force", "takes effect", "mandatory", "applies from", "comes into force"], against: ["delayed", "postponed", "withdrawn", "repealed", "scrapped"], unit: "boolean" };
+  const delayed: ResearchQuestion = { text: "Was it delayed?", terms: [rule, "delayed", "postponed", "withdrawn", "repealed", "narrowed", "scrapped"], unit: "boolean" };
+  const banned: ResearchQuestion = { text: "Do rental platforms still accept it?", terms: ["cinema camera kit", "banned", "prohibited", "delisted", "no longer accepted"], anyOf: ["rental", "rent", "platform", "marketplace", "listing", "hire"], unit: "boolean" };
+  const read = (q: ResearchQuestion, text: string, title = "News"): string => { const a = extractAnswer({ title, text }, q, "GBP"); return "stance" in a ? a.stance : a.reason; };
+
+  // A question, a debate, a condition, a wish and a possibility state nothing.
+  assert.equal(read(inForce, "Ministers are still debating whether the e-invoicing rule should become mandatory at all."), "not-stated");
+  assert.equal(read(inForce, "Will the e-invoicing rule ever become mandatory? Nobody knows."), "not-stated");
+  assert.equal(read(inForce, "If the e-invoicing rule takes effect, small traders would need new software."), "not-stated");
+  assert.equal(read(inForce, "The e-invoicing rule takes effect only if parliament approves it in March."), "not-stated");
+  assert.equal(read(inForce, "The e-invoicing rule may become mandatory next year."), "not-stated");
+  assert.equal(read(delayed, "Lobby groups want the e-invoicing rule delayed, but ministers refused."), "not-stated");
+  assert.equal(read(delayed, "Could the e-invoicing rule be scrapped? Unlikely, analysts say."), "not-stated");
+  assert.equal(read(banned, "Some users asked whether a cinema camera kit could be banned on the platform; it said it has no such plan."), "not-stated");
+
+  // A plain statement counts, and words elsewhere in the sentence do not turn it round.
+  assert.equal(read(inForce, "The e-invoicing rule is mandatory from April and there is no doubt about it."), "supports");
+  assert.equal(read(inForce, "The e-invoicing rule takes effect in April; firms that have not prepared face fines."), "supports");
+  assert.equal(read(inForce, "The e-invoicing rule came into force on 1 May 2026."), "supports");
+  assert.equal(read(inForce, "The e-invoicing rule has been postponed to 2028."), "refutes");
+  assert.equal(read(delayed, "The e-invoicing rule has been postponed to 2028."), "supports");
+
+  // A denial counts where it stands just before what it denies. "Not delayed" is not "in force".
+  assert.equal(read(delayed, "The government confirmed the e-invoicing rule will not be delayed."), "refutes");
+  assert.equal(read(inForce, "The e-invoicing rule is not yet mandatory."), "refutes");
+  assert.equal(read(inForce, "The government confirmed the e-invoicing rule will not be delayed."), "not-stated");
+  assert.equal(read(inForce, "Firms that have not prepared will find the e-invoicing rule is mandatory."), "not-stated");
+  // Yes and no in one breath: nothing is read from it.
+  assert.equal(read(inForce, "The e-invoicing rule takes effect in April after being postponed twice."), "not-stated");
+
+  // The same word about another setting is not an answer, and the words have to stand together.
+  assert.equal(read(banned, "A cinema camera kit containing lithium cells is prohibited in checked baggage.", "Airline rules"), "no-relevant-sentence");
+  assert.equal(read(banned, "From June a cinema camera kit is no longer accepted on the rental platform."), "supports");
+  assert.equal(read(banned, "A cinema camera kit is accepted on the rental platform for longer hires."), "not-stated");
+  // The title cannot say which sentence under it is about the subject.
+  assert.equal(read(inForce, "Several other measures are now mandatory.", "The e-invoicing rule"), "not-stated");
+
+  assert.equal(stanceOf("It is in force.", ["in force"], []), "supports");
+  assert.equal(stanceOf("It is no longer in force.", ["in force"], []), "refutes");
+  assert.equal(stanceOf("Is it in force?", ["in force"], []), null);
+});
+
+test("a yes/no fact is a report of how things stood: an old one counts for less than a new one", async () => {
+  const docs: Doc[] = [
+    { id: "old", title: "Gazette", url: "https://gazette.example/old", origin: "gazette.example", kind: "official", publishedAt: "2023-06-01", text: "The e-invoicing rule takes effect in January." },
+    { id: "new", title: "Tax office", url: "https://tax.example/new", origin: "tax.example", kind: "official", publishedAt: "2026-05-20", text: "The e-invoicing rule has been postponed." },
+  ];
+  const world = new World(null);
+  const researcher = new Researcher(world, [new CorpusSource("c", docs)], { currency: "GBP", now: NOW });
+  const request: ResearchRequest = { claim: "rule.in-force", text: "The rule is in force", question: { text: "Is it in force?", terms: ["the e-invoicing rule", "in force", "takes effect", "mandatory"], against: ["postponed", "delayed"], unit: "boolean" } };
+  await researcher.ask([request]);
+  assert.equal(world.claims.get("rule.in-force")!.halfLifeDays, 365);
+  const c = world.credence("rule.in-force", NOW)!;
+  assert.equal(c.origins, 2);
+  assert.ok(c.p < 0.2, `two official pages disagree, and the one from three years ago counts for little: ${c.p}`);
+  // Read on the day the old page was new, with the later page not yet written, it said yes.
+  const then = new World(null);
+  await new Researcher(then, [new CorpusSource("c", docs.slice(0, 1))], { currency: "GBP", now: "2023-06-10T00:00:00.000Z" }).ask([request]);
+  assert.ok(then.credence("rule.in-force", "2023-06-10T00:00:00.000Z")!.p > 0.85);
 });
 
 test("a citation must be in the document, with its numbers", () => {

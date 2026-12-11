@@ -18,7 +18,7 @@ Working rules for whoever picks this up:
 1. Done. An approval shows everything it covers, or refuses.
 2. Done. The reader stops recording misreadings as confirmed and stops deleting on ordinary sentences.
 3. Done. Forecasts keep their identity.
-4. Yes-or-no evidence: questions, conditions, plans, denials, another subject; and ageing.
+4. Done. Yes-or-no evidence is read only from a plain statement about the subject, and it ages.
 5. Trial gates that see a noisy sample, in the product and, differently modelled, in the benchmark's truth; then a
    second version of the benchmark with the first kept runnable.
 6. Follow a test through (detail in item 1 of the next list).

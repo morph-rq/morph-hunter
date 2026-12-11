@@ -114,7 +114,7 @@ const capacityRental: Template = {
       requirements: [{ id: "asset", tag, description: `${an(asset)} you can spare`, critical: true }],
       produces: [`track-record.rental.${s}`],
       enablers: [],
-      killConditions: [{ id: "terms", text: `Listing platforms stop accepting ${an(asset)}`, claim: `rental.${s}.listing_banned`, op: "==", value: true, question: { text: `Do rental platforms still accept ${an(asset)}?`, terms: [asset, "banned", "prohibited", "delisted", "no longer accepted"], unit: "boolean" } }],
+      killConditions: [{ id: "terms", text: `Listing platforms stop accepting ${an(asset)}`, claim: `rental.${s}.listing_banned`, op: "==", value: true, question: { text: `Do rental platforms still accept ${an(asset)}?`, terms: [asset, "banned", "prohibited", "delisted", "no longer accepted"], anyOf: ["rental", "rent", "platform", "marketplace", "listing", "hire"], unit: "boolean" } }],
       stages: [{
         id: "trial", name: "List it and watch a month", description: `List the ${asset}, take the first bookings and see what it really earns.`,
         from: 0, months: 2, passIf: "rented * margin > admin_hours * hourly_value", resolves: ["utilisation", "rate"], reversible: true,

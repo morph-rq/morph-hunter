@@ -35,6 +35,8 @@ export type ResearchQuestion = {
   must?: string[];
   /** For a yes/no question: words that, next to the subject, say the answer is no. */
   against?: string[];
+  /** For a yes/no question: the setting it is asked about. One of these must be in the sentence or the title, so that "prohibited in checked baggage" is not read as an answer about rental platforms. */
+  anyOf?: string[];
   /** What kind of number is expected. */
   unit: "money" | "money-per-hour" | "money-per-month" | "money-per-unit" | "percent" | "count" | "count-per-month" | "hours" | "months" | "boolean";
 };

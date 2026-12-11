@@ -20,6 +20,15 @@ Branch `claude/review-and-refine`, pull request #2. Each repair has a test that 
   a revision; the earlier forecast stays on the record. An outcome settles the event once, nothing said after it is
   a forecast, and the event is scored once. Logs written by the first version are read as they are. Verified:
   `tests/learn.test.ts`.
+- **A page's sentence is read as a yes or a no only when it states one.** Before, "Ministers are debating whether
+  the rule should become mandatory", "Will it ever take effect?" and "If it takes effect, traders would need new
+  software" each counted as a page saying the rule is in force, and "firms that have not prepared face fines"
+  turned a yes into a no. Now the word has to stand in a plain statement about the subject; a question, a
+  condition, a plan, a wish or a possibility is left unread; a denial counts only just before the word it
+  denies; a question can name the setting it is asked about, so a camera "prohibited in checked baggage" says
+  nothing about rental platforms. A yes-or-no claim now ages with a half-life of a year, so a page from three
+  years ago no longer outweighs last week's. No world of the benchmark writes a yes-or-no page: a rerun on dev seeds 1 to 150 matched the
+  record line for line, apart from the time per world.
 
 ## 2026-12-11. Critique of the first run
 

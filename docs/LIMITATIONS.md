@@ -42,8 +42,14 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   to catch by accident: "I spent £4,000 on a camera" records no camera, "my wife and I are both accountants" no
   skill, and "I sold my car and bought a van" removes nothing (the van is recorded, the car stays until the person
   says so in a sentence of its own).
-- **Yes-or-no evidence is read by nearby words.** A question, a condition, a plan, a denial or a sentence about
-  something else can support or refute a claim. These claims never age.
+- **Yes-or-no evidence is read by rules, in English.** A sentence counts only when it states the thing plainly
+  about the subject: a question, a condition, a plan, a wish or a possibility is left unread, and so is a
+  sentence that says both. That costs evidence: "It is now mandatory." under a title that names the rule is not
+  read, because the sentence itself does not name it, and an unusual wording of a denial ("far from being in
+  force") is left out or, at worst, read as a yes. A phrase after the word that narrows it ("prohibited in
+  checked baggage") is understood only where the question lists the setting it is asked about. A yes-or-no
+  claim loses half its weight in a year, whatever the subject; a law that has been in force for ten years
+  deserves a longer memory than a marketplace rule, and the product does not yet tell them apart.
 - **The usual range barely counts against one page,** and a result described as "widened to cover both" can contain
   neither.
 - **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
