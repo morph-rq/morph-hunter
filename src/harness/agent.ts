@@ -25,7 +25,7 @@ import { VERDICT_LABEL } from "../report/report.ts";
 import { count } from "../report/format.ts";
 import { canonical, type Found } from "../profile/extract.ts";
 import type { Resource, ResourceKind } from "../profile/types.ts";
-import { Approvals, type Approval } from "./approvals.ts";
+import { Approvals, MAX_APPROVAL_CHARS, TooLongToShow, type Approval } from "./approvals.ts";
 import { policy, type Policy } from "./permissions.ts";
 import { untraced, withoutUntraced } from "./grounding.ts";
 import { addressesIn, builtInTools, isKnown, type Tool, type ToolContext, type ToolResult } from "./tools.ts";
@@ -223,7 +223,16 @@ export class Agent {
       return { text: `Refused. Morph Hunter never carries out an action of this kind (${tool.effect}) for the person. It can research it, simulate it and set out the steps for them to take themselves.`, ok: false };
     }
     if (decision === "ask") {
-      const approval = this.approvals.request(tool.name, tool.effect, args, tool.summary?.(args) ?? clip(`Run ${tool.name} with ${stableStringify(args)}`, 700));
+      let approval: Approval;
+      try {
+        approval = this.approvals.request(tool.name, tool.effect, args, tool.summary?.(args) ?? `Run the tool ${tool.name} with the arguments below`);
+      } catch (e) {
+        if (!(e instanceof TooLongToShow)) throw e;
+        // A yes covers what the person was shown. What cannot be shown whole is not put to them at all.
+        this.audit("agent.tool_too_long", { tool: tool.name, length: e.length });
+        on?.({ type: "tool", name, status: "refused" });
+        return { text: `Not asked and not done. The person is shown every character a yes would cover, and this request is ${e.length} characters where ${MAX_APPROVAL_CHARS} is the most that is shown. Make it shorter, or send it in parts that each fit.`, ok: false };
+      }
       on?.({ type: "tool", name, status: "waiting" });
       on?.({ type: "approval", approval });
       return { waiting: approval };

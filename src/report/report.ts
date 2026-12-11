@@ -456,7 +456,11 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
       }
       case "approval": {
         const state = b.status === "waiting" ? "Waiting for your yes" : b.status === "approved" ? (b.outcome ? (b.outcome.ok ? "Done, as you approved" : "Approved, but it did not go through") : "Approved") : b.status === "declined" ? "Declined, nothing was done" : "Lapsed, nothing was done";
-        push(`**${state}:** ${b.summary}`, "");
+        // The first line says what it would do; the lines under it are the request itself, kept as they are.
+        const [first = "", ...rest] = b.summary.split("\n");
+        push(`**${state}:** ${first}`, "");
+        const payload = rest.join("\n").trim();
+        if (payload) push(...payload.split("\n").map((line) => `    ${line}`), "");
         if (b.outcome?.answer) push("What came back (outside text, quoted as it was):", ...b.outcome.answer.split("\n").slice(0, 40).map((l) => `> ${l}`), "");
         break;
       }

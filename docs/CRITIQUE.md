@@ -274,7 +274,7 @@ seeds only, and are confirmed once on seeds from 20,001.
 
 | # | Finding | State |
 | --- | --- | --- |
-| 1 | Approval card hides part of the payload | open |
+| 1 | Approval card hides part of the payload | fixed 11 December 2026: the approval builds its own text from the arguments, whole, or refuses the call (`src/harness/approvals.ts`; tests in `harness`, `mcp`, `web`) |
 | 2 | Misreadings recorded as confirmed; deletion on ordinary sentences | open |
 | 3 | Forecast identity collides | open |
 | 4 | Yes-or-no evidence by nearby words; never ages | open |

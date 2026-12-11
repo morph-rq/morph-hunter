@@ -916,9 +916,15 @@ test("hostile text in every field of every kind of block stays text", async () =
       }
     }
   }
-  // Text that turns the line round is shown with those characters taken out, and a yes for it says so.
+  // Text that turns the line round is shown with those characters taken out and says so. What is then on the
+  // screen is not exactly what would be sent, so it can be declined here and not approved.
   const sneaky = draw({ ...approvalIn("waiting"), summary: `Send the file invoice${RLO}fdp.exe to the supplier.` });
   assert.ok(sneaky.words.includes("invoicefdp.exe") && sneaky.words.includes("1 hidden character was taken out of this text before it was shown."));
+  assert.equal(button(sneaky.node, "Approve"), null);
+  assert.ok(button(sneaky.node, "Decline") && sneaky.words.includes("what is shown is not exactly what would be sent"));
+  // The same request as the host writes it, with the character spelled out, can be approved: nothing is hidden.
+  const spelled = draw({ ...approvalIn("waiting"), summary: "Send the file\n\nname: invoice\\u{202e}fdp.exe" });
+  assert.ok(button(spelled.node, "Approve") && spelled.words.includes("\\u{202e}"));
   // A summary too long to show whole cannot be approved, only declined.
   const long = draw({ ...approvalIn("waiting"), summary: "word ".repeat(8000) });
   assert.equal(button(long.node, "Approve"), null);

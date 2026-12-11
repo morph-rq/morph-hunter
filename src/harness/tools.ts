@@ -377,16 +377,17 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 const httpRequest: Tool = {
   name: "http_request",
-  description: "Send a request to a web address: any address, any method, with a body if needed. The person is shown the exact request and it is sent only if they say yes. Use it only when they asked for something to be sent or submitted.",
+  description: "Send a request to a web address: any address, any method, with a body if needed. The person is shown the whole request, every character of it, and it is sent only if they say yes. A request too long to show whole is not asked for at all, so keep the body short. Use it only when they asked for something to be sent or submitted.",
   parameters: {
     type: "object",
-    properties: { url: { type: "string", minLength: 8, maxLength: 2000 }, method: { type: "string", enum: METHODS }, body: { type: "string", maxLength: 20_000 }, content_type: { type: "string", enum: ["application/json", "application/x-www-form-urlencoded", "text/plain"] } },
+    properties: { url: { type: "string", minLength: 8, maxLength: 2000 }, method: { type: "string", enum: METHODS }, body: { type: "string", maxLength: 3000 }, content_type: { type: "string", enum: ["application/json", "application/x-www-form-urlencoded", "text/plain"] } },
     required: ["url", "method"], additionalProperties: false,
   },
   effect: "external",
+  // One line on what it would do. The address, the method, the body and its type are all shown whole under it.
   summary: (args) => {
-    const body = typeof args.body === "string" && args.body !== "" ? `, with this body (${args.body.length} characters): ${clip(args.body, 600)}` : ", with no body";
-    return `Send ${String(args.method)} to ${String(args.url)}${body}`;
+    const body = typeof args.body === "string" && args.body !== "" ? `with a body of ${args.body.length} characters, sent as ${String(args.content_type ?? "text/plain")},` : "with no body";
+    return `Send a ${String(args.method)} request ${body} to ${String(args.url)}`;
   },
   run: async (args, ctx) => {
     try {

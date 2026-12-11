@@ -689,12 +689,15 @@ function approval(block, ctx) {
     if (info.removed > 0) add(doc, node, el(doc, "p", { class: "card-note" }, `${count(info.removed, "hidden character was", "hidden characters were")} taken out of this text before it was shown.`));
   }
   if (place === "waiting") {
-    const whole = summary !== "" && info.cut === 0;
+    // What is shown must be exactly what would be sent. Text that had to be cut, or that had characters taken out
+    // of it on the way to the screen, is not that.
+    const whole = summary !== "" && info.cut === 0 && info.removed === 0;
     const able = id !== "" && hash !== "" && typeof actions.decide === "function";
     if (!whole) {
       add(doc, node, el(doc, "p", { class: "note-strip" }, mark(doc, "alert"), summary === ""
         ? "The request does not say what would be sent, so it cannot be approved from this page."
-        : "The request is too long to show in full, so it cannot be approved from this page."));
+        : info.cut > 0 ? "The request is too long to show in full, so it cannot be approved from this page."
+        : "Characters that cannot be seen were taken out of this text, so what is shown is not exactly what would be sent. It cannot be approved from this page."));
     }
     if (able) {
       add(doc, node, el(doc, "p", { class: "approval-promise" }, "Nothing happens unless you approve. Declining leaves everything as it is."));
