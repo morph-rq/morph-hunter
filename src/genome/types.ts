@@ -48,7 +48,20 @@ export type Quantity = {
   question?: ResearchQuestion;
   /** True when the decision is expected to hinge on it. */
   critical?: boolean;
+  /** True when the person is the best source for it (their own costs, speed, prices they already charge). */
+  userKnows?: boolean;
+  /** Random stream to draw from, when an operator needs the value to stay tied to the genome it came from. */
+  stream?: string;
   note?: string;
+};
+
+/** A choice the person controls, as opposed to something uncertain: scale, price point, how hard to push. */
+export type Lever = {
+  id: string;
+  label: string;
+  /** The leaf quantity the choice sets. */
+  quantity: string;
+  options: number[];
 };
 
 export type CashCategory =
@@ -175,6 +188,10 @@ export type Genome = {
   stages: Stage[];
   experiments: Experiment[];
   risks: Risk[];
+  /** Choices open to the person. The discovery lab searches over them. */
+  levers?: Lever[];
+  /** What taking part involves, for matching against the person's stated limits: "debt", "travel", "crypto"… */
+  involves?: string[];
   timing?: { opens?: string; closes?: string; note: string };
   horizonMonths: number;
   currency: string;
@@ -182,11 +199,4 @@ export type Genome = {
   lineage: Lineage;
 };
 
-/** A genome with unbound slots: `${slot}` in strings is replaced on instantiation. */
-export type Template = {
-  id: string;
-  name: string;
-  description: string;
-  slots: Record<string, { description: string; from: "resource" | "claim" | "fixed"; tagPrefix?: string }>;
-  genome: Omit<Genome, "id" | "lineage">;
-};
+export type GenomeDraft = Omit<Genome, "id" | "lineage">;

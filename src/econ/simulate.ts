@@ -20,7 +20,14 @@ export type EconContext = {
   discountRate: number;
   /** Flat effective tax rate on cumulative profit. */
   taxRate: number;
+  /** Hours a week the person can give. Expressions read it as `weekly_hours`. */
+  weeklyHours?: number;
+  /** Money the person can deploy. Expressions read it as `liquid_capital`. */
+  liquidCapital?: number;
 };
+
+/** Names every expression may read without declaring them: facts about the person, not about the opportunity. */
+export const BUILTINS = ["hourly_value", "weekly_hours", "liquid_capital"] as const;
 
 export type SimOptions = {
   n?: number;
@@ -89,6 +96,7 @@ export function quantityOrder(genome: Genome): string[] {
     state.set(name, 1);
     if (q.formula !== undefined) {
       for (const dep of dependencies(q.formula)) {
+        if ((BUILTINS as readonly string[]).includes(dep) && !genome.quantities[dep]) continue;
         if (dep === "t") throw new GenomeError(`quantity "${name}" may not read t; only cash-flow lines vary by month`);
         visit(dep, [...path, name]);
       }
@@ -104,6 +112,7 @@ export function quantityOrder(genome: Genome): string[] {
 export function streamLabel(genome: Genome, name: string): string {
   const q = genome.quantities[name];
   if (q.claim) return "claim:" + q.claim;
+  if (q.stream) return q.stream;
   return (genome.lineage.template ?? genome.id) + ":" + name;
 }
 
@@ -117,8 +126,10 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
   const columns: Record<string, Float64Array> = {};
   const inputs: Record<string, Float64Array> = {};
   const derived: Record<string, Float64Array> = {};
+  const builtin: Record<string, number> = { hourly_value: ctx.hourlyValue, weekly_hours: ctx.weeklyHours ?? 40, liquid_capital: ctx.liquidCapital ?? 0 };
   const resolve = (owner: string) => (name: string): Evaluator => {
     const col = columns[name];
+    if (!col && name in builtin) { const v = builtin[name]; return () => v; }
     if (!col) throw new GenomeError(`"${owner}" reads unknown quantity "${name}"`);
     return (i) => col[i];
   };
@@ -132,7 +143,7 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
       columns[name] = derived[name] = col;
     } else {
       const dist: Dist | undefined = override === undefined ? q.dist : typeof override === "number" ? { kind: "fixed", value: override } : override;
-      if (!dist) throw new GenomeError(`quantity "${name}" has neither a distribution nor a formula`);
+      if (!dist) throw new GenomeError(`quantity "${name}" is still open: it has no value, no distribution and no formula`);
       const problem = validateDist(dist);
       if (problem) throw new GenomeError(`quantity "${name}": ${problem}`);
       columns[name] = inputs[name] = sampleColumn(dist, n, seed, streamLabel(genome, name));
