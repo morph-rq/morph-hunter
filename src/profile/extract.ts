@@ -146,11 +146,11 @@ export function extract(message: string, ref?: string): Found[] {
       const before = clause.slice(0, Math.max(0, at)), after = clause.slice(Math.max(0, at) + m.text.length);
       const around = before + " " + after;
       const unit = m.currency;
-      if (/\b(lose|losing|loss|risk|at stake)\b/.test(around)) add("risk", "risk.affordable-loss", `can afford to lose ${m.text}`, s, { value: m.value, unit });
-      else if (/\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after) || /\bhourly\b/.test(before)) add("income", "income.hourly", `${m.text} an hour`, s, { value: m.value, unit });
-      else if (/\b(a|per|each|every)\s+(month|mo)\b|\/ ?mo(?:nth)?\b|\bmonthly\b/.test(around) && /\b(earn|make|salary|income|paid|pays?|bring|take home|revenue)\b/.test(around)) add("income", "income.monthly", `${m.text} a month`, s, { value: m.value, unit });
-      else if (/\b(a|per|each|every)\s+(year|yr)\b|\/ ?(?:yr|year)\b|\b(annual|yearly|annually)\b/.test(around) && /\b(earn|make|salary|income|paid|pays?)\b/.test(around)) add("income", "income.monthly", `${m.text} a year`, s, { value: m.value / 12, unit });
-      else if (first && /\b(sav\w+|have|capital|invest\w*|budget|spare|put in|set aside|cash|start with|to work with)\b/.test(around)) add("capital", "capital.liquid", `${m.text} to deploy`, s, { value: m.value, unit });
+      if (/\b(lose|losing|loss|risk|at stake)\b/.test(around)) add("risk", "risk.affordable-loss", `can afford to lose ${m.text.trim()}`, s, { value: m.value, unit });
+      else if (/\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after) || /\bhourly\b/.test(before)) add("income", "income.hourly", `${m.text.trim()} an hour`, s, { value: m.value, unit });
+      else if (/\b(a|per|each|every)\s+(month|mo)\b|\/ ?mo(?:nth)?\b|\bmonthly\b/.test(around) && /\b(earn|make|salary|income|paid|pays?|bring|take home|revenue)\b/.test(around)) add("income", "income.monthly", `${m.text.trim()} a month`, s, { value: m.value, unit });
+      else if (/\b(a|per|each|every)\s+(year|yr)\b|\/ ?(?:yr|year)\b|\b(annual|yearly|annually)\b/.test(around) && /\b(earn|make|salary|income|paid|pays?)\b/.test(around)) add("income", "income.monthly", `${m.text.trim()} a year`, s, { value: m.value / 12, unit });
+      else if (first && /\b(sav\w+|have|capital|invest\w*|budget|spare|put in|set aside|cash|start with|to work with)\b/.test(around)) add("capital", "capital.liquid", `${m.text.trim()} to deploy`, s, { value: m.value, unit });
     }
 
     // Time.

@@ -1,0 +1,137 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ProfileStore } from "../src/profile/profile.ts";
+import { World } from "../src/world/world.ts";
+import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
+import { hunt } from "../src/pipeline/hunt.ts";
+import { Answers } from "../src/pipeline/answers.ts";
+import { buildReport } from "../src/report/report.ts";
+import { BLOCK_TYPES, type Block, type EvidenceBlock, type OpportunityBlock } from "../src/report/blocks.ts";
+import { est, pct, showDist, showRange, showValue, sig } from "../src/report/format.ts";
+
+const NOW = "2026-12-11T09:00:00.000Z";
+const SIM = { n: 1500, seed: 11 };
+const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
+const DOCS = loadCorpus(new URL("../demo/corpus", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+
+async function run(message: string, answers: Record<string, number> = {}, sources = [new CorpusSource("demo", DOCS)]) {
+  const store = new ProfileStore(null);
+  store.ingest(message);
+  const world = new World(null);
+  const told = new Answers(null);
+  for (const [k, v] of Object.entries(answers)) told.set(k, v, "said in the test");
+  const result = await hunt({ profile: store.profile, world, sources, answers: told }, { now: NOW, sim: SIM });
+  return { result, world, store, report: buildReport(result, { world, profile: store.profile, caution: "Demo sources." }) };
+}
+
+const CAMERA = "capacity-rental:camera-asset-camera-day-12-1:running_cost";
+const GPU = "capacity-rental:rtx-4090-compute-gpu-rtx-4090-hour-400-1:running_cost";
+
+test("figures are rounded to what an estimate supports, and a range says its unit once", () => {
+  assert.equal(sig(771.4), 770);
+  assert.equal(sig(-0.2914), -0.29);
+  assert.equal(sig(0), 0);
+  assert.equal(est(771.4, "GBP"), "GBP 770");
+  assert.equal(est(-26.4, "EUR"), "−EUR 26");
+  assert.equal(pct(0.004), "under 1%");
+  assert.equal(pct(0.17), "17%");
+  assert.equal(showValue(0.268, "GBP/hour", "GBP"), "GBP 0.27 per hour");
+  assert.equal(showRange(102, 136, "GBP/day", "GBP"), "GBP 100 to GBP 140 per day");
+  assert.equal(showRange(3.4, 8.2, "hours", "GBP"), "3.4 to 8.2 hours");
+  assert.equal(showValue(4, "GBP/day", "GBP", true), "GBP 4 per day");
+  assert.deepEqual(showDist({ kind: "fixed", value: 12 }, "hours", "GBP", true), { value: "12 hours" });
+  assert.equal(showDist({ kind: "beta", a: 2, b: 6 }, "", "GBP", false).value.endsWith("%"), true);
+});
+
+test("a report with something worth starting shows it first, with its step, its range and what it rests on", async () => {
+  const { report, result } = await run(BOOKKEEPER, { [CAMERA]: 4, [GPU]: 0.11 });
+  assert.equal(result.chosen.length, 1);
+  assert.equal(report.blocks[0].type, "verdict");
+  assert.match(report.headline, /^One thing is worth starting now: "Rent out your camera"\.$/);
+  const types = report.blocks.map((b) => b.type);
+  for (const t of types) assert.ok((BLOCK_TYPES as readonly string[]).includes(t), `unknown block type ${t}`);
+  const lead = report.blocks[1] as OpportunityBlock;
+  assert.equal(lead.type, "opportunity");
+  assert.equal(lead.compact, false);
+  assert.equal(lead.verdict, "pursue-staged");
+  assert.ok(lead.figures.some((f) => f.label === "Worth to you" && /^GBP \d/.test(f.value)));
+  assert.ok(lead.figures.some((f) => f.label === "Chance of ending behind" && /%$/.test(f.value)));
+  const after = types.slice(2, types.indexOf("question") === -1 ? undefined : types.indexOf("question"));
+  for (const needed of ["experiment", "distribution", "evidence", "sensitivity", "fit"]) assert.ok(after.includes(needed as Block["type"]), `the lead has no ${needed} block`);
+  // Rejected candidates are short, and say why.
+  const rejected = report.blocks.filter((b): b is OpportunityBlock => b.type === "opportunity" && b.verdict === "reject");
+  assert.ok(rejected.length >= 2);
+  for (const b of rejected) { assert.equal(b.compact, true); assert.ok(b.reasons[0].length > 20); }
+  assert.ok(types.includes("forecasts") && types.includes("profile") && types[types.length - 1] === "activity");
+  assert.match(report.markdown, /^# What I found \(2026-12-11\)/);
+  assert.match(report.markdown, /> Demo sources\./);
+  assert.match(report.markdown, /## Looked at and rejected/);
+  assert.match(report.markdown, /You told me/);
+});
+
+test("nothing in a report is undefined, not a number, or more exact than the estimate", async () => {
+  const { report } = await run(BOOKKEEPER, { [CAMERA]: 4, [GPU]: 0.11 });
+  const json = JSON.stringify(report.blocks);
+  assert.doesNotMatch(report.markdown, /undefined|NaN|Infinity|\[object/);
+  assert.doesNotMatch(json, /NaN|Infinity|\[object/);
+  assert.deepEqual(JSON.parse(json), JSON.parse(JSON.stringify(JSON.parse(json))), "blocks are plain data");
+  // No estimate in the text carries more than three significant figures (amounts the person gave are exact).
+  const amounts = [...report.markdown.matchAll(/GBP ([\d,]+(?:\.\d+)?)/g)].map((m) => m[1].replace(/,/g, ""));
+  assert.ok(amounts.length > 20);
+  for (const a of amounts) {
+    const digits = a.replace(".", "").replace(/^0+/, "").replace(/0+$/, "");
+    assert.ok(digits.length <= 3, `GBP ${a} claims more precision than any input has`);
+  }
+});
+
+test("every quote shown as evidence is in a document that was read, word for word", async () => {
+  const { report } = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const blocks = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence");
+  assert.ok(blocks.length >= 2);
+  let quotes = 0;
+  for (const b of blocks) {
+    for (const input of b.inputs) {
+      if (input.basis !== "evidence") assert.equal(input.sources.length, 0, `${input.name} shows sources without resting on evidence`);
+      for (const s of input.sources) {
+        quotes++;
+        assert.ok(DOCS.some((d) => d.text.includes(s.quote) && d.title === s.title), `"${s.quote}" is not in "${s.title}"`);
+      }
+    }
+  }
+  assert.ok(quotes >= 6);
+  // The sales page was read, and none of its words is shown as evidence.
+  assert.doesNotMatch(JSON.stringify(blocks), /guaranteed|2\.50/);
+  const activity = report.blocks[report.blocks.length - 1];
+  assert.ok(activity.type === "activity" && activity.cautions.some((c) => /guaranteed passive income/.test(c)));
+});
+
+test("an open figure is shown as not known, and the question for it is in the report", async () => {
+  const { report, result } = await run(BOOKKEEPER);
+  assert.equal(result.nothing, true);
+  assert.match(report.headline, /^Nothing I looked at can be recommended yet\. Three of them hinge on a figure only you have\.$/);
+  const verdict = report.blocks[0];
+  assert.ok(verdict.type === "verdict" && verdict.nothing && verdict.counts.pursue === 0 && verdict.counts.unknown === 3);
+  const open = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs.filter((i) => i.basis === "open"));
+  assert.equal(open.length, 3);
+  for (const i of open) { assert.equal(i.value, "not known"); assert.equal(i.range, undefined); }
+  const questions = report.blocks.filter((b) => b.type === "question");
+  assert.equal(questions.length, 2);
+  assert.match(report.markdown, /## What I need from you/);
+  assert.match(report.markdown, /not known\. Nothing was assumed in its place\./);
+  assert.doesNotMatch(report.markdown, /## What I expect/);
+});
+
+test("with nothing to go on, the report says so plainly and recommends nothing", async () => {
+  const { report, result } = await run("Hello. I am not sure what I am looking for.", {}, []);
+  assert.equal(result.assessments.length, 0);
+  assert.equal(report.headline, "I found nothing to propose from what I know about you and the sources I could read.");
+  assert.deepEqual(report.blocks.map((b) => b.type), ["verdict", "profile", "activity"]);
+  assert.doesNotMatch(report.markdown, /worth starting/);
+});
+
+test("the same hunt gives the same report, byte for byte", async () => {
+  const a = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const b = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  assert.equal(a.report.markdown, b.report.markdown);
+  assert.equal(JSON.stringify(a.report.blocks), JSON.stringify(b.report.blocks));
+});

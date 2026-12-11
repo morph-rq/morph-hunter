@@ -42,11 +42,18 @@ const num = (b: Binding, k: string, fallback?: number): number => {
 function open(label: string, claim: string, question: ResearchQuestion, extra: Partial<Quantity> = {}): Quantity {
   return { label, basis: "assumption", claim, question, ...extra };
 }
+/** The unit a label states in so many words, so a share is shown as a percentage and hours as hours. */
+function unitIn(label: string): { unit?: string } {
+  if (/^(share|monthly (fall|rate))\b| as a share of /.test(label)) return { unit: "percent" };
+  if (/^(your )?hours\b/.test(label)) return { unit: "hours" };
+  if (/^minutes\b/.test(label)) return { unit: "minutes" };
+  return {};
+}
 function ref(label: string, dist: Dist, extra: Partial<Quantity> = {}): Quantity {
-  return { label, dist, basis: "reference-class", ...extra };
+  return { label, dist, basis: "reference-class", ...unitIn(label), ...extra };
 }
 function assumed(label: string, dist: Dist, extra: Partial<Quantity> = {}): Quantity {
-  return { label, dist, basis: "assumption", ...extra };
+  return { label, dist, basis: "assumption", ...unitIn(label), ...extra };
 }
 function derived(label: string, formula: string, unit?: string): Quantity {
   return { label, formula, basis: "assumption", unit };
