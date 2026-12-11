@@ -73,6 +73,8 @@ export class Researcher {
   private readonly seen = new Map<string, Seen>();
   private readonly consulted = new Set<string>();
   private readonly ingested = new Set<string>();
+  /** Sources that failed outright when asked, by name. */
+  private readonly failures = new Map<string, string>();
 
   constructor(world: World, sources: SearchSource[], options: ResearcherOptions) {
     this.world = world;
@@ -84,11 +86,32 @@ export class Researcher {
   private async gather(query: string, limit: number): Promise<Doc[]> {
     const out: Doc[] = [];
     for (const s of this.sources) {
-      for (const d of await s.search(query, { asOf: this.options.asOf, limit })) {
+      // One source that fails does not end the research: the others are still asked, and the failure is reported.
+      let docs: Doc[];
+      try { docs = await s.search(query, { asOf: this.options.asOf, limit }); } catch (e) { this.failed(s, e); continue; }
+      for (const d of docs) {
         // A source that ignores the date rule is not trusted to keep it.
         if (this.options.asOf !== undefined && (d.publishedAt === undefined || d.publishedAt > this.options.asOf)) continue;
         out.push(d);
       }
+    }
+    return out;
+  }
+
+  private failed(source: SearchSource, e: unknown): void {
+    this.failures.set(source.name, plain(e instanceof Error ? e.message : String(e)).slice(0, 200) || "it failed without a reason");
+  }
+
+  /**
+   * What stood in the way of looking things up: sources that failed when asked, and what each source says is wrong
+   * with it. "Nothing found" beside one of these means "could not look", not "nothing is there".
+   */
+  problems(): { part: string; problem: string }[] {
+    const out = [...this.failures].map(([part, problem]) => ({ part, problem }));
+    for (const s of this.sources) {
+      let own: { part: string; problem: string }[] = [];
+      try { own = s.problems?.() ?? []; } catch { /* a source that cannot say what is wrong has said enough above */ }
+      for (const p of own) out.push({ part: p.part === s.name ? s.name : `${s.name}, ${p.part}`, problem: plain(p.problem).slice(0, 200) });
     }
     return out;
   }
@@ -218,7 +241,9 @@ export class Researcher {
     const docs: Doc[] = [];
     for (const s of this.sources) {
       if (!s.feed) continue;
-      for (const d of await s.feed({ asOf: this.options.asOf })) {
+      let fed: Doc[];
+      try { fed = await s.feed({ asOf: this.options.asOf }); } catch (e) { this.failed(s, e); continue; }
+      for (const d of fed) {
         if (this.options.asOf !== undefined && (d.publishedAt === undefined || d.publishedAt > this.options.asOf)) continue;
         docs.push(d);
       }

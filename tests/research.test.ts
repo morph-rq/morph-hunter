@@ -5,7 +5,7 @@ import { CorpusSource } from "../src/research/corpus.ts";
 import { Researcher, type Extractor, type ResearchRequest } from "../src/research/research.ts";
 import { extractAnswer, scamMarkers, verifyCitation } from "../src/research/extract.ts";
 import { hasHiddenCharacters, plain } from "../src/research/text.ts";
-import type { Doc } from "../src/research/types.ts";
+import type { Doc, SearchSource } from "../src/research/types.ts";
 import type { ResearchQuestion } from "../src/genome/types.ts";
 import { close } from "./helpers.ts";
 
@@ -193,4 +193,31 @@ test("stated facts and signals are taken in only with a quote that checks out", 
   assert.ok(world.credence("regulation.e-invoicing.in_force", NOW)!.p > 0.8);
   assert.equal(world.claims.has("regulation.e-invoicing.fine"), false);
   assert.ok(report.rejected.some((x) => x.claim === "regulation.e-invoicing.fine"));
+});
+
+test("one source that fails does not end the research, and what failed is reported apart from what was found", async () => {
+  const good = new CorpusSource("folder", [doc("a", "a.example", "Renting an RTX 4090 costs $0.35 per hour on the marketplace this month.")]);
+  let asked = 0;
+  const broken: SearchSource = {
+    name: "service",
+    search: () => { asked++; return Promise.reject(new Error("the search service answered 502\nwith a second line")); },
+    feed: () => Promise.reject(new Error("no feed today")),
+  };
+  const troubled: SearchSource = { name: "web", search: () => Promise.resolve([]), problems: () => [{ part: "searxng", problem: "it did not answer" }] };
+  const world = new World(null);
+  const researcher = new Researcher(world, [broken, good, troubled], { currency: "USD", now: NOW });
+  const report = await researcher.ask([request]);
+  assert.equal(asked > 0, true);
+  assert.equal(report.findings.length, 1, "the source that works was still asked");
+  close(report.findings[0]!.value!, 0.35, 1e-9);
+  const scan = await researcher.scan(["RTX 4090 rental"]);
+  assert.equal(scan.queries, 1);
+  // Each source once with what it said last, named, on one line each.
+  assert.deepEqual(researcher.problems(), [
+    { part: "service", problem: "the search service answered 502 with a second line" },
+    { part: "web, searxng", problem: "it did not answer" },
+  ]);
+  const fine = new Researcher(new World(null), [good], { currency: "USD", now: NOW });
+  await fine.ask([request]);
+  assert.deepEqual(fine.problems(), []);
 });

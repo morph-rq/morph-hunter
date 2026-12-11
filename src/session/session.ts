@@ -304,9 +304,13 @@ export class Session {
     this.last = result;
     this.pending = result.questions;
     this.record("session.asked", { questions: result.questions }, "system");
+    // A search that could not be made is not a search that found nothing, and the person is told which it was.
+    const trouble = result.research.problems.length
+      ? `Not everything could be looked up, so less was checked than could have been (${result.research.problems.map((p) => `${p.part}: ${p.problem}`).join("; ")}).`
+      : "";
     const caution = this.options.sources.length === 0
       ? "No sources are connected, so nothing here could be checked against the world. Every figure is a typical value or an assumption."
-      : this.options.caution;
+      : [trouble, this.options.caution].filter(Boolean).join(" ") || undefined;
     const report = buildReport(result, { world: this.world, profile: this.store.profile, ...(caution ? { caution } : {}) });
 
     const learned = extra.learned ?? [], took = extra.took ?? [];

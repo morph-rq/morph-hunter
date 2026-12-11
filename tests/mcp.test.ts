@@ -643,6 +643,21 @@ test("a call that takes too long or is stopped fails by itself, and the connecti
   }
 });
 
+test("a short limit on calls does not cut a server's start short, and a server that never answers is given up on", async () => {
+  // Starting a program takes longer than a call to a running one: on a busy machine well over 60 ms.
+  // The person's limit is for calls. The start gets the longer of the two.
+  const mute = new McpClient("mute", fixture("mute", { timeoutMs: 60 }), { startTimeoutMs: 400 });
+  const started = Date.now();
+  await assert.rejects(mute.start(), /^Error: The tool server "mute" did not answer "initialize" within 400 ms\.$/);
+  assert.ok(Date.now() - started >= 390, "it waited the start's limit, not the calls' limit");
+  await mute.close();
+  assert.notEqual(mute.exit, null, "the server that never answered is not left running");
+  // A limit on calls that is longer than the start's is the one that counts for the start too.
+  const patient = new McpClient("mute", fixture("mute", { timeoutMs: 300 }), { startTimeoutMs: 50 });
+  await assert.rejects(patient.start(), /did not answer "initialize" within 300 ms/);
+  await patient.close();
+});
+
 test("a server that stops in the middle of a call fails every waiting call, with what it last said", async () => {
   const client = await connected("exit");
   try {

@@ -339,6 +339,12 @@ const searchSources: Tool = {
         lines.push(`- ${plain(d.title)} | ${d.origin}, ${d.kind}${d.publishedAt ? `, ${d.publishedAt.slice(0, 10)}` : ""}${d.url ? ` | ${d.url}` : ""}\n  ${clip(plain(d.text), 400)}`);
       }
     }
+    // A search that could not be made is not a search that found nothing.
+    const trouble = ctx.sources.flatMap((source) => {
+      try { return (source.problems?.() ?? []).map((p) => `${source.name}, ${plain(p.part)}: ${clip(plain(p.problem), 160)}`); } catch { return []; }
+    });
+    if (lines.length === 0 && trouble.length) return { text: clip(`The search could not be made, so this says nothing about what exists. ${trouble.join("; ")}`, 1200), outside: true, ok: false };
+    if (trouble.length) lines.push(`Part of the search could not be made: ${trouble.join("; ")}`);
     return { text: lines.length ? clip(lines.join("\n"), 7000) : "Nothing was found.", outside: true };
   },
 };

@@ -111,7 +111,11 @@ export type HuntResult = {
   /** True when nothing is worth doing or testing now. Not a failure. */
   nothing: boolean;
   questions: Question[];
-  research: { queries: number; documents: number; findings: number; rejected: Rejection[]; notes: DocNote[]; signals: number };
+  research: {
+    queries: number; documents: number; findings: number; rejected: Rejection[]; notes: DocNote[]; signals: number;
+    /** What stood in the way of looking things up: a source that failed, a search service that did not answer. */
+    problems: { part: string; problem: string }[];
+  };
   forecasts: Forecast[];
   steps: Step[];
 };
@@ -343,7 +347,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
 
   // 2. The world.
   const researcher = new Researcher(world, deps.sources, { currency: inputs.currency, now, asOf: options.asOf, extractor: deps.extractor });
-  const research: HuntResult["research"] = { queries: 0, documents: 0, findings: 0, rejected: [], notes: [], signals: 0 };
+  const research: HuntResult["research"] = { queries: 0, documents: 0, findings: 0, rejected: [], notes: [], signals: 0, problems: [] };
   const tally = (r: Awaited<ReturnType<Researcher["ask"]>>): number => {
     research.queries += r.queries; research.documents += r.documents; research.findings += r.findings.length;
     research.rejected.push(...r.rejected); research.notes.push(...r.notes); research.signals += r.signals.length;
@@ -456,6 +460,8 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
 
   const order = new Map<string, number>([...chosen, ...tests, ...watch].map((a, i) => [a.candidate, i]));
   assessed.sort((a, b) => (order.get(a.candidate) ?? 99) - (order.get(b.candidate) ?? 99) || RANK[b.verdict] - RANK[a.verdict]);
+  research.problems = researcher.problems();
+  if (research.problems.length) step("sources", "Could not look everywhere", research.problems.map((p) => `${p.part}: ${p.problem}`).join("; "));
   return {
     now, inputs, assessments: assessed, notOpen, dropped: discovery.dropped, byStrategy: discovery.byStrategy,
     chosen: chosen.map((a) => a.candidate), tests: tests.map((a) => a.candidate), watch: watch.map((a) => a.candidate),

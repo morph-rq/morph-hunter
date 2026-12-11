@@ -58,7 +58,8 @@ export function modelConfig(flags: Record<string, string | true>, env: Record<st
   if (!baseUrl) throw new Error("a model is set but no server: add --base <address> or MORPH_HUNTER_BASE_URL (for a local server, something like http://127.0.0.1:11434/v1).");
 
   let url: URL;
-  try { url = new URL(baseUrl); } catch { throw new Error(`the model server's address is not a web address: ${baseUrl}`); }
+  // The address is not repeated: a mistyped one can still carry a name and a password.
+  try { url = new URL(baseUrl); } catch { throw new Error("the model server's address is not a web address. It should look like http://127.0.0.1:11434/v1 or https://api.example.com/v1."); }
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalHost(url.hostname))) throw new Error("a model server that is not on this machine or a private network must be reached over https.");
   if (url.username || url.password) throw new Error("put the key in MORPH_HUNTER_API_KEY or a key file, not in the address.");
 

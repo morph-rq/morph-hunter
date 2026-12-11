@@ -324,6 +324,23 @@ test("a search returns outside text and makes the addresses it found openable", 
   assert.deepEqual(addressesIn("See https://a.example/x?y=1, then (http://b.example/z). Not ftp://c.example."), ["https://a.example/x?y=1", "http://b.example/z"]);
 });
 
+test("a search that could not be made does not come back as nothing found", async () => {
+  const s = open();
+  const down = { name: "web", search: () => Promise.resolve([]), problems: () => [{ part: "searxng", problem: "it did not answer" }] };
+  const none = await tool("search_sources").run({ query: "camera rental day rate" }, ctxFor(s, { sources: [down] }));
+  assert.equal(none.ok, false);
+  assert.equal(none.outside, true);
+  assert.equal(none.text, "The search could not be made, so this says nothing about what exists. web, searxng: it did not answer");
+  // When another source still answered, its results stand and the trouble is one line under them.
+  const part = await tool("search_sources").run({ query: "camera rental day rate", limit: 2 }, ctxFor(s, { sources: [demo(), down] }));
+  assert.notEqual(part.ok, false);
+  assert.match(part.text, /^- /);
+  assert.match(part.text, /\nPart of the search could not be made: web, searxng: it did not answer$/);
+  // A source with nothing wrong that finds nothing is plainly that.
+  const quiet = { name: "empty", search: () => Promise.resolve([]) };
+  assert.equal((await tool("search_sources").run({ query: "camera rental day rate" }, ctxFor(s, { sources: [quiet] }))).text, "Nothing was found.");
+});
+
 // ---- The agent ---------------------------------------------------------------------------------------------------
 
 test("with no model the agent is the conductor, and with one the fixed reading still comes first", async () => {
@@ -436,6 +453,22 @@ test("a figure the model made up is sent back once, and cut if it comes again", 
   assert.equal(rewritten.text, "I cannot put a figure on the card from what I was given.");
   const turns = session.log!.replay({ types: ["agent.turn"] }).map((e) => e.data as { rewrote: boolean; removed: number });
   assert.deepEqual(turns.map((x) => [x.rewrote, x.removed]), [[true, 1], [true, 0]]);
+
+  // After a tool call the rewrite names the tools again, because some services refuse a conversation that holds
+  // tool calls without them. A call made in answer to the rewrite is still never run.
+  const called: string[] = [];
+  const after = brain([
+    { calls: [{ name: "calculate", arguments: { expression: "6 * 7" } }] },
+    "That makes 42, so you could clear £9,900 a month.",
+    { text: "That makes 42.", calls: [{ name: "calculate", arguments: { expression: "1 + 1" } }] },
+  ]);
+  const second = new Agent({ session, provider: after });
+  const answer = await second.say("what is six times seven?", (e) => { if (e.type === "tool" && e.status === "running") called.push(e.name); });
+  assert.equal(answer.text, "That makes 42.");
+  assert.deepEqual(called, ["calculate"], "the call that came back with the rewrite was not run");
+  const again = after.chats().at(-1)!;
+  assert.match(again.messages.at(-1)!.content, /^These figures are not in anything you were given: £9,900\./);
+  assert.ok(again.tools && again.tools.some((x) => x.name === "calculate"));
   for (const m of session.history()) assert.doesNotMatch(m.text, /4,800|2,000/, "the invented figures were never recorded as said");
   session.close();
   fs.rmSync(dir, { recursive: true, force: true });

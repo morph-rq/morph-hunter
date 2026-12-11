@@ -283,3 +283,22 @@ test("command line: arguments, the demo, one-shot JSON, and the log check", () =
   assert.equal(run("hunt", "x", "--workspace", "../escape").status, 1);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test("a search that could not be made is told apart from a search that found nothing", async () => {
+  const demo = new CorpusSource("demo", loadCorpus(DEMO_CORPUS));
+  const failing = { name: "web", search: () => Promise.resolve([]), problems: () => [{ part: "searxng", problem: "it did not answer (connection refused)" }] };
+  const s = new Session({ dir: null, sources: [demo, failing], clock: fixedClock("2026-12-11T09:00:00.000Z"), sim: SIM, caution: "Demo sources." });
+  const steps: { id: string; detail: string }[] = [];
+  const t = await s.say(BOOKKEEPER, (step) => steps.push(step));
+  assert.equal(t.kind, "hunt");
+  const verdict = t.blocks.find((b) => b.type === "verdict");
+  assert.ok(verdict && verdict.type === "verdict");
+  assert.match(verdict.caution!, /^Not everything could be looked up, so less was checked than could have been \(web, searxng: it did not answer \(connection refused\)\)\. Demo sources\.$/);
+  assert.match(t.markdown, /Not everything could be looked up/);
+  assert.ok(steps.some((x) => x.id === "sources" && /web, searxng: it did not answer/.test(x.detail)));
+  // With every source well, nothing of the kind is said.
+  const quiet: { id: string }[] = [];
+  const well = await open().say(BOOKKEEPER, (step) => quiet.push(step));
+  assert.doesNotMatch(well.markdown, /Not everything could be looked up/);
+  assert.ok(quiet.length > 0 && !quiet.some((x) => x.id === "sources"));
+});

@@ -11,7 +11,7 @@
 // If the model fails, the conductor's own reply is used. A failure costs quality, never correctness.
 
 import { randomBytes } from "node:crypto";
-import { collect, ModelError, type ChatMessage, type ModelProvider } from "../model/types.ts";
+import { collect, ModelError, type ChatMessage, type ChatRequest, type ModelProvider } from "../model/types.ts";
 import { structured } from "../model/roles.ts";
 import { validate } from "../model/schema.ts";
 import type { JsonSchema } from "../model/types.ts";
@@ -261,7 +261,7 @@ export class Agent {
       for (; steps < this.maxSteps; steps++) {
         const out = await collect(provider.chat({ messages, tools: specs, maxTokens: 900, temperature: 0.2, ...(this.signal ? { signal: this.signal } : {}) }));
         usage.input += out.usage?.input ?? 0; usage.output += out.usage?.output ?? 0;
-        if (out.calls.length === 0) return await this.finish(out.text, messages, given, own, blocks, { steps, usage });
+        if (out.calls.length === 0) return await this.finish(out.text, messages, given, own, blocks, { steps, usage }, specs);
         messages.push({ role: "assistant", content: out.text, toolCalls: out.calls });
         for (const [i, call] of out.calls.entries()) {
           if (i >= 4) { messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: "Not run: at most four calls in one step." }); continue; }
@@ -288,7 +288,7 @@ export class Agent {
   }
 
   /** Check the model's words against what it was given, then record the reply. */
-  private async finish(text: string, messages: ChatMessage[], given: string[], own: string[], blocks: Block[], stats: { steps: number; usage: { input: number; output: number } }): Promise<Turn> {
+  private async finish(text: string, messages: ChatMessage[], given: string[], own: string[], blocks: Block[], stats: { steps: number; usage: { input: number; output: number } }, specs: ChatRequest["tools"] = []): Promise<Turn> {
     let reply = clean(text), removed = 0, rewrote = false;
     const bad = untraced(reply, given);
     if (bad.length) {
@@ -296,6 +296,10 @@ export class Agent {
       try {
         const again = await collect(this.provider!.chat({
           messages: [...messages, { role: "assistant", content: reply }, { role: "user", content: `These figures are not in anything you were given: ${[...new Set(bad.map((f) => f.raw))].join(", ")}. Write the reply again without them, using only figures from the person's messages or the tool results.` }],
+          // The rewrite cannot call a tool: a call made in answer to it is never run, only the words are taken.
+          // The tools are named again only when the conversation already holds tool calls, because some services
+          // refuse such a conversation without them.
+          ...(specs && specs.length && messages.some((m) => m.role === "tool" || (m.role === "assistant" && (m.toolCalls?.length ?? 0) > 0)) ? { tools: specs } : {}),
           maxTokens: 900, temperature: 0, ...(this.signal ? { signal: this.signal } : {}),
         }));
         stats.usage.input += again.usage?.input ?? 0; stats.usage.output += again.usage?.output ?? 0;

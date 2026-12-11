@@ -12,8 +12,10 @@ import type { SearchSource } from "../research/types.ts";
 import { EventLog } from "../store/log.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import { Agent, type AgentEvent } from "../harness/agent.ts";
+import { builtInTools } from "../harness/tools.ts";
 import { modelConfig } from "../model/config.ts";
 import type { ModelProvider } from "../model/types.ts";
+import { webSource, webSourceSettings, type WebSourceOptions } from "../net/web-source.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const DEMO_CORPUS = path.join(ROOT, "demo", "corpus");
@@ -45,6 +47,13 @@ Options
   --memory             keep nothing on disk
   --port <n>           (serve) the port on this machine (default 4319; 0 picks a free one)
 
+Searching the web is optional and uses a search service you set up yourself. Without --demo or --corpus:
+  MORPH_HUNTER_SEARXNG_URL      a SearXNG instance, such as http://127.0.0.1:8888
+  MORPH_HUNTER_BRAVE_KEY        a Brave Search API key (or MORPH_HUNTER_BRAVE_KEY_FILE, a file that holds it)
+  MORPH_HUNTER_WEB_CACHE        where fetched pages are kept (default: web-cache in the home folder)
+  MORPH_HUNTER_WEB_CONTACT      a way to reach you, added to the User-Agent that sites see
+  Search queries are made from what you tell it (what you own, what you do, where you are) and go to that service.
+
 A language model is optional. Without one it works by its fixed rules.
   --provider <kind>    openai-compatible (any server that speaks that API, local ones included) or anthropic
   --base <address>     where the model server is, such as http://127.0.0.1:11434/v1
@@ -53,6 +62,10 @@ A language model is optional. Without one it works by its fixed rules.
   MORPH_HUNTER_API_KEY, or in a file named by MORPH_HUNTER_API_KEY_FILE, never on the command line.
   --json               (hunt) print the typed blocks as JSON instead of text
   --quiet              do not print the steps as they happen
+
+With a model, tool servers you list in mcp.json in the home folder are started and their tools offered to it.
+Each call to such a tool asks you first, with the exact request, unless you marked the server as trusted for
+tools that only read.
 `;
 
 export type Args = { command: string; rest: string[]; flags: Record<string, string | true> };
@@ -82,33 +95,101 @@ export function workspaceDir(flags: Args["flags"]): string {
   return path.join(homeDir(flags), "workspaces", name);
 }
 
-export function sourcesFrom(flags: Args["flags"]): { sources: SearchSource[]; caution?: string } {
+export const WEB_CAUTION = "Figures marked as found were read from web pages that a search service returned. Each is quoted from its page, and a page can be wrong or out of date: open the source before you rely on one.";
+export const NO_SOURCES = "No sources are connected, so nothing can be checked against the world yet. Use --demo or --corpus <dir>, or set up a search service (MORPH_HUNTER_SEARXNG_URL or MORPH_HUNTER_BRAVE_KEY).";
+
+/** Who gets the search queries, in a few words, for the line that tells the person so. */
+function searchService(web: WebSourceOptions): string {
+  const parts: string[] = [];
+  if (web.searxng) parts.push(`the SearXNG instance at ${new URL(web.searxng.baseUrl).host}`);
+  if (web.brave) parts.push("Brave Search");
+  return parts.join(", then ");
+}
+
+export type Sources = {
+  sources: SearchSource[];
+  caution?: string;
+  /** Said once at the start when the web is searched: where the queries go. */
+  notice?: string;
+  /** A search service is set up but was not asked for here. */
+  webSkipped?: boolean;
+};
+
+/**
+ * The sources for this run: the demo corpus, a folder, or the web through the search service the person set up.
+ * With `web: false` the web is left out even when it is set up, for a caller that must not start requests.
+ */
+export function sourcesFrom(flags: Args["flags"], options: { env?: Record<string, string | undefined>; web?: boolean } = {}): Sources {
   if (flags.demo) return { sources: [new CorpusSource("demo", loadCorpus(DEMO_CORPUS))], caution: DEMO_CAUTION };
   if (typeof flags.corpus === "string") {
     const dir = path.resolve(flags.corpus);
     if (!fs.existsSync(dir)) throw new Error(`no folder ${dir}`);
     return { sources: [new CorpusSource(path.basename(dir), loadCorpus(dir))] };
   }
-  return { sources: [] };
+  const web = webSourceSettings(options.env ?? process.env);
+  if (!web) return { sources: [] };
+  if (options.web === false) return { sources: [], webSkipped: true };
+  // Pages are kept beside the workspaces unless the person named a folder. With --memory nothing is written.
+  const cacheDir = web.cacheDir ?? (flags.memory ? undefined : path.join(homeDir(flags), "web-cache"));
+  return {
+    sources: [webSource({ ...web, ...(cacheDir ? { cacheDir } : {}) })],
+    caution: WEB_CAUTION,
+    notice: `Web search is on. Search queries are made from what you tell me (what you own, what you do, where you are) and go to ${searchService(web)}; pages are then read from the sites it returns.`,
+  };
 }
 
 export function openSession(flags: Args["flags"]): Session {
-  const { sources, caution } = sourcesFrom(flags);
+  // For commands that only read the workspace. No search is started from them, so the web is not set up.
+  const { sources, caution } = sourcesFrom(flags, { web: false });
   return new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution });
 }
 
-export type Opened = { session: Session; agent: Agent; sources: SearchSource[]; caution?: string };
+export type Opened = {
+  session: Session; agent: Agent; sources: SearchSource[]; caution?: string;
+  /** Lines for the person at the start: where searches go, and tool servers that could not be used. */
+  notes: string[];
+  /** Stops the tool servers that were started and closes the workspace. */
+  close(): Promise<void>;
+};
 
 /** The session with whatever stands around it: the model the person set up, if any, and the tools. */
-export async function openAgent(flags: Args["flags"]): Promise<Opened> {
-  const { sources, caution } = sourcesFrom(flags);
-  // Settings are checked before the workspace is opened, so a mistake in them leaves nothing open.
-  const config = modelConfig(flags, process.env);
+export async function openAgent(flags: Args["flags"], env: Record<string, string | undefined> = process.env): Promise<Opened> {
+  // Settings are checked before the workspace is opened or anything is started, so a mistake in them leaves nothing open.
+  const config = modelConfig(flags, env);
+  const { sources, caution, notice } = sourcesFrom(flags, { env });
+  // Tool servers are for a model to call. Without a model none is started.
+  const mcp = config ? await import("../mcp/client.ts") : null;
+  const servers = mcp ? mcp.readMcpConfig(path.join(homeDir(flags), "mcp.json")) : null;
   let provider: ModelProvider | null = null;
   if (config) provider = (await import("../model/providers/index.ts")).createProvider(config);
   const session = new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution });
-  const agent = new Agent({ session, provider, sources });
-  return { session, agent, sources, ...(caution ? { caution } : {}) };
+  // The built-in names are taken, so a connected tool can never stand in for one of them.
+  let connected: Awaited<ReturnType<NonNullable<typeof mcp>["mcpTools"]>> | null = null;
+  let agent: Agent;
+  try {
+    connected = mcp && servers ? await mcp.mcpTools(servers, { reserved: builtInTools().map((t) => t.name) }) : null;
+    agent = new Agent({ session, provider, sources, ...(connected ? { tools: [...builtInTools(), ...connected.tools] } : {}) });
+  } catch (e) {
+    // Nothing that was started stays behind when the rest could not be.
+    await connected?.close();
+    session.close();
+    throw e;
+  }
+  const notes = [...(notice ? [notice] : []), ...(connected?.problems ?? [])];
+  if (connected && connected.tools.length > 0) notes.push(`${connected.tools.length} ${connected.tools.length === 1 ? "tool" : "tools"} from the tool servers in mcp.json ${connected.tools.length === 1 ? "is" : "are"} offered to the model. A call asks you first unless you marked its server as trusted for tools that only read.`);
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await connected?.close();
+    session.close();
+  };
+  return { session, agent, sources, ...(caution ? { caution } : {}), notes, close };
+}
+
+/** What is wrong with the sources right now, as lines for the person. Empty when all is well. */
+export function sourceProblems(sources: SearchSource[]): string[] {
+  return sources.flatMap((s) => (s.problems?.() ?? []).map((p) => `${p.part}: ${p.problem}`));
 }
 
 const out = (text: string): void => { process.stdout.write(text.endsWith("\n") ? text : text + "\n"); };
@@ -121,6 +202,13 @@ const eventPrinter = (quiet: boolean) => (quiet ? undefined : (e: AgentEvent): v
 
 function show(turn: Turn): void { out("\n" + turn.markdown); }
 
+/** Say what is wrong with the sources, on standard error, unless exactly that was said last time. */
+function tellProblems(sources: SearchSource[], told = ""): string {
+  const lines = sourceProblems(sources), now = lines.join("\n");
+  if (now && now !== told) for (const line of lines) process.stderr.write(`  ! ${line}\n`);
+  return now;
+}
+
 async function demo(flags: Args["flags"]): Promise<void> {
   const session = new Session({ dir: null, sources: [new CorpusSource("demo", loadCorpus(DEMO_CORPUS))], caution: DEMO_CAUTION });
   out(`${DEMO_CAUTION}\nThe person is invented too. Nothing is kept and no model is used.\n`);
@@ -131,12 +219,13 @@ async function demo(flags: Args["flags"]): Promise<void> {
 }
 
 async function chat(flags: Args["flags"]): Promise<void> {
-  const { session, agent } = await openAgent(flags);
+  const { session, agent, sources, notes, close } = await openAgent(flags);
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY === true });
   const known = session.store.profile.resources.length;
   out(known ? `Welcome back. I hold ${known} things about you; say "what do you know about me" to see them, or "look again".` : (await session.say("help")).text);
   if (flags.demo) out(`\n${DEMO_CAUTION}`);
-  else if (typeof flags.corpus !== "string") out("\nNo sources are connected, so nothing can be checked against the world yet. Use --demo or --corpus <dir>.");
+  else if (sources.length === 0) out(`\n${NO_SOURCES}`);
+  for (const note of notes) out(`\n${note}`);
   if (agent.provider) out(`\nLanguage model: ${agent.provider.model} (${agent.provider.local ? "on this machine or your network" : "a cloud service: what you type is sent to it"}).`);
   const on = eventPrinter(flags.quiet === true);
   // A request that waits for a yes is answered by the person at the keyboard, with the words yes or no and nothing else.
@@ -145,6 +234,7 @@ async function chat(flags: Args["flags"]): Promise<void> {
     if (a) out(`\nWaiting for you: ${a.summary}\nType yes to allow exactly this, once. Type no to decline. Anything else leaves it waiting.`);
   };
   ask();
+  let told = "";
   rl.setPrompt("\n> ");
   rl.prompt();
   for await (const line of rl) {
@@ -154,22 +244,28 @@ async function chat(flags: Args["flags"]): Promise<void> {
       const a = agent.approvals.waiting()[0];
       if (a && /^(yes|y|no|n)$/i.test(said)) show(await agent.decide(a.id, a.hash, /^y/i.test(said), on));
       else if (said) show(await agent.say(line, on));
+      told = tellProblems(sources, told);
       ask();
     } catch (e) { out(`Something went wrong: ${(e as Error).message}`); }
     rl.prompt();
   }
   rl.close();
-  session.close();
+  await close();
 }
 
 async function once(args: Args): Promise<void> {
   const message = args.rest.join(" ").trim();
   if (!message) throw new Error("say something about yourself: hunter hunt \"I have £2,000 and ten hours a week...\"");
-  const { session, agent } = await openAgent(args.flags);
-  const turn = await agent.say(message, eventPrinter(args.flags.quiet === true || args.flags.json === true));
-  if (args.flags.json) out(JSON.stringify({ kind: turn.kind, text: turn.text, blocks: turn.blocks }, null, 2));
-  else show(turn);
-  session.close();
+  const { agent, sources, notes, close } = await openAgent(args.flags);
+  try {
+    for (const note of notes) process.stderr.write(`${note}\n`);
+    const turn = await agent.say(message, eventPrinter(args.flags.quiet === true || args.flags.json === true));
+    if (args.flags.json) out(JSON.stringify({ kind: turn.kind, text: turn.text, blocks: turn.blocks }, null, 2));
+    else show(turn);
+    tellProblems(sources);
+  } finally {
+    await close();
+  }
 }
 
 async function forecasts(args: Args): Promise<void> {

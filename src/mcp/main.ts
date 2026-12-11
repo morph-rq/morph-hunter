@@ -9,7 +9,9 @@ import { McpServer, serveStdio } from "./server.ts";
 import { packageVersion } from "./version.ts";
 
 export async function serveMcp(args: Args): Promise<void> {
-  const { sources, caution } = sourcesFrom(args.flags);
+  // Another agent's calls do not start requests to the web: the tools here say that they do not, and they keep to it.
+  const { sources, caution, webSkipped } = sourcesFrom(args.flags, { web: false });
+  if (webSkipped) process.stderr.write("morph-hunter mcp: a search service is set up, but it is not used here. Calls from another agent do not search the web; use --demo or --corpus <dir> for sources.\n");
   // The same session the other commands open, with no model. What arrives is marked as having come this way.
   const session = new Session({ dir: args.flags.memory ? null : workspaceDir(args.flags), sources, caution, via: "mcp" });
   const server = new McpServer({

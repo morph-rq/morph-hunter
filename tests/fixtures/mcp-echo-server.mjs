@@ -6,6 +6,7 @@
 //   slow      has a tool that never answers, and remembers which calls it was told to give up
 //   exit      has a tool that stops the whole program in the middle of a call
 //   die       stops before the handshake
+//   mute      stays up and never answers anything, the handshake included
 //   hostile   lists tools with odd names, control characters, a long description and a list that never ends
 //   asks      asks things of its client after the handshake
 //   oldversion  answers the handshake with a protocol version nobody knows
@@ -162,7 +163,8 @@ function callTool(id, params) {
 }
 
 function handle(message) {
-  if (mode === "die" || message === null || typeof message !== "object") return;
+  // "mute" stays up and never says a word.
+  if (mode === "die" || mode === "mute" || message === null || typeof message !== "object") return;
   const { id, method } = message, params = message.params ?? {};
   if (method === undefined) { if (id !== undefined) answersFromClient.push(message); return; }
   if (method === "notifications/cancelled") { cancelled.push(params.requestId); return; }

@@ -44,6 +44,8 @@ export type McpConfig = { servers: Record<string, McpServerConfig> };
 
 export const MAX_SERVERS = 16;
 export const DEFAULT_TIMEOUT_MS = 30_000;
+/** A server gets at least this long to start and say what it offers, however short a limit its calls have. */
+export const START_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 600_000;
 const SERVER_KEYS = ["command", "args", "env", "cwd", "trustReadOnly", "timeoutMs"];
 
@@ -143,6 +145,11 @@ export type CallOptions = { signal?: AbortSignal; timeoutMs?: number };
 export type McpClientOptions = {
   /** How long one request may take when neither the call nor the server's settings say. */
   timeoutMs?: number;
+  /**
+   * The least time a server gets to start and to list its tools. Starting a program takes longer than a call to a
+   * running one, so a short limit on calls does not cut the start short.
+   */
+  startTimeoutMs?: number;
   /** How long a server gets to stop by itself before it is stopped, in milliseconds. */
   graceMs?: number;
   /** The longest line read, in bytes. */
@@ -166,6 +173,7 @@ export class McpClient {
 
   private readonly config: McpServerConfig;
   private readonly timeoutMs: number;
+  private readonly startTimeoutMs: number;
   private readonly graceMs: number;
   private readonly maxLineBytes: number;
   private child: ChildProcessWithoutNullStreams | null = null;
@@ -183,6 +191,7 @@ export class McpClient {
     this.name = name;
     this.config = config;
     this.timeoutMs = config.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.startTimeoutMs = Math.max(this.timeoutMs, options.startTimeoutMs ?? START_TIMEOUT_MS);
     this.graceMs = options.graceMs ?? 1000;
     this.maxLineBytes = options.maxLineBytes ?? MAX_LINE_BYTES;
   }
@@ -239,7 +248,7 @@ export class McpClient {
     child.stderr.on("data", (chunk: Buffer) => this.noteErrorOutput(chunk.toString("utf8")));
 
     try {
-      const hello = await this.request("initialize", { protocolVersion: LATEST_PROTOCOL, capabilities: {}, clientInfo: { name: "morph-hunter", version: packageVersion() } });
+      const hello = await this.request("initialize", { protocolVersion: LATEST_PROTOCOL, capabilities: {}, clientInfo: { name: "morph-hunter", version: packageVersion() } }, { timeoutMs: this.startTimeoutMs });
       if (!isObject(hello) || typeof hello.protocolVersion !== "string") throw new Error(`${this.who} did not answer the handshake in the way the protocol asks.`);
       if (!(PROTOCOL_VERSIONS as readonly string[]).includes(hello.protocolVersion)) {
         throw new Error(`${this.who} speaks protocol version "${echo(hello.protocolVersion, 40)}", which Morph Hunter does not.`);
@@ -358,7 +367,7 @@ export class McpClient {
     const tools: RemoteTool[] = [], seen = new Set<string>();
     let cursor: string | undefined;
     for (let page = 0; page < MAX_PAGES && tools.length < MAX_TOOLS_PER_SERVER; page++) {
-      const result = await this.request("tools/list", cursor === undefined ? {} : { cursor });
+      const result = await this.request("tools/list", cursor === undefined ? {} : { cursor }, { timeoutMs: this.startTimeoutMs });
       if (!isObject(result) || !Array.isArray(result.tools)) throw new Error(`${this.who} sent a list of tools that could not be read.`);
       for (const t of result.tools) {
         if (!isObject(t) || typeof t.name !== "string" || t.name === "" || t.name.length > 500) { this.skippedTools++; continue; }

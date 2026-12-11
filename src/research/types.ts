@@ -29,4 +29,9 @@ export interface SearchSource {
    * everything it has published, under the same date rule. A scan reads feeds whole.
    */
   feed?(options?: { asOf?: string }): Promise<Doc[]>;
+  /**
+   * What is wrong with the source right now, in plain sentences: a service that does not answer, a folder that
+   * cannot be read. A search that finds nothing because the source is failing is not the same as nothing being there.
+   */
+  problems?(): { part: string; problem: string }[];
 }
