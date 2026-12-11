@@ -1,0 +1,21 @@
+{
+  "name": "morph-hunter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Autonomous opportunity intelligence on a small general-purpose agent harness",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "bin": { "hunter": "src/cli/main.ts" },
+  "scripts": {
+    "test": "node --test --test-reporter=dot \"tests/**/*.test.ts\"",
+    "test:verbose": "node --test \"tests/**/*.test.ts\"",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "hunter": "node src/cli/main.ts",
+    "serve": "node src/cli/main.ts serve",
+    "bench": "node bench/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.1",
+    "typescript": "^5.9.3"
+  }
+}

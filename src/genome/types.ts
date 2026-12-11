@@ -1,0 +1,192 @@
+// The Opportunity Genome: an opportunity as typed, executable data. See docs/adr/0004-opportunity-genome.md.
+
+import type { Dist } from "../econ/dist.ts";
+
+export const MECHANISMS = [
+  "spatial-arbitrage", "temporal-arbitrage", "transformation", "aggregation", "intermediation", "risk-transfer",
+  "information-advantage", "cost-collapse", "capacity-utilisation", "regulatory-change", "bundling", "unbundling",
+  "productisation", "other",
+] as const;
+export type Mechanism = (typeof MECHANISMS)[number];
+
+/** Why a profitable gap has not already been closed by someone else. */
+export const BARRIERS = [
+  "access",      // needs a resource few people have
+  "novelty",     // became possible only recently
+  "attention",   // too small or too awkward for larger players
+  "knowledge",   // needs know-how that is rare where the gap is
+  "regulation",  // permitted only to some, or newly required
+  "capital",     // needs capital most candidates lack
+  "effort",      // tedious or unpleasant work others avoid
+  "trust",       // needs relationships or reputation
+  "location",    // only reachable from a place
+] as const;
+export type BarrierKind = (typeof BARRIERS)[number];
+
+/** Where a number comes from. Reports show it next to every figure. */
+export type Basis = "evidence" | "reference-class" | "user" | "assumption";
+
+export type ResearchQuestion = {
+  /** A plain question a person or a model could answer from a document. */
+  text: string;
+  /** Words that must be near the answer; used for retrieval and for the offline extractor. */
+  terms: string[];
+  /** What kind of number is expected. */
+  unit: "money" | "money-per-hour" | "money-per-month" | "money-per-unit" | "percent" | "count" | "count-per-month" | "hours" | "months" | "boolean";
+};
+
+export type Quantity = {
+  /** A leaf: an uncertain input. Exactly one of dist and formula is set. */
+  dist?: Dist;
+  /** A derived value: an expression over other quantities (no time). */
+  formula?: string;
+  unit?: string;
+  label: string;
+  basis: Basis;
+  /** World-model claim key this value rests on. Quantities that share a claim share their draws. */
+  claim?: string;
+  question?: ResearchQuestion;
+  /** True when the decision is expected to hinge on it. */
+  critical?: boolean;
+  note?: string;
+};
+
+export type CashCategory =
+  | "revenue" | "capex" | "opex" | "acquisition" | "fees" | "working-capital" | "compliance" | "financing" | "other";
+
+export type CashLine = {
+  name: string;
+  kind: "inflow" | "outflow";
+  category: CashCategory;
+  /** Expression for the amount: per month when `every` is "month", in total when "once". May read `t`, the month. */
+  amount: string;
+  every: "month" | "once";
+  /** First month (0-based). */
+  from: number;
+  /** Last month, inclusive. Defaults to the horizon for monthly lines. */
+  to?: number;
+};
+
+export type Effort = {
+  name: string;
+  /** Expression for the person's own hours per month. May read `t`. */
+  hoursPerMonth: string;
+  from: number;
+  to?: number;
+};
+
+export type Requirement = {
+  id: string;
+  /** Resource tag the person must hold, for example "compute.gpu" or "skill.software". Prefix match. */
+  tag: string;
+  description: string;
+  /** Without it the opportunity cannot start. */
+  critical: boolean;
+  /** A legal or eligibility condition; never assumed to be met. */
+  eligibility?: boolean;
+  /** Quantity replacements that apply when the person already holds the resource: their edge. */
+  ifOwned?: Record<string, { dist?: Dist; formula?: string; note: string }>;
+  /** What it takes to get the resource when missing. Absent means it cannot simply be bought. */
+  acquire?: { cost: number; months: number; note: string };
+};
+
+export type Barrier = {
+  kind: BarrierKind;
+  text: string;
+  /** Claim key that supports the barrier, if it rests on a fact about the world. */
+  claim?: string;
+  /** Requirement id whose resource gives this person a way through the barrier. */
+  requirement?: string;
+};
+
+export type Condition = {
+  id: string;
+  text: string;
+  claim: string;
+  op: "<" | "<=" | ">" | ">=" | "==" | "!=" | "exists";
+  value?: number | string | boolean;
+};
+
+export type Stage = {
+  id: string;
+  name: string;
+  description: string;
+  /** Month the stage starts and how long it runs. The gate is at from + months. */
+  from: number;
+  months: number;
+  /** Expression over quantities: the stage reveals the truth, and the path continues only where this holds. */
+  passIf?: string;
+  /** Expression for the chance of an outside event going well, independent of the quantities. */
+  pSuccess?: string;
+  /** Quantities whose values are known after the stage. */
+  resolves: string[];
+  /** Whether money and commitments made in the stage can be undone. */
+  reversible: boolean;
+};
+
+export type Experiment = {
+  id: string;
+  name: string;
+  description: string;
+  /** The leaf quantity it measures. */
+  measures: string;
+  /** binomial: n trials of a rate. noisy: one reading with relative error relSd. */
+  kind: "binomial" | "noisy";
+  n?: number;
+  relSd?: number;
+  cost: number;
+  days: number;
+  hours: number;
+};
+
+export type Risk = {
+  kind: "market" | "execution" | "regulatory" | "counterparty" | "platform" | "technology" | "liquidity" | "fraud" | "timing";
+  text: string;
+  /** Shared tags mark risks that move together across opportunities. */
+  tags: string[];
+};
+
+export type Lineage = {
+  operator: "template" | "model" | "mutate" | "recombine" | "transfer" | "decompose" | "adapt" | "learn" | "manual";
+  strategy: string;
+  template?: string;
+  parents: string[];
+  bindings?: Record<string, string>;
+  note?: string;
+};
+
+export type Genome = {
+  id: string;
+  title: string;
+  summary: string;
+  mechanism: { kind: Mechanism; payer: string; job: string; valueSource: string };
+  /** Why the gap exists and has not closed. Empty means unexplained, which counts against it. */
+  persistence: Barrier[];
+  quantities: Record<string, Quantity>;
+  cashflow: CashLine[];
+  effort: Effort[];
+  requirements: Requirement[];
+  /** Capabilities and assets the opportunity leaves the person with. */
+  produces: string[];
+  /** Conditions on the world that make it possible now. */
+  enablers: Condition[];
+  /** Observable conditions that end it. */
+  killConditions: Condition[];
+  stages: Stage[];
+  experiments: Experiment[];
+  risks: Risk[];
+  timing?: { opens?: string; closes?: string; note: string };
+  horizonMonths: number;
+  currency: string;
+  domain: string;
+  lineage: Lineage;
+};
+
+/** A genome with unbound slots: `${slot}` in strings is replaced on instantiation. */
+export type Template = {
+  id: string;
+  name: string;
+  description: string;
+  slots: Record<string, { description: string; from: "resource" | "claim" | "fixed"; tagPrefix?: string }>;
+  genome: Omit<Genome, "id" | "lineage">;
+};
