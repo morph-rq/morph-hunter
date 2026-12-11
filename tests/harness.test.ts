@@ -657,3 +657,25 @@ test("a conversation opened again knows the addresses the person wrote before, a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a call whose arguments were not JSON is not run, and the model is told so", async () => {
+  const session = open(null);
+  let n = 0;
+  const provider: ModelProvider = {
+    id: "scripted", model: "clumsy", local: true,
+    async *chat(request: ChatRequest): AsyncIterable<ChatChunk> {
+      if (request.json) { yield { type: "text", text: "{\"resources\":[]}" }; yield { type: "done", stop: "end" }; return; }
+      if (n++ === 0) { yield { type: "tool_call", call: { id: "c1", name: "show_profile", arguments: {}, invalid: "{name: profile" } }; yield { type: "done", stop: "tool_calls" }; return; }
+      const told = request.messages[request.messages.length - 1];
+      assert.equal(told.role, "tool");
+      assert.match(told.content, /^Not run: the arguments were not one JSON object\./);
+      yield { type: "text", text: "I could not look that up." };
+      yield { type: "done", stop: "end" };
+    },
+  };
+  const events: AgentEvent[] = [];
+  const agent = new Agent({ session, provider });
+  const turn = await agent.say("good morning to you", (e) => events.push(e));
+  assert.equal(turn.text, "I could not look that up.");
+  assert.deepEqual(events.filter((e) => e.type === "tool"), [], "no tool ran");
+});

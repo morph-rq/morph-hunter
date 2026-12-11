@@ -265,6 +265,8 @@ export class Agent {
         messages.push({ role: "assistant", content: out.text, toolCalls: out.calls });
         for (const [i, call] of out.calls.entries()) {
           if (i >= 4) { messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: "Not run: at most four calls in one step." }); continue; }
+          // A small model often writes arguments that are not JSON. It is told so and may try again; nothing is guessed.
+          if (call.invalid !== undefined) { messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: "Not run: the arguments were not one JSON object. Send the call again with its arguments as a JSON object." }); continue; }
           const result = await this.call(call.name, call.arguments, ctx, on);
           if ("waiting" in result) {
             // The turn ends here. Nothing happens until the person answers, and then the host does it.

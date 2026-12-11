@@ -22,7 +22,13 @@ export type JsonSchema = {
 
 export type ToolSpec = { name: string; description: string; parameters: JsonSchema };
 
-export type ToolCall = { id: string; name: string; arguments: Record<string, unknown> };
+export type ToolCall = {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  /** Set when what the model sent as arguments was not a JSON object: the text as sent. The call is not run. */
+  invalid?: string;
+};
 
 export type ChatMessage =
   | { role: "system"; content: string }
