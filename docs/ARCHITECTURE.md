@@ -1,7 +1,7 @@
 # Architecture
 
-Status words used here: **built** (in the repository with tests), **partial**, **planned**. `docs/PROGRESS.md` is the
-record of which is which today; this file describes the design.
+This file describes the design. Each module section ends with a line saying what of it is **built** (in the
+repository with tests) and what is **planned**. `docs/PROGRESS.md` is the record of what was verified and how.
 
 ## 1. Layers
 
@@ -11,15 +11,16 @@ record of which is which today; this file describes the design.
                  └──────────────▲─────────────────────────────────────────────┘
                                 │ HTTP + SSE (typed events)
                  ┌──────────────┴─────────────────────────────────────────────┐
-                 │ Harness (src/harness, src/server, src/cli, src/mcp)        │
-                 │ sessions · agent loop · tools · permissions · approvals    │
-                 │ model providers · roles (structured calls with repair)     │
+                 │ Harness (src/harness, src/model, src/server, src/cli,      │
+                 │ src/mcp, src/net)                                          │
+                 │ agent loop · tools · permissions · approvals · providers   │
+                 │ roles (structured calls with repair) · guarded web access  │
                  └──────────────▲─────────────────────────────────────────────┘
                                 │ plain function calls, typed data
                  ┌──────────────┴─────────────────────────────────────────────┐
                  │ Kernel (no model, no network)                              │
                  │ profile · world · genome · econ · decision · verify        │
-                 │ discover · research · learn · pipeline · report            │
+                 │ discover · research · learn · pipeline · report · session  │
                  └──────────────▲─────────────────────────────────────────────┘
                                 │ events
                  ┌──────────────┴─────────────────────────────────────────────┐
@@ -53,8 +54,13 @@ events. Two consequences:
 ### profile: the person's resources
 Typed resources (capital, time, skill, asset, compute, location, network, IP, business, account, constraint, goal, risk
 attitude), each `confirmed` (the person said it or an authorised integration showed it) or `inferred` (derived, with the
-reason). Decisions use confirmed values where they exist and wide priors where they do not. `questions.ts` ranks unknown
-facts by how much the decision changes across their plausible values, and asks at most the top one or two.
+reason). Decisions use confirmed values where they exist and wide priors where they do not. Questions are chosen in the
+pipeline: an input only the person can know that blocks a verdict, then the profile facts a decision turns on, then
+inputs ranked by how much knowing them would be worth.
+
+Built: resources from the person's own words by fixed rules (closed word lists for assets and skills), confirm,
+retract, correct; decision inputs with their status. Planned: reading through a model role, authorised integrations,
+environment inspection.
 
 ### world: the economic world model
 - **Claims**: `subject · predicate · value`, with valid-from/valid-to, recorded-at, epistemic status (`observation`,
@@ -68,24 +74,41 @@ facts by how much the decision changes across their plausible values, and asks a
   (`+`, `−`, `?` when paths disagree).
 - **Dependency index**: which genome assumptions rest on which claims, so a change names the affected opportunities.
 
+Built: claims, sources with origins and kinds, pooling of numeric observations by independent origin, credence for
+yes/no claims, contradictions, staleness, signals, conditions that hold or not, reading as of a date, and causal
+links with propagation by sign. Causal links and their propagation are written and tested, but no decision uses
+them yet. Planned: lags on links, shocks carried into a genome's quantities, the dependency index.
+
 ### genome: the Opportunity Genome
 See ADR 0004. A genome holds: mechanism, persistence thesis, quantities (distributions or formulas in a small safe
 expression language), cash-flow lines, requirements with what changes if the person already has them, what it produces,
 assumptions tied to claims, kill conditions, staged execution path, enablers, timing, risks, lineage.
 Operators: `validate`, `compare`, `decompose`, `recombine`, `mutate`, `adapt` (fit to a profile), `transfer` (re-bind to
-another domain), `stress`, `learn` (posterior update from an outcome). `unlock.ts` finds templates whose enabling
+another domain), `stress`, `learn` (posterior update from an outcome). Unlock detection finds templates whose enabling
 conditions have just become true together.
+
+Built: six templates (`capacity-rental`, `skill-service`, `audience-product`, `resale-arbitrage`,
+`requirement-service`, `cost-collapse-service`); `validate`, `similarity` (compare), `adapt`, `ground` (take a
+quantity from the world model's evidence), `setQuantity`, `leverVariants` (mutate a lever), `recombine` (join two
+plans where the first produces what the second needs); stress is done in `verify`. Planned: `decompose`, `transfer`,
+`learn` from an outcome, unlock detection.
 
 ### econ: deterministic economics
 Distributions, a seeded Monte Carlo over the genome's cash-flow model, net present value at the person's opportunity
 cost of capital, the person's own time priced in, peak capital need, payback, probability of loss, tornado sensitivity,
 named scenarios. Common random numbers make comparisons between options low-noise.
 
+Built: all of the above except named scenarios; stages with gates that stop a plan early.
+
 ### decision: choosing under uncertainty
 Certainty equivalent under CRRA utility on total wealth, CVaR and ruin constraints, first- and second-order stochastic
 dominance, a Pareto frontier instead of a weighted score, minimax regret across scenarios, shrunk fractional Kelly for
 sizing staged spend. `voi.ts` computes EVPI, per-quantity EVPPI and the EVSI of concrete experiments from one Monte
 Carlo sample. The choice set always includes the baseline.
+
+Built: the functions above, each tested against hand-worked or closed-form cases. In use by the pipeline today:
+certainty equivalent, CVaR, EVPI, EVPPI and the value of a concrete test. Dominance, the Pareto frontier, regret and
+Kelly sizing are written and tested but not yet used in a decision.
 
 ### verify: adversarial verification
 A deterministic audit battery (missing persistence thesis, omitted cost categories, unsupported precision, too good to
@@ -94,16 +117,28 @@ expiry, unconfirmed eligibility, unvalidated demand, capacity, liquidity), an ev
 wealth at risk and with irreversibility, and an attacker role with a clean context that proposes disconfirming checks.
 The verdict is typed: `pursue-staged`, `test-first`, `monitor`, `reject`, `insufficient-evidence`.
 
+Built: the audit battery, the evidence bar, stress on the inputs that swing the result most, the verdict rule.
+Planned: the attacker role (it needs a model). The first benchmark found this layer too cautious for what it earns
+(`docs/EXPERIMENTS.md` E1); see `docs/NEXT_ACTIONS.md`.
+
 ### discover: the discovery laboratory
 Strategies that produce candidate genomes from the world model and the profile: unlock, resource-first (inverse),
 shock, transfer, constraint removal, anomaly, and model proposals when a model is present. Candidates go into an archive
 keyed by descriptors (mechanism × capital band × time-to-evidence band) with near-duplicate rejection. Plain repeated
 sampling is kept as the baseline every strategy has to beat.
 
+Built: four strategies (from resources, from signals in documents, from price gaps between markets, by joining two
+plans), near-duplicate rejection, a record of what was dropped and why. Planned: the archive by descriptors, transfer,
+constraint removal, model proposals, and the comparison against plain sampling.
+
 ### research: evidence gathering
 Research questions are derived from what a genome needs to know. An `EvidenceSource` (local corpus, web, the person)
 returns documents; a role extracts claims with verbatim quotes; host code checks that each quote and number is on the
 page; accepted claims enter the world model with their source and origin.
+
+Built: questions from a genome's open and claim-backed quantities, a corpus source (a folder), a live web source
+(`src/net`), a rule-based reader for prices, rates and shares, the quote-and-number check, source kinds with sales
+language re-labelled as promotional, a strict "as of" date. Planned: the model reader role.
 
 ### learn: learning from outcomes
 A forecast registry (every stated probability with its resolution rule), Brier and log scores, calibration with Murphy
@@ -111,50 +146,75 @@ decomposition, a recalibration map fitted only on resolved forecasts, posterior 
 outcomes, and statistics on which discovery strategies produced survivors. A registry of protected settings that no
 automated change may touch.
 
+Built: the forecast registry, resolution, Brier and log scores, calibration by bins. Planned: the recalibration map
+in use, posterior updates from outcomes, strategy statistics. Nothing learned feeds back into a decision yet. The
+protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
+
 ### pipeline and report
 `hunt()` runs the vertical slice: conversation → profile → discovery → evidence → verification → simulation and
 decision → report. The report is a list of typed blocks (the same blocks the UI draws) plus Markdown.
 
+Built. `src/session` holds the conversation around it: turns, the questions asked and the answers given, confirming
+and correcting what was understood, forecasts and their outcomes.
+
 ## 4. Harness
 
-- **Providers**: `heuristic` (no model, deterministic), `scripted` (tests), OpenAI-compatible HTTP (local servers and
-  hosted), Anthropic Messages. Configured by environment or config file; no provider is required.
-- **Agent loop**: a small tool-calling loop. Tools are registered with an effect class (`read`, `write-local`,
-  `external`, `financial`). The permission gate decides allow / ask / deny from the class, the mode and the policy.
-  An approval is bound to the hash of the exact payload shown.
-- **Server**: `node:http` on loopback with a per-start token, JSON API and server-sent events.
-- **MCP server**: the kernel's tools over stdio JSON-RPC, so another harness can use Morph Hunter as a capability.
-- **CLI**: `hunter chat | hunt | serve | mcp | bench | verify-log`.
+- **Providers** (`src/model`): none (the fixed rules), `scripted` (tests), OpenAI-compatible HTTP (local servers and
+  hosted), Anthropic Messages; streamed, with retries, and a text fallback for servers that do not take tool calls.
+  Configured by `MORPH_HUNTER_*` variables or flags; no provider is required.
+- **Agent loop** (`src/harness`): a small tool-calling loop. Tools are registered with an effect class (`read`,
+  `write-local`, `external`, `financial`). The permission gate decides allow / ask / deny from the class and the
+  person's settings, which can only tighten the floor (`external` asks, `financial` is refused). An approval is bound
+  to the hash of the exact request shown, expires and is used once. The model reads language and chooses tools; a
+  figure in its reply that no tool returned is caught by the grounding check.
+- **Web access** (`src/net`): one guarded fetch (public addresses only, redirects followed by hand and re-checked),
+  robots rules, politeness per site, a page cache, search through a service the person set up.
+- **Server** (`src/server`): `node:http` on loopback with a per-start token, JSON API and server-sent events.
+- **MCP** (`src/mcp`): the kernel's tools over stdio JSON-RPC, so another harness can use Morph Hunter as a
+  capability; and a client that starts the tool servers listed in the person's `mcp.json` and offers their tools to
+  the model, each call asking first.
+- **CLI** (`src/cli`): `hunter demo | chat | hunt | forecasts | resolve | verify-log | serve | mcp | bench`.
+
+Built: all of the above, tested against local stand-ins. Planned: sandboxed code execution, browser and computer use
+through authorised tools, files as outputs (documents, spreadsheets, decks), skills and plugins, scheduled and
+parallel tasks, multi-agent scouts, context management for long tasks.
 
 ## 5. Workspace UI
 
-A conversation is the centre. Replies carry typed blocks from a closed catalog (`opportunity`, `distribution`,
-`cashflow`, `evidence`, `sensitivity`, `fit`, `verdict`, `experiment`, `profile`, `approval`, `activity`). The page
-cannot draw anything the backend did not compute, and the model cannot write UI code.
+A conversation is the centre. Replies carry typed blocks from a closed catalog of 14 (`opportunity`, `distribution`,
+`cashflow`, `evidence`, `sensitivity`, `fit`, `verdict`, `experiment`, `portfolio`, `question`, `forecasts`,
+`profile`, `approval`, `activity`). The page cannot draw anything the backend did not compute, and the model cannot
+write UI code.
+
+Built: `web/` (plain modules, no build step), tested with a fake DOM in Node. It has not been opened in a real
+browser yet.
 
 ## 6. Source layout
 
 ```
-src/core        rng, hashing, ids, stable JSON, small utilities
+src/core        rng, hashing, stable JSON, special functions, small utilities
 src/store       event log, replay
-src/profile     resources, extraction, question selection
-src/world       claims, sources, fusion, contradictions, causal graph, dependency index
-src/genome      types, expression language, validation, operators, templates, unlock detection
-src/econ        distributions, simulation, summaries, sensitivity
+src/profile     resources, extraction from the person's words, decision inputs
+src/world       claims, sources, pooling, contradictions
+src/genome      types, validation, operators, templates
+src/econ        expression language, distributions, simulation, sensitivity
 src/decision    utility, risk, dominance, frontier, regret, Kelly, value of information
-src/verify      audits, evidence bar, attacker role, verdict
-src/discover    strategies, archive
-src/research    sources, retrieval, claim extraction, citation check
-src/learn       forecasts, scoring, calibration, protected settings
-src/model       provider interface and providers, roles
-src/harness     agent loop, tools, permissions, approvals, sessions
-src/pipeline    hunt()
+src/verify      audits, evidence bar, stress, verdict
+src/discover    strategies, duplicate rejection
+src/research    questions, corpus source, answer extraction, citation check
+src/learn       forecasts, scoring, calibration
+src/pipeline    hunt(), answers the person gave
 src/report      blocks, Markdown
+src/session     the conversation around hunt()
+src/model       provider interface and providers, roles, settings
+src/harness     agent loop, tools, permissions, approvals, figure grounding
+src/net         guarded fetch, robots, politeness, cache, search services, the live web source
 src/server      HTTP API and SSE
-src/mcp         MCP server
+src/mcp         MCP server and client
 src/cli         command line
 web/            workspace UI (no build step)
-bench/          benchmark worlds, arms, runner
+demo/           the synthetic corpus behind `hunter demo`
+bench/          benchmark worlds, scoring, runner; records of runs in bench/records
 tests/          node:test suites
 ```
 

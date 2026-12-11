@@ -1,21 +1,90 @@
 # Outstanding work and highest-value next actions
 
-Kept current so that a new session can start here cold. Read `docs/PROGRESS.md` first.
+Kept current so that a new session can start here cold. Read `docs/PROGRESS.md` first, then `docs/EXPERIMENTS.md`.
 
-## Now
-1. Build the vertical slice (roadmap phase 1) on a branch with a pull request and CI.
-   Order: core and store → econ and decision (formulas F1–F11 of research ledger 03, with property tests) → world →
-   genome and operators → profile → verify → discover and research → pipeline and report → harness, server, UI, MCP →
-   benchmark Track A.
+Working rules for whoever picks this up:
 
-## Next
-2. Run the roles against a real model (needs the owner to name an endpoint and accept its cost, if any).
-3. Web evidence source on real pages (needs a search provider key or a SearXNG address from the owner).
+- Work on a branch with a pull request; `npm run check` and `npm test` before every push; CI must stay green.
+- Change the system on development seeds only (`--split dev`). A held-out range is run once; every confirmation run
+  takes a range of seeds that was never run before (`--from <first seed>`), and says which in `docs/EXPERIMENTS.md`.
+- Never weaken a test or the benchmark to make a number look better. A result that goes against the system is
+  recorded as it came out.
+- `npm test` prints only dots: read the exit code, or use `npm run test:verbose`.
+
+## Now: what the first benchmark says to fix
+
+Ordered by how much payoff the first run left on the table (E1 in `docs/EXPERIMENTS.md`).
+
+1. **Follow a test through.** The system often answers `test-first` or `insufficient-evidence` on opportunities that
+   were worth taking, and nothing can happen next: there is no way to record what a small test showed.
+   - Product: an outcome of a test becomes evidence (`user`/`experiment` basis) that updates the genome's quantity by
+     the same pooling rules, through the session, the CLI, the server and the MCP server.
+   - Benchmark: a two-step score. When the verdict is `test-first`, the person pays the test's cost, sees a noisy
+     reading of their true figure, and the system decides again. `insufficient-evidence` gets the same treatment for
+     the questions it asks.
+2. **Tell a person's own figure from the market's.** `ground()` takes the pooled market average as the person's own
+   outcome. Where people differ from the average, the true value was inside the stated 10–90% range 49% of the time.
+   Add a between-person spread to the range for a quantity taken from market pages (a prior per quantity kind, later
+   learned from resolved forecasts), and keep the market's own uncertainty separate from it.
+3. **Decide what the verdict rule is for.** On payoff in pounds the audits and the evidence bar earned no more than
+   "go ahead when the simulated average is positive". Either the caution buys something a person values (fewer and
+   smaller losses), in which case the benchmark needs a score that prices risk (the person's own utility of wealth,
+   and the worst outcomes), or the rule is too strict. Measure both: add the utility score and a `ce-positive` rival
+   (certainty equivalent above zero, no audits), then look at which audits and which parts of the bar turn good
+   opportunities away.
+4. **Forecasts when the world is worse than the usual ranges.** In the harsh setting the real payoff fell below the
+   5–95% range 30% of the time. Widen assumption-based ranges where no evidence was found, and let the resolved
+   forecasts recalibrate them (the registry and the calibration code exist; nothing feeds back yet).
+5. **The profile reader's vocabulary.** Without a model, assets and skills are recognised from fixed word lists
+   ("video editor" is read as two skills; a kiln, a workshop or a licence is not seen). Take unknown nouns after
+   "I own / I have / I am a" as resources of an unknown kind and ask one question about them, and use the model role
+   when a model is set.
+6. **Past clients inferred from one word.** "Freelance" infers past clients, which replaces the take-up rate with a
+   fixed range and stops pages from being read for it. An inferred resource should widen a range, not replace
+   evidence; confirm before it changes a quantity.
+
+## Next: make it true outside the tests
+
+7. Run the roles against a real model, local and hosted, and record schema validity, repairs and benchmark results per
+   model. Needs the owner to name an endpoint (and accept its cost, if any).
+8. Run the web source against a real search service. Needs a SearXNG address or a Brave key from the owner. Real
+   SearXNG and Brave response formats are unverified.
+9. Open the workspace page in a real browser and walk it. Needs the owner's yes to install a headless browser on the
+   agent's machine, or the owner opens `npm run serve` themselves.
+10. Model arms in the benchmark at equal budget: direct prompting, and a general research agent.
+11. Track B: a frozen corpus of real pages scored against what happened later.
+
+## Then: breadth of the harness (roadmap phase 5)
+
+Files and artifacts, sandboxed code execution, browser use through authorised tools, skills and plugins, scheduled and
+parallel tasks, monitoring with alerts gated by a change in the decision, an execution engine for staged plans.
+
+## Smaller items found along the way
+
+- `profile.currency` was undefined in one probe; check where it is set.
+- The harness cuts tool results at 900 characters and replies at 500 in places; a model that thinks aloud may be cut.
+- Decide whether a page that calls itself a news article counts as `press`, and whether `unknown` sources get a small
+  weight on yes/no claims.
+- Pages fetched live carry no signals for discovery.
+- Server and page: `/api/state` should return the answers given; `turn.text` repeats the verdict and questions that
+  the blocks already show; `ProfileBlock.resources` lacks `tag`; `/api/skip` takes no id; a flag for outcomes that are
+  shares; `turn.took` as sentences; "GBP 6,000" and "£6,000" both appear.
+- CLI: an `--as-of` flag; a setting for hosts the person vouches for.
+- A broken `mcp.json` is silently ignored when no model is set.
+- `docs/ARCHITECTURE.md` marks what is planned and not built (the genome operators `decompose`, `transfer` and
+  `learn`, unlock detection, the attacker role, the discovery archive) and what is written but used by no decision
+  yet (causal links and their propagation; dominance, the Pareto frontier, regret and Kelly sizing). Use or remove.
 
 ## Blocked or waiting
-- Nothing.
+
+- Nothing blocks the items under "Now".
+- Items 7 to 9 wait on the owner (below).
 
 ## Open questions for the owner
+
 - May pull requests be merged by the agent once checks pass, or does the owner merge?
-- Which model endpoints should be used for live runs (a local server address, or a hosted key supplied outside the
+- Which model endpoint should be used for live runs (a local server address, or a hosted key supplied outside the
   repository)?
+- Which search service (a SearXNG address or a Brave key)?
+- May a headless browser be installed on the agent's cloud machine to check the page? An attempt to install one was
+  refused by the environment's safety check and was not retried.
