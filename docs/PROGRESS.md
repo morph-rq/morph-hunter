@@ -3,6 +3,70 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Only what the person said is shown as said, and what that costs
+
+Same branch, `claude/learn-from-outcomes`, after the entry below.
+
+- **The fault** (found during E13). For someone taken to have clients, the template swaps in a kinder share of
+  contacts who buy. `adapt` marked that range as the person's own word. The report said "you told me" beside a
+  figure nobody gave, no check asked for it to be measured, the unfavourable case left it alone and the learner
+  would not touch it.
+- **Fixed** (ADR 0014, commit `ad6e7e0`). "The person's own" now means the person said it and nothing else. The
+  swapped-in range is what is typical for people who start with that thing, and is named so in the report. Pages
+  about cold contact do not speak to it. It is stressed, and where enough is at stake the system asks for a test
+  of thirty contacts first; the person's result then replaces the assumption. Lessons about it are kept apart
+  from lessons about strangers. A fixed number the plan picked, such as contacts a month, is now labelled "the
+  plan's choice, yours to change" instead of the person's.
+- **Measured.** Experiment E14, predictions written first, before and after on 150 worlds never run before. The
+  fix touches two or three worlds in 150. The forecast does not move. Someone who follows the advice pays for one
+  more test and earns £2 to £8 a world less; someone who will not test is held back from four plans, all of which
+  would have paid. Of eight new tests none changed a decision. Six of seven predictions held; the one that said
+  the plans held back in the harsh setting would be losers failed.
+- **Found on the way, not fixed.** After a test result the system cut contacts from 60 a month to 20 on an
+  assumed hours per job, without asking the person, who knows it. Twice that cut lost money. Next action 1.
+- **Verified.** 480 tests declared, 480 reported, none failing (`npm run test:counted`), type check clean. Not
+  verified: that asking for the test helps anyone. In these worlds it cannot, because the assumed range is the
+  truth there.
+
+## 2026-12-12. Learning from results: built, tested, and found to do nothing measurable yet
+
+Branch `claude/learn-from-outcomes`, from `main`.
+
+- **Why.** Section 14 of the brief asks that the system learn from how things turned out. The critique marked it
+  a stub: forecasts were stored and scored and nothing came of a score.
+- **Built.** `src/learn/experience.ts` (ADR 0013). A result the person reports, from a test or from going ahead,
+  is set against the forecast it settles. Three results of one kind about a figure that rests on a usual range
+  make a *lesson*: a bounded shift of where the next usual range for that figure starts, on the scale the range
+  is drawn on. It is applied before evidence is read, shown beside the range it moved (how far, from how many
+  results), touches nothing the person told us, nothing a page settled and no permission or money rule, and
+  `learn: false` switches it off. `tests/protected.test.ts` still pins that `learn` cannot reach the permission
+  code or the pipeline.
+- **Repaired before the experiment** (found by reading, each with a test): one test gave two results where a
+  plan and its joined plan share a figure; "none in twelve" was read as an exact zero; one result could outweigh
+  every other.
+- **Measured.** Experiment E13, planned in `docs/EXPERIMENTS.md` before the arm existed: careers of twenty
+  generated worlds met by one system, learning against not learning on the same worlds
+  (`hunter bench --careers`, `bench/careers.ts`). On 300 worlds never run before, the money differed in 10 of 855
+  later worlds and by £3, −£0 and £1 a world in the three settings. Of seven predictions the three that said
+  learning would do something failed, and the four that held did so because nothing moved. A career leaves one
+  to three results it can learn from, and a lesson needs three.
+- **Found on the way** (fixed since, entry above). When a person has an audience, the template swaps in a higher share of
+  contacts who buy and marks it as *the person's own figure*. They never gave it. The report shows it as theirs,
+  no question is asked about it, and nothing can be learned about it.
+- **Also found.** The arm's own measure of "ranges resting on what is usual" was miscounted on the practice
+  seeds, and a first start on the fresh seeds was stopped before any of it was read. Both are in the experiment's
+  record.
+- **Verified.** 476 tests declared, 476 reported, none failing (`npm run test:counted`), type check clean. Five
+  new benchmark tests and the learner's own. Not verified: that learning helps anywhere. The record says it does
+  not, at this length, in the easiest case there is.
+
+## 2026-12-12. Pull requests 2 and 3 merged into `main`
+
+On the owner's word ("Merge both"). Pull request 3 went into the branch of pull request 2, the joined code passed
+its checks on Linux and Windows under Node 22 and 24, and pull request 2 then went into `main`. `main` holds
+exactly the tree those checks ran on, and its own run of the checks passed too. Work carries on from `main` on
+new branches.
+
 ## 2026-12-12. A command to check your own language model, and a guard on the test count
 
 Branch `claude/check-model`, stacked on pull request #2.
@@ -459,7 +523,7 @@ Try it: `npm run hunter -- demo`. Nothing to configure, no model, no network.
 | `src/research` | questions from what a genome needs, retrieval over a folder of documents, answer extraction, a host-side check that each quote and number is on the page |
 | `src/verify` | the audit battery, an evidence bar that rises with the stake, typed verdicts |
 | `src/discover` | candidates from resources, signals, price gaps and combinations |
-| `src/learn` | forecast registry, Brier and log scores, calibration |
+| `src/learn` | forecast registry, Brier and log scores, calibration, lessons from results (ADR 0013) |
 | `src/pipeline` | `hunt()`: the whole path, with answers the person gave carried from turn to turn |
 | `src/report` | 14 typed blocks and a Markdown report |
 | `src/session` | the conversation: turns, questions and answers, confirmations, corrections |

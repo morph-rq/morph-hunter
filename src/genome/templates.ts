@@ -154,7 +154,7 @@ const skillService: Template = {
       quantities: {
         price: open("price per job", `service.${s}.price`, { text: `What do ${buyer} pay for ${skill}, per job?`, terms: [skill, "price", "rate", "per project", "charge"], unit: "money-per-unit" }, { critical: true, unit: currency }),
         hours_per_job: assumed("your hours per job", pert(4, 10, 30), { userKnows: true, unit: "hours" }),
-        outreach: { label: "people you contact a month", dist: fixed(60), basis: "user", unit: "contacts/month" },
+        outreach: { label: "people you contact a month", dist: fixed(60), basis: "choice", unit: "contacts/month" },
         conversion: ref("share of contacts who buy", beta(1.5, 60), {
           claim: `service.${s}.conversion`, critical: true,
           question: { text: `What share of cold contacts become paying clients for ${skill}?`, terms: [skill, "conversion", "reply rate", "cold outreach", "clients"], unit: "percent" },
@@ -291,7 +291,7 @@ const resaleArbitrage: Template = {
         // A posted price is the same for whoever buys, so the range allows for no figure of the person's own.
         buy_price: open(`price on ${buy}`, buyClaim, { text: `What does ${good} cost on ${buy}?`, terms: [good, "price", "cost", "sold", "sell"], must: [buy], unit: "money-per-unit" }, { critical: true, unit: currency, ownSpread: 0 }),
         sell_price: open(`price on ${sell}`, sellClaim, { text: `What does ${good} sell for on ${sell}?`, terms: [good, "price", "sold", "sell"], must: [sell], unit: "money-per-unit" }, { critical: true, unit: currency }),
-        units: { label: "units bought a month", dist: fixed(10), basis: "user", unit: "units/month" },
+        units: { label: "units bought a month", dist: fixed(10), basis: "choice", unit: "units/month" },
         sell_through: ref("share sold within the month", beta(6, 3), { claim: `resale.${s}.sell_through`, question: { text: `How quickly does ${good} sell on ${sell}?`, terms: [good, "sell-through", "sold within", "days to sell"], must: [sell], unit: "percent" } }),
         shipping: ref("shipping and handling as a share of the buying price", pert(0.03, 0.08, 0.2)),
         fee: ref(`share taken by ${sell}`, pert(0.05, 0.12, 0.2)),
@@ -415,9 +415,9 @@ const costCollapseService: Template = {
       quantities: {
         // What buyers pay today is a fact about the market, not a figure of the person's own.
         old_price: open("what the job used to cost", `technology.${s}.old_price`, { text: `What does ${job} normally cost ${buyer}?`, terms: [job, "price", "cost", "charge", "per"], unit: "money-per-unit" }, { critical: true, unit: currency, ownSpread: 0 }),
-        discount: { label: "your price as a share of the old price", dist: fixed(0.5), basis: "user" },
+        discount: { label: "your price as a share of the old price", dist: fixed(0.5), basis: "choice" },
         delivery: ref("your delivery cost as a share of the old price", pert(0.02, 0.08, 0.25), { claim: `technology.${s}.delivery_share` }),
-        outreach: { label: "buyers you contact a month", dist: fixed(60), basis: "user" },
+        outreach: { label: "buyers you contact a month", dist: fixed(60), basis: "choice" },
         conversion: ref("share of contacts who buy", beta(2, 50), { claim: `technology.${s}.conversion`, critical: true, question: { text: `What share of ${buyer} buy ${job} when it is offered much cheaper?`, terms: [job, buyer, "conversion", "uptake", "adoption"], unit: "percent" } }),
         erosion: ref("monthly fall in the price you can charge as others arrive", pert(0.02, 0.07, 0.2)),
         hours_per_job: assumed("your hours per job", pert(1, 3, 10), { userKnows: true, unit: "hours" }),

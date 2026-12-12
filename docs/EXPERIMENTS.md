@@ -1781,3 +1781,314 @@ about a real market or a real person: the worlds follow the system's own formula
 cheap (`docs/CRITIQUE.md` 2.3), and the author of the generator is the author of the system. Anything about the
 system with a language model in the loop: none was run. This block is now used. The next fresh one starts at seed
 30,001.
+
+### E13. Does learning from results help? Plan, written before the arm was built or run (12 December 2026)
+
+Commit `6cc49c7` gave the system a way to learn: a forecast of an input keeps what it rested on, and what the
+forecasts and the person's own tests came to moves where the usual range for that input starts next time
+(`docs/adr/0013-learning-from-outcomes.md`). Its tests show that the arithmetic is the arithmetic. They do not
+show that it helps. This experiment is to find out, and it is written down before any code of it exists.
+
+**What is run.** A *career* is twenty worlds in a row in one setting, met by one system. After each world the
+system keeps two things, both of which a real person would have: what the tests it advised came to, and, for each
+opportunity it ended by going ahead with, what the first look at the first stage showed for the inputs it had
+forecast. That look is the world's own account of a trial (`trialStops`): a count at the true rate over the goes
+this world's trials really make, or a reading with this world's own error, which the system is never told. The
+true value itself is never shown to it. Nothing else carries over: not the person, the pages or the answers.
+Results from one world are kept apart from the inputs of the next even where two people own the same kind of
+thing, because they are two people's things.
+
+Each career is run twice on the same worlds: once learning, once with learning switched off. The first world of a
+career is the same in both by construction, and so is every world until three results of one kind are in.
+
+**What can be learned at all, known now.** Only an input that has a forecast and a usual range. In these worlds
+that is two figures: the share of offered time that gets rented, and the share of contacts who become clients.
+Prices have no usual range. Costs, hours and repeat business have no forecast. The harsh setting is wrong about
+those too (costs 1.4 times, hours 1.3 times, repeat business half), and the mechanism as built cannot learn it.
+
+**Three faults found by reading, repaired before any run.** (1) An input that appears in a plan and in a joined
+plan gave two results from one test; a result is now counted once per input. (2) "None rented in twelve days"
+was taken as an exact share of zero, which lies at the far end of the log-odds scale. A forecast of a counted
+share now keeps over how many goes the first stage counts it, and the outcome is read as that count. (3) No
+single result may count for more than three spreads of its forecast, whatever was typed.
+
+**Seeds.** Seeds 1 to 140 (seven careers a setting) while building. Then seeds 30,001 to 30,300, fifteen careers
+a setting, which nothing has been run on, once.
+
+**What is measured.** (a) Money per world with tests followed, learning less not learning, world by world, over
+worlds 2 to 20 of each career; the interval comes from resampling whole careers, since worlds in a career are not
+independent. (b) The lesson in force at the end of each career for each of the two figures, on the log-odds
+scale. (c) For the two figures where no honest page was read, so that the range rests on what is usual alone: how
+often the 10% to 90% range holds the truth, worlds 8 to 20, both arms. (d) Go-aheads that lose money, both arms.
+
+**What I expect.**
+
+1. *Harsh setting, direction.* The truth lies 0.80 lower on the log-odds scale than the usual ranges say. At the
+   end of a career the lesson for each of the two figures points down in at least 12 of 15 careers.
+2. *Harsh setting, size.* The mean lesson at the end is between a quarter and three quarters of that gap (−0.20
+   to −0.60). It cannot be all of it in twenty worlds: the belief starts at "no shift" with half a usual spread
+   of doubt, and most forecasts rest on pages, which teach little about the usual range.
+3. *Usual setting.* The mean lesson at the end is within 0.15 of zero for both figures.
+4. *Money, usual setting and where the person differs from the market.* The interval of the difference holds
+   zero in both. I predict no direction.
+5. *Money, harsh setting.* The difference is positive and under £100 a world. I do not predict that its interval
+   leaves out zero: pages already carry the harsh truth for most figures, and what the pages do not carry
+   (costs, hours) is not learned.
+6. *Ranges resting on what is usual alone, harsh setting.* Without learning they hold the truth less than 70% of
+   the time; with learning more often, by at least five points. There will be few such cases, so this is loose.
+7. *Go-aheads that lose money, harsh setting.* No more with learning than without.
+
+**What would count against it.** Learning earning less than not learning by more than chance in the usual
+setting or where the person differs; or lessons in the harsh setting pointing up as often as down. Either means
+learning stays off by default until it is understood.
+
+**What this cannot show.** The harsh setting is off by a fixed amount on exactly the scale the mechanism learns
+on. Real usual ranges are wrong in messier ways, and I wrote both the generator and the learner. A result here
+says the mechanism does what it was built to do in the case it was built for, and whether it does damage where
+nothing is wrong. It says nothing about real ventures.
+
+### E13, on the practice seeds, written before the fresh run (12 December 2026)
+
+Seeds 1 to 140, seven careers of twenty worlds a setting, 1,000 draws, the arm as committed just before this note.
+
+| Setting | Results kept a career (rented time, clients) | Careers with a lesson in force (of 7) | Worlds where learning changed the money | Difference a world |
+| --- | --- | --- | --- | --- |
+| usual | 2.4, 1.0 | 3, 0 | 0 of 133 | £0 |
+| person differs | 2.6, 1.7 | 3, 1 | 1 of 133 | £0 (£0 to £1) |
+| harsh | 1.3, 0.9 | 1, 0 | 0 of 133 | £0 |
+
+**Learning changed almost nothing, because the system keeps almost nothing to learn from.** A lesson needs three
+results of one kind. Twenty worlds, forty opportunities, leave one to three. I had not counted this before writing
+the predictions, and should have. Three causes, each found by looking at what was kept:
+
+1. *A result is kept only for what the system tries.* It went ahead with 44, 53 and 35 of 266 opportunities. Where
+   the usual ranges are most wrong it goes ahead least, so it learns least where there is most to learn.
+2. *Every test it advised was of a price* (look up comparable listings, ask a client). Prices have no usual range,
+   so a test of one teaches nothing here. No world's advice was to test rented time or take-up itself.
+3. *About two services in three belong to someone with an audience.* The template then swaps the usual share of
+   contacts who buy (about 2%) for a declared one for people whose contacts know their work (about 9%), and marks
+   that figure as **the person's own**. The learner leaves the person's own figures alone, rightly, so this range
+   is neither moved by a lesson nor counted as a result. It is also the range that misses the harsh truth most: in
+   60 harsh practice worlds the truth lay under it in 23 of 39 cases.
+
+The third is a fault in the system, not in the experiment, and it is worse than a missed lesson. The person said
+they have an audience. They never said nine in a hundred of them buy. The report shows that figure as theirs, and
+the audits count it as a measured input. It is fixed next, as a change of its own, measured before and after
+(`docs/NEXT_ACTIONS.md`). It is left as it is for this run, which is of the learner as planned.
+
+**A fault in the arm's own measure, fixed before the fresh run reported.** Measure (c) counted every range no page
+had settled as "resting on what is usual", which swept in the audience figure above. Counted properly, only 14 to
+18 ranges a setting rest on what is usual alone in worlds 8 to 20, and in the harsh setting they hold the truth 12
+times in 14. The usual ranges are wide: a truth 0.8 lower on the log-odds scale is mostly still inside. The 52% I
+would otherwise have reported for the harsh setting was the audience figure's failure, not the usual ranges'.
+
+The run on seeds 30,001 to 30,300 was started once with the miscounted measure and stopped before any setting had
+finished or a record was written. Nothing of it was read. It is run below with the measure corrected and the
+system as it was.
+
+**What I now expect of the fresh run, said before it.** Predictions 1, 2, 5 and 6 fail: lessons will seldom be in
+force, the money will not differ, and the usual ranges already hold the harsh truth more than 70% of the time.
+Predictions 3, 4 and 7 hold, but only because nothing moves. It is run as written all the same: the plan said so,
+and "nothing happens" should be a number.
+
+### E13, result: learning from results did nothing measurable in twenty worlds (12 December 2026)
+
+Seeds 30,001 to 30,300, fifteen careers of twenty worlds a setting, 1,000 draws, run once, system unchanged from
+the practice seeds. Records: `bench/records/e13-careers-seeds-30001-30300-<setting>.json` and `.txt`; the practice
+runs beside them as `e13-careers-dev-seeds-1-140-…`.
+
+| | usual | person differs | harsh |
+| --- | --- | --- | --- |
+| Money a world, learning | £1,584 | £1,665 | £433 |
+| Money a world, not learning | £1,581 | £1,665 | £432 |
+| Difference (interval over careers) | £3 (−£0 to £9) | −£0 (−£1 to £0) | £1 (£0 to £3) |
+| Worlds where the money differed | 6 of 285 | 2 of 285 | 2 of 285 |
+| Rented time: careers with a lesson in force, down / up | 11: 4 / 7 | 11: 5 / 6 | 7: 5 / 2 |
+| Rented time: mean lesson, results a career | +0.04, 3.1 | +0.01, 3.6 | −0.02, 2.3 |
+| Clients: careers with a lesson in force, down / up | 6: 3 / 3 | 5: 1 / 4 | 2: 2 / 0 |
+| Clients: mean lesson, results a career | −0.00, 1.8 | +0.02, 2.1 | −0.00, 1.3 |
+| Usual-only ranges holding the truth, learning / not | 87% / 87% of 39 | 79% / 76% of 42 | 74% / 74% of 39 |
+| Went ahead, of which at a loss: learning | 121, 35 | 142, 46 | 99, 60 |
+| Went ahead, of which at a loss: not learning | 120, 35 | 142, 46 | 100, 61 |
+
+Against what I wrote down beforehand:
+
+| # | Prediction | Result |
+| --- | --- | --- |
+| 1 | Harsh: the lesson points down in at least 12 of 15 careers, for each figure | **Failed.** 5 of 15 and 2 of 15 |
+| 2 | Harsh: mean lesson between −0.20 and −0.60 | **Failed.** −0.02 and −0.00 |
+| 3 | Usual: mean lesson within 0.15 of zero | Held: +0.04 and −0.00 |
+| 4 | Usual and person differs: the money interval holds zero | Held in both |
+| 5 | Harsh: money difference positive and under £100 a world | Held in the letter only: £1, from 2 worlds of 285. That is no gain |
+| 6 | Harsh, usual-only ranges: hold the truth under 70% without learning, 5 points more with | **Failed** both halves: 74% and 74% |
+| 7 | Harsh: no more losing go-aheads with learning | Held: 60 against 61 |
+
+Neither of the two things I said would count against it happened: learning did not earn less by more than chance
+anywhere, and in the harsh setting lessons pointed down 7 times and up twice. But the three predictions that said
+learning would *do* something all failed, and the four that held did so because almost nothing moved.
+
+**What this says.** The mechanism is harmless and, at this length, useless. A career of twenty worlds leaves two or
+three results for the commoner figure and one or two for the other; a lesson needs three; and a lesson made of
+three results is small (the ones that formed averaged 0.06 to 0.10 on the log-odds scale, against a harsh gap of
+0.80) and as likely to be noise as signal (in the usual setting, where there is nothing to learn, rented time
+ended with a lesson in 11 careers of 15, 7 up and 4 down). The prediction of −0.20 to −0.60 was not a little
+wrong. I wrote it without counting how many results a career would keep, which the practice seeds showed in ten
+minutes once the arm existed.
+
+**Why it is starved**, from the practice seeds (above): results come only from what the system goes ahead with;
+every test it advises is of a price, which has no usual range to learn about; and the commonest service case
+carries a figure wrongly marked as the person's own, which the learner rightly will not touch.
+
+**What stays, and what does not follow.** Learning stays on (`learn: false` switches it off): nothing here shows
+harm, a lesson is bounded and shown beside the range it moved, and it acts only where three results of a kind
+exist. That is a decision to leave a harmless thing in place, not evidence that it works. Nothing in this
+repository shows that Morph Hunter gets better with use. The claim in the specification's section 14 is still
+unmet, now with a number against it instead of a stub.
+
+**What would have to change for learning to matter**, in order of what I would try: (1) fix the mislabelled
+audience figure, so the commonest service case can be learned about and asked about at all; (2) let a result
+teach about more than its own figure: pool across figures of a kind the way pages are already pooled, so that
+"this market's shares run low" is one lesson fed by every share; (3) learn from tests as well as go-aheads by
+advising tests of shares where the value of information says so, which today it never does in these worlds;
+(4) only then a longer experiment, with its own plan and its own seeds. None of these is done.
+
+**What this cannot show.** As planned: generated worlds, by the system's author, off by a fixed amount on the
+learner's own scale. A null here is a null in the easiest case there is.
+
+### E14. What it costs to stop calling an assumed figure the person's own: plan, written before the fresh run (12 December 2026)
+
+**The change** is ADR 0014 (commit `ad6e7e0`). For a person taken to have clients already, the share of contacts
+who buy is swapped for a kinder range. Until now that range was marked as the person's own word, so the report
+said "you told me" beside it, no check asked for it to be measured, and the unfavourable case left it alone. Now it
+is marked as what is typical for people who start with buyers, pages about cold contact do not speak to it, the
+unfavourable case stresses it, and where enough is at stake the system asks for a test of thirty contacts before
+going ahead. The range itself is the same.
+
+**What is and is not being measured.** That the report no longer says "you told me" about a figure nobody gave is
+pinned by tests, and is not up for a vote: a wrong label is wrong whatever it earns. What the benchmark can price
+is the rest of the change, mainly the test the system now asks for. Before is the code at `bcfb36e`, after is the
+code at `ad6e7e0`, the same worlds, 1,000 draws, all three settings.
+
+**Practice seeds 1 to 150** (already used many times; run to learn what to expect, not as evidence). Payoff per
+world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| The system, no tests | £558, £558 | £667, £609 | £25, £28 |
+| The system, tests followed | £804, £802 | £1,393, £1,284 | £40, £39 |
+| The plain rule, tests followed | £770, £768 | £1,396, £1,287 | £1, −£0 |
+| Tests run in 150 worlds | 103, 105 | 102, 107 | 84, 85 |
+| Worlds where any of these three changed | 2 | 5 | 1 |
+| Paired difference, tests followed (95% interval) | −£1 (−£3 to £0) | −£109 (−£322 to −£1) | −£1 (−£2 to £0) |
+
+Half the people in these worlds have clients, and every world has a service, yet the change touches one to five
+worlds of 150. The reason is that a service puts little money at risk, so in most worlds the evidence bar asks for
+nothing more than it did.
+
+Where it does touch, three things happen. (1) Without tests the system holds back where it used to go ahead: four
+plans, three of which would have paid (£4, £2,238 and £6,478) and one that lost £396. (2) With tests followed it
+pays for one more test, £52 to £164 a time, and ends at the same verdict. (3) In one world, seed 124 of the
+second setting, the new test changed more than the verdict. Seven of thirty contacts bought, well above the
+assumed share. The system then cut contacts from 60 a month to 20, because at its assumed hours per job (4 to 30,
+most likely 10; nobody measured it) that many buyers would not fit in the person's hours. The jobs truly took
+under 6 hours, and the cut gave up £15,882 of a £46,709 payoff. That one world is 97% of the difference in the
+second setting. Before the fix no test was run there, the share stayed low in the system's eyes, and it never
+thought the hours would bind.
+
+I am not changing how settings are chosen on the strength of one practice world. It is a fair result of acting on
+a figure nobody measured, and it is listed as a limitation: the system picks a setting once, and does not yet say
+"start here and raise it when you know how long a job takes"; nor can a plan change once started in these worlds.
+
+**Fresh seeds 40,001 to 40,150**, run once, before and after, all three settings. What I expect:
+
+1. The change alters what any of the three arms above earns in at most 8 worlds of 150 in each setting.
+2. Without tests, the system goes ahead on no more plans than before in any setting, and on at most 4 fewer.
+3. With tests followed, the count of plans gone ahead with is within 2 of before in each setting, and test
+   spending rises by under £6 a world.
+4. With tests followed, the paired difference in the usual and harsh settings is between −£10 and +£5 a world.
+5. In the second setting, all but at most two of the changed worlds change by less than £200, the price of a
+   test. Whether a large one turns up, and which way it points, I cannot say from one practice world. If one does,
+   I expect it to come from a setting changed after the new test's result.
+6. The plain rule with tests followed moves with the system: the gap between the two changes by under £5 a world
+   in each setting.
+7. Without tests, the plans newly held back are mostly ones that would have paid in the first two settings, and
+   at least as often losers as winners in the harsh one.
+
+**What would count against the bar's new demand** (not against the label): a loss with tests followed whose
+interval excludes £0 in two or more settings, or more plans gone ahead with at a loss. If that happens the thing to
+look at is whether the test asked for is worth its cost to this person, which the value-of-information step
+already computes, and not whether to put the false label back.
+
+**What this cannot show.** Whether a real person with clients converts better than a stranger, or by how much: the
+kinder range is the template author's, and in these worlds the truth is drawn from that same range, so the
+benchmark flatters it. Generated worlds, by the system's author.
+
+### E14, result: the truer label costs a few pounds a world, and the test it asks for bought nothing here (12 December 2026)
+
+Seeds 40,001 to 40,150, never run before, run once: before (`bcfb36e`) and after (`ad6e7e0`), 1,000 draws, all
+three settings. Records: `bench/records/e14-track-a-v2-seeds-40001-40150-*`. Payoff per world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| The system, no tests | £777, £747 | £1,564, £1,444 | £56, £43 |
+| The system, tests followed | £926, £918 | £2,101, £2,099 | £14, £12 |
+| The plain rule, tests followed | £906, £899 | £2,091, £2,089 | −£34, −£36 |
+| The plain rule, no tests | £681, £681 | £1,756, £1,756 | −£148, −£148 |
+| Paired difference, no tests (95% interval) | −£29 (−£88 to £0) | −£120 (−£311 to £0) | −£12 (−£37 to £0) |
+| Paired difference, tests followed | −£8 (−£22 to £0) | −£2 (−£5 to £0) | −£2 (−£5 to £0) |
+| Went ahead, no tests | 54, 53 | 49, 47 | 43, 42 |
+| Went ahead with tests, of which at a loss | 77, 18 both times | 81, 18 both times | 62, 41 both times |
+| Tests run | 93, 96 | 106, 109 | 89, 91 |
+| Worlds where anything changed | 3 | 3 | 2 |
+
+Against what I wrote down beforehand:
+
+| # | Prediction | Result |
+| --- | --- | --- |
+| 1 | At most 8 worlds of 150 change in each setting | Held: 3, 3 and 2 |
+| 2 | Without tests: no more go-aheads, at most 4 fewer | Held: 1, 2 and 1 fewer |
+| 3 | With tests: go-aheads within 2 of before, test spending up by under £6 a world | Held: the same counts; up £2.08, £2.88 and £1.73 |
+| 4 | With tests, usual and harsh: between −£10 and +£5 a world | Held: −£8 and −£2 |
+| 5 | Second setting: all but two changed worlds change by under £200; a large change, if any, comes from a setting changed after the new test | Held: −£38, −£64 and −£204, each the price of the test. The large one turned up in the usual setting instead (−£908, seed 40,131), from where I said: contacts cut from 60 to 20 after the test |
+| 6 | The plain rule with tests moves with the system, gap changes by under £5 | Held: the gap did not change at all |
+| 7 | Without tests, plans newly held back mostly would have paid in the first two settings; in the harsh one losers at least as often as winners | First half held: 3 of 3 would have paid (£4,394, £7,402, £10,618). **Second half failed**: the one plan held back in the harsh setting would have paid £1,850 |
+
+**Read by the letter**, neither thing I said would count against the bar's new demand happened: every interval
+with tests followed reaches £0, and not one more plan went ahead at a loss. I do not think the letter is the
+honest reading. The intervals reach £0 only because so few worlds change that a resample can miss them all. Every
+world that changed, changed for the worse, in the practice run and in this one.
+
+**What it says.**
+
+- *The forecast did not move.* The plain rule without tests earned the same to the pound in every world. What
+  changed is what the system asks for before it says yes.
+- *For someone who will not run the test, the caution costs.* Four plans were held back that used to go ahead, and
+  all four would have paid. That is £12 to £120 a world, carried by two or three worlds in 150.
+- *For someone who runs it, the test bought nothing.* Eight more tests were run across the three settings, at £38
+  to £204 each. None turned a go-ahead into a pass or a pass into a go-ahead. In the harsh setting one of them
+  (seed 40,121) was run on a plan that then went ahead and lost money anyway.
+- *Twice the test's result led the system to cut contacts from 60 a month to 20, and both times the cut lost
+  money*: £15,766 in practice world 124 and £856 in world 40,131. In both, the jobs took about half the hours the
+  system assumed. Hours per job is a figure the person knows and the system never asked for before cutting.
+  (In a third world, 40,121, the same cut was right, and was made before and after alike.)
+
+**Why the test could not pay here.** In these worlds a person who has clients has a true share drawn from the very
+range the system assumes for them. A test of thirty contacts, weighed against a range worth forty-four, seldom
+moves the answer far enough to change a verdict. The benchmark has nobody whom the system wrongly takes to have
+buyers, which is the person the test is for. So this run prices the caution and cannot show its use. I wrote that
+down as a limit beforehand; it turned out to be the whole story.
+
+**What stays, and why.** The label stays: it was never up for a vote. The demand for a test stays too, for now,
+on a weaker footing than I would like. The reason is consistency and nothing measured: every other figure nobody
+has measured is treated this way once enough is at stake, and an exception for the one figure the template's
+author felt hopeful about is how the fault arose. The cost is on record: about £2 to £8 a world for someone who
+follows the advice, more for someone who does not, and no gain shown.
+
+**What should change next**, none of it done: (1) before a setting is changed because of a figure the person
+could simply tell us, ask them; (2) let the evidence bar's demand answer to what the test is worth to this
+person, which the value-of-information step already works out, instead of to the size of the stake alone;
+(3) a benchmark person who is wrongly taken to have clients. If I build (3), it is a test written by the author
+of the fix for the fix, and has to be read that way.
+
+**What this cannot show.** As planned: whether a real person with clients converts better than a stranger, or by
+how much. Generated worlds, by the system's author, in which the assumed range is the truth.

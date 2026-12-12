@@ -15,7 +15,32 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: the order of repair from the critique
+## Now: what E13 and E14 left open (12 December 2026)
+
+Learning from results is built and did nothing measurable in careers of twenty worlds (E13). The mislabelled
+figure it turned up is fixed (ADR 0014) and priced (E14): a few pounds a world, no gain shown. In order:
+
+1. **Ask before changing a setting on a figure the person knows.** After a test result the system cut contacts
+   from 60 a month to 20 because, at its assumed hours per job, the buyers would not fit in the person's hours.
+   Hours per job is marked as something the person knows (`userKnows`), was never asked, and was about half the
+   assumption both times the cut lost money (£15,766 and £856; E14). When a lever move turns on an unmeasured
+   figure the person could give, the question should come first. Start in `src/pipeline/hunt.ts`, where the
+   improvement step and the questions are ordered. Tests first; measure on seeds from 50,001.
+2. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
+   size of the stake. E14: eight demanded tests, none changed a decision. The value-of-information step already
+   prices a test for this person; the bar should not ask for one that step says is not worth its cost.
+3. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
+   kind of figure (shares with shares), the way pages are pooled in `src/genome/pool.ts`.
+4. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
+   generated worlds was of a price. Find out whether that is the worlds or the rule.
+5. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
+   the generator has none, so E14 could only show its cost. Whoever builds this should say plainly that it is a
+   case written by the author of the fix.
+6. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
+   it loses the name of the people it is typical for. Small; listed in `docs/LIMITATIONS.md`.
+7. Only then a longer careers experiment, planned first, on its own seeds.
+
+## Then: the order of repair from the critique
 
 `docs/CRITIQUE.md`, section 8, is the order; its section 9 says which are done. In short:
 
@@ -80,8 +105,8 @@ seeds; most of the predictions were wrong. In this order:
    says "test first" and the person runs nothing, it earns nothing; a go-ahead on the smallest setting beside
    the test, where the first stage is cheap and can be undone, is the candidate ("Go ahead small, and run this
    test to grow", below), and it needs the benchmark to score a test run beside a go-ahead. (ii) Learning from
-   outcomes in the harsh setting: a benchmark arm in which outcomes of earlier worlds in the same market come
-   back before the next hunt, to see whether forecasts stop being too hopeful. (iii) The parts of the brief not
+   outcomes in the harsh setting: built and run as E13 (12 December); forecasts did not stop being too hopeful,
+   because twenty worlds leave too few results. See "Now" above. (iii) The parts of the brief not
    built (`docs/CRITIQUE.md` section 6), which no benchmark number will supply: a real model, real search, real
    outcomes. For the model, `hunter check-model` is built (item 7 below) and the next step is the owner's.
 2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
@@ -144,7 +169,7 @@ Found by E7 and not in the list above:
   them.
 - The allowance for a person's own figure is one declared number per scale. It should be learned: every resolved
   test is a pair (what the pages said, what the person measured), and the spread of those pairs is the allowance.
-  `src/learn` has the registry; nothing feeds this back yet. Until then, mark more template inputs that are the
+  `src/learn` now feeds results back to usual ranges (ADR 0013); it does not yet learn this allowance. Until then, mark more template inputs that are the
   same for everyone (`ownSpread: 0`), as the posted buying price and today's market price already are.
 - The plain rule's simulated average rises with wider ranges because a staged plan can be stopped, so `sim-mean`
   went ahead on 10 to 14 more losing opportunities. Any future comparison "against the plain rule" has to be read

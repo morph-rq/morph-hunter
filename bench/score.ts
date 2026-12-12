@@ -64,17 +64,8 @@ function countFrom(u: number, tries: number, p: number): number {
   return k;
 }
 
-/**
- * How the trial really goes for this person, played out many times: the share of times they stop at each look, and
- * the share of times they never stop (month Infinity).
- *
- * This is the world's own account of a trial, and it is not the one the system assumes. The person counts real
- * successes at their true rate, and reads each figure with this world's own error. They take the sample as it
- * stands, with no weighing against what was believed before. A figure the stage cannot show is taken at the usual
- * value for that kind of thing unless it is the person's own. They look again every stage-length, with everything
- * seen so far.
- */
-export function trialStops(w: BenchWorld, item: Item, settings: Record<string, number> = {}): { month: number; share: number }[] {
+/** Every input of an opportunity as it really is for this person, and as someone with only the usual figures would take it. */
+function asItIs(w: BenchWorld, item: Item, settings: Record<string, number>): { genome: Genome; ctx: EconContext; noise: number; real: Record<string, number>; usual: Record<string, number>; all: Record<string, number> } {
   const genome = build(item), ctx = trueContext(w), noise = trialNoise(w);
   const draft = TEMPLATES[item.template].build(item.binding, CURRENCY);
   const adapted: Record<string, Dist> = {};
@@ -91,6 +82,21 @@ export function trialStops(w: BenchWorld, item: Item, settings: Record<string, n
   }
   const all: Record<string, number> = { hourly_value: ctx.hourlyValue, weekly_hours: ctx.weeklyHours ?? 40, liquid_capital: ctx.liquidCapital ?? 0, ...real };
   for (const name of quantityOrder(genome)) { const f = genome.quantities[name].formula; if (f !== undefined) all[name] = evaluate(f, all); }
+  return { genome, ctx, noise, real, usual, all };
+}
+
+/**
+ * How the trial really goes for this person, played out many times: the share of times they stop at each look, and
+ * the share of times they never stop (month Infinity).
+ *
+ * This is the world's own account of a trial, and it is not the one the system assumes. The person counts real
+ * successes at their true rate, and reads each figure with this world's own error. They take the sample as it
+ * stands, with no weighing against what was believed before. A figure the stage cannot show is taken at the usual
+ * value for that kind of thing unless it is the person's own. They look again every stage-length, with everything
+ * seen so far.
+ */
+export function trialStops(w: BenchWorld, item: Item, settings: Record<string, number> = {}): { month: number; share: number }[] {
+  const { genome, ctx, noise, real, usual, all } = asItIs(w, item, settings);
 
   const stopped = new Float64Array(TRIAL_RUNS).fill(Infinity);
   for (const stage of genome.stages) {
@@ -127,6 +133,33 @@ export function trialStops(w: BenchWorld, item: Item, settings: Record<string, n
   const shares = new Map<number, number>();
   for (const m of stopped) shares.set(m, (shares.get(m) ?? 0) + 1 / TRIAL_RUNS);
   return [...shares.entries()].map(([month, share]) => ({ month, share })).sort((a, b) => a.month - b.month);
+}
+
+/**
+ * What the first look at the first stage shows someone who went ahead, once: for each input the stage reads, a
+ * count at the true rate over the goes this world's trials really make, or a reading with this world's own error.
+ * It is one draw of what `trialStops` plays out many times, with luck of its own. An input the world holds no true
+ * value for is left out.
+ */
+export function firstLook(w: BenchWorld, item: Item, settings: Record<string, number> = {}): Record<string, number> {
+  const { genome, noise, real, all } = asItIs(w, item, settings);
+  const stage = genome.stages[0], shown: Record<string, number> = {};
+  if (!stage) return shown;
+  const rng = makeRng(hashSeed("first-look", w.seed, item.label, stage.id));
+  for (const name of Object.keys(real).sort()) {
+    const reading = readingOf(stage, name);
+    if (!reading || !(name in item.truth) || !Number.isFinite(real[name])) continue;
+    const u = rng.next();
+    if (reading.kind === "binomial") {
+      const stated = typeof reading.n === "number" ? reading.n : evaluate(reading.n, all);
+      const tries = Math.max(1, Math.round(stated / (noise * noise)));
+      shown[name] = countFrom(u, tries, Math.min(1, Math.max(0, real[name]))) / tries;
+    } else {
+      const value = real[name] * (1 + reading.relSd * noise * PhiInv(u));
+      shown[name] = real[name] >= 0 && value < 0 ? 0 : value;
+    }
+  }
+  return shown;
 }
 
 /**

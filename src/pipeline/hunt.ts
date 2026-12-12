@@ -4,7 +4,7 @@
 // The kernel calls no model here. A model can sit behind the extractor and, later, behind discovery; every number
 // still comes from the same deterministic tools, and "nothing clears the bar" is an ordinary result.
 
-import type { Genome, Quantity } from "../genome/types.ts";
+import type { Genome, Quantity, Stage } from "../genome/types.ts";
 import type { DecisionInputs, Known, Profile, ResourceKind } from "../profile/types.ts";
 import { decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import type { World } from "../world/world.ts";
@@ -16,15 +16,18 @@ import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
 import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import { money } from "../verify/audit.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
-import { simulate, type SimOptions } from "../econ/simulate.ts";
-import { distQuantile } from "../econ/dist.ts";
+import { quantityOrder, readingOf, simulate, type SimOptions } from "../econ/simulate.ts";
+import { evaluate } from "../econ/expr.ts";
+import { distQuantile, type Dist } from "../econ/dist.ts";
 import { clearOf, evppiEstimate } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
 import { mean, quantile } from "../core/util.ts";
 import { Answers, answerKey } from "./answers.ts";
 import { Results } from "./results.ts";
 import type { Tested } from "../genome/tested.ts";
-import { eventOf, type Forecast, type Forecasts, type NewForecast } from "../learn/forecasts.ts";
+import { eventOf, type Footing, type Forecast, type Forecasts, type NewForecast } from "../learn/forecasts.ts";
+import { applyLessons, type Learned, type Observation } from "../learn/experience.ts";
+import { moved, readRange } from "../genome/pool.ts";
 
 export type HuntOptions = {
   /** The moment of the hunt. Passed in, never read from a clock, so a hunt can be repeated exactly. */
@@ -53,6 +56,8 @@ export type HuntDeps = {
   /** What the person's own tests came to. */
   results?: Results;
   forecasts?: Forecasts;
+  /** The results on record that bear on usual ranges (src/learn/experience.ts). Left out, every usual range stands as written. */
+  experience?: Observation[];
   extractor?: Extractor;
   onStep?: (step: Step) => void;
 };
@@ -77,6 +82,8 @@ export type Assessed = Assessment & {
   answered: string[];
   /** Inputs moved by results of the person's own tests. */
   tested: Tested[];
+  /** Inputs whose usual range was moved by how earlier forecasts turned out. */
+  learned: Learned[];
 };
 
 export type Question = {
@@ -136,10 +143,11 @@ export type HuntResult = {
 const HOURS_PER_WEEK_MONTH = 4.33;
 const RANK: Record<Verdict, number> = { "pursue-staged": 4, "test-first": 3, monitor: 2, "insufficient-evidence": 1, reject: 0 };
 
-function requestsFor(genome: Genome, only?: (name: string, q: Quantity) => boolean): ResearchRequest[] {
+export function requestsFor(genome: Genome, only?: (name: string, q: Quantity) => boolean): ResearchRequest[] {
   const out: ResearchRequest[] = [];
   for (const [name, q] of Object.entries(genome.quantities)) {
-    if (!q.claim || !q.question || q.formula !== undefined || q.basis === "user") continue;
+    // A range for people who have what this person has is not what a page about the market at large reports.
+    if (!q.claim || !q.question || q.formula !== undefined || q.basis === "user" || q.cohort !== undefined) continue;
     if (only && !only(name, q)) continue;
     out.push({ claim: q.claim, text: q.label, question: q.question });
   }
@@ -353,7 +361,47 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
 
 const round = (x: number): string => (Math.abs(x) >= 100 ? Math.round(x).toLocaleString("en") : Number(x.toPrecision(2)).toString());
 
-function forecastsFor(a: Assessed, now: string): NewForecast[] {
+/**
+ * What a forecast of one input rests on. There is a footing only where a usual range was in play and nothing of
+ * the person's own had yet been put into the figure: that is the case an outcome can teach something about.
+ */
+function footingOf(start: Genome, a: Assessed, name: string, world: World, now: string): Footing | undefined {
+  const usual = start.quantities[name], final = a.genome.quantities[name];
+  if (!usual?.dist || usual.dist.kind === "fixed" || usual.basis !== "reference-class") return undefined;
+  if (!final?.dist || final.dist.kind === "fixed" || final.tested || final.basis === "user") return undefined;
+  const u = readRange(usual.dist), share = u.scale === "logit", f = readRange(final.dist, share);
+  if (u.scale !== f.scale) return undefined;
+  let usualWeight = 1;
+  if (a.grounded.some((g) => g.quantity === name)) {
+    // The sources were weighed in. Weigh them in again with the usual range a little higher, and see how far the
+    // forecast follows.
+    const step = 0.5 * u.sd;
+    const written = usual.dist;
+    const with_ = (shift: number): Dist | undefined => ground({ ...start, quantities: { [name]: { ...usual, dist: moved(written, shift) } } }, world, now).genome.quantities[name].dist;
+    const base = with_(0), higher = with_(step);
+    if (!base || !higher) return undefined;
+    usualWeight = Math.min(Math.max((readRange(higher, share).centre - readRange(base, share).centre) / step, 0), 1);
+  }
+  return { scale: f.scale, centre: f.centre, sd: f.sd, usualSd: u.sd, usualWeight, moved: usual.learned?.shift ?? 0, ...(usual.cohort !== undefined ? { cohort: usual.cohort } : {}) };
+}
+
+/** Over how many goes a stage counts an input, as planned: a number, or a formula read at the middle of every input. Undefined where it does not count it. */
+function goesOf(genome: Genome, stage: Stage, name: string): number | undefined {
+  const reading = readingOf(stage, name);
+  if (!reading || reading.kind !== "binomial") return undefined;
+  let n = NaN;
+  if (typeof reading.n === "number") n = reading.n;
+  else {
+    const at: Record<string, number> = {};
+    for (const [q, x] of Object.entries(genome.quantities)) if (x.formula === undefined && x.dist) at[q] = distQuantile(x.dist, 0.5);
+    // A formula that needs something of the person's (what an hour is worth) is left out: a count never does.
+    for (const q of quantityOrder(genome)) { const f = genome.quantities[q].formula; if (f !== undefined) try { at[q] = evaluate(f, at); } catch { /* not needed for a count */ } }
+    try { n = evaluate(reading.n, at); } catch { return undefined; }
+  }
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : undefined;
+}
+
+function forecastsFor(a: Assessed, now: string, foot: (name: string) => Footing | undefined = () => undefined): NewForecast[] {
   if (!a.sim) return [];
   const out: NewForecast[] = [];
   const base = { genome: a.genome.id, template: a.genome.lineage.template?.split(":")[0], subject: a.genome.title, madeAt: now };
@@ -367,7 +415,9 @@ function forecastsFor(a: Assessed, now: string): NewForecast[] {
     for (const name of first.resolves) {
       const x = a.sim.inputs[name], q = a.genome.quantities[name];
       if (!x || !q || q.dist?.kind === "fixed") continue;
-      out.push({ ...base, kind: "interval", question: `What ${q.label} turns out to be`, quantity: name, lo: quantile(x, 0.1), hi: quantile(x, 0.9), level: 0.8, unit: q.unit, due });
+      const rests = foot(name), goes = rests ? goesOf(a.genome, first, name) : undefined;
+      const footing = rests && goes ? { ...rests, goes } : rests;
+      out.push({ ...base, kind: "interval", question: `What ${q.label} turns out to be`, quantity: name, input: answerKey(a.genome, name), ...(footing ? { footing } : {}), lo: quantile(x, 0.1), hi: quantile(x, 0.9), level: 0.8, unit: q.unit, due });
     }
   }
   return out;
@@ -414,13 +464,16 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
 
   // 4. Fit to the person. What is closed to them is not researched.
   const parents = new Map(kept.map((c) => [c.genome.id, c.genome.lineage.parents]));
-  type Live = { candidate: string; strategy: string; why: string; genome: Genome; fit: Fit; answered: string[] };
+  type Live = { candidate: string; strategy: string; why: string; genome: Genome; fit: Fit; answered: string[]; learned: Learned[] };
   const live: Live[] = [], notOpen: HuntResult["notOpen"] = [];
   for (const c of kept) {
     const fitted = adapt(c.genome, profile);
     if (!fitted.fit.feasible) { notOpen.push({ title: c.genome.title, strategy: c.strategy, fit: fitted.fit }); continue; }
     const told = answers.apply(fitted.genome);
-    live.push({ candidate: c.genome.id, strategy: c.strategy, why: c.why, genome: told.genome, fit: fitted.fit, answered: told.applied });
+    // What earlier results taught comes after what the person said and before what the sources say: a figure the
+    // person gave is theirs, and a moved usual range is weighed against the sources like any other.
+    const taught = applyLessons(told.genome, deps.experience ?? [], (name) => answerKey(told.genome, name));
+    live.push({ candidate: c.genome.id, strategy: c.strategy, why: c.why, genome: taught.genome, fit: fitted.fit, answered: told.applied, learned: taught.learned });
   }
   step("fit", "Checked each against what you have", `${plural(live.length, "candidate")} open to you${notOpen.length ? `, ${notOpen.length} not` : ""}.`);
 
@@ -436,7 +489,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     const g = ground(l.genome, world, now);
     // The person's own results come last: they update what is typical and what the sources say, never the reverse.
     const t = results.apply(g.genome);
-    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, setAside: g.setAside, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested };
+    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, setAside: g.setAside, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested, learned: l.learned };
   };
   let assessed = live.map(judge);
 
@@ -495,7 +548,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
         continue;
       }
       improvedCount++;
-      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current }, ...passed(better) };
+      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, learned: a.learned, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current }, ...passed(better) };
     }
     return over ? { ...a, ...passed(a) } : a;
   });
@@ -521,7 +574,8 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   // 11. Predictions, written down before anything happens.
   const forecasts: Forecast[] = [];
   for (const a of [...chosen, ...tests]) {
-    for (const f of forecastsFor(a, now)) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}`, event: eventOf(f) });
+    const start = live.find((l) => l.candidate === a.candidate)?.genome;
+    for (const f of forecastsFor(a, now, (name) => (start ? footingOf(start, a, name, world, now) : undefined))) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}`, event: eventOf(f) });
   }
   if (forecasts.length > 0) step("forecast", "Wrote down what I expect, to be checked later", `${plural(forecasts.length, "forecast")} recorded.`);
 

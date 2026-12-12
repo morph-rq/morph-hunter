@@ -8,7 +8,7 @@
 // - "note" is said and moves no verdict by itself, because the numbers already allow for it, and it says where.
 
 import type { Genome } from "../genome/types.ts";
-import type { Fit, Grounding, SetAside } from "../genome/ops.ts";
+import { cohortWords, type Fit, type Grounding, type SetAside } from "../genome/ops.ts";
 import type { SimResult } from "../econ/simulate.ts";
 import type { Swing } from "../econ/sensitivity.ts";
 import type { World } from "../world/world.ts";
@@ -127,7 +127,8 @@ export function audit(a: AuditInput): AuditFinding[] {
       if (gr.conflictsWithPrior) add("base-rate", "note", `What the sources say about "${q.label}" is far from what is typical for this kind of venture, and the two cannot both be right. The estimate weighs which is the likelier to be wrong, and its range allows for either.`, { quantity: name, claim: gr.claim });
     } else if (!sa && (q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
       add("unmeasured", "note",
-        q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured. The unfavourable case takes it at a bad value, and the verdict has to hold there too.` : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });
+        q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured. The unfavourable case takes it at a bad value, and the verdict has to hold there too.` : q.cohort !== undefined ? `"${q.label}" is what is typical when you start with ${cohortWords(g, q)}. Nobody has measured yours.`
+        : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });
     }
   }
   const keys = new Set(Object.values(g.quantities).map((q) => q.claim).concat(g.enablers.map((c) => c.claim), g.killConditions.map((c) => c.claim)).filter((k): k is string => !!k));
@@ -183,7 +184,8 @@ export function evidenceBar(a: AuditInput, stake: { cash: number; hours: number 
   for (const [name, q] of Object.entries(g.quantities)) {
     if (q.formula !== undefined || !q.critical) continue;
     if (demand(name, q.label)) demandInputs.push(name);
-    if (q.basis === "user") continue;
+    // What the person said stands as said, and a number the plan picked is a decision, not an estimate.
+    if (q.basis === "user" || q.basis === "choice") continue;
     // A test of the person's own, as large as the plan asks for, is what the gaps below ask for. A count of real
     // people who said yes or no is demand tested with real buyers; a figure read off listings is not.
     if (q.basis === "tested") { if (q.tested?.trials !== undefined && demand(name, q.label)) demandValidated = true; continue; }
@@ -194,6 +196,7 @@ export function evidenceBar(a: AuditInput, stake: { cash: number; hours: number 
     if (tested && demand(name, q.label)) demandValidated = true;
     if (gr && credible.length === 0) gap(name, `"${q.label}" has no credible source`);
     else if (!gr && q.basis === "assumption") gap(name, aside.has(name) ? `"${q.label}" has only a seller's figure behind it, which is not counted; it needs an independent source or a test of your own` : `"${q.label}" is a bare assumption`);
+    else if (!gr && tier >= 1 && q.cohort !== undefined) gap(name, `"${q.label}" is only what is typical when you start with ${cohortWords(g, q)}; with this much at stake it needs a test of your own`);
     else if (!gr && tier >= 1) gap(name, aside.has(name)
       ? `"${q.label}" has only a seller's figure behind it, which is not counted, so it rests on what is typical elsewhere; with this much at stake it needs an independent source or a test of your own`
       : `"${q.label}" is only what is typical elsewhere; with this much at stake it needs a source or a test of your own`);

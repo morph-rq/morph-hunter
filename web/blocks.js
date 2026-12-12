@@ -254,6 +254,7 @@ const BASIS = {
   evidence: { mark: "solid", words: "From sources" },
   "reference-class": { mark: "hollow", words: "Typical for ventures of this kind" },
   user: { mark: "tick", words: "You told me" },
+  choice: { mark: "hollow", words: "The plan's choice, yours to change" },
   tested: { mark: "tick", words: "Your own test" },
   assumption: { mark: "dashed", words: "Assumed, not measured" },
   open: { mark: "dash", words: "Not known" },
@@ -323,7 +324,7 @@ function evidence(block, ctx) {
     add(doc, node, standing(doc, mark(doc, bar.met ? "tick" : "alert"), bar.met ? "The evidence is enough." : "The evidence is not enough.", `${lead}${gaps.length ? sentence(capital(gaps.join("; "))) : ""}`.trim()));
   }
   const all = list(b.inputs);
-  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user" || basis === "tested" || typeof record(i).aside === "string"; }) : all;
+  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user" || basis === "choice" || basis === "tested" || typeof record(i).aside === "string"; }) : all;
   const rows = shown.map((i) => evidenceInput(ctx, i)).filter((x) => x !== null);
   if (rows.length) add(doc, node, el(doc, "ul", { class: "input-list" }, rows));
   const rest = all.length - shown.length;

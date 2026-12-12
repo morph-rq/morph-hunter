@@ -4,13 +4,15 @@ An agent for finding, checking and acting on economic opportunities, built on a 
 starts from what a person actually has, treats every opportunity as a model that can be run, does its arithmetic and
 its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
-**Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
-person's words to a checked report runs end to end, with 461 tests on the newest branch (349 on `main`) and a
-benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
+**Status (12 December 2026): everything built so far is on `main`**, the first version, the repairs from its
+critique and the command that checks a language model. The path from a person's words to a checked report runs end
+to end, with 480 tests and a benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
 outcome; `hunter check-model` (below) is there for you to put your own model through what the system needs of
 one. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
 three; a run on fresh generated worlds after the repairs found it ahead of that rule in all three when the tests
 it asks for are run, and no better than it when they are not.
+It now learns from results a person reports, and an experiment on fresh generated worlds found that this changes
+almost nothing yet: twenty worlds leave too few results to learn from.
 **`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security
 invariants that did not hold, a benchmark that shares the system's most important assumption, and how much of the
 brief is not built. `docs/PROGRESS.md` says what runs; `docs/LIMITATIONS.md` says what is not true yet;
@@ -37,6 +39,7 @@ Other commands (`npm run hunter -- help` lists them all):
 | `hunter hunt "<about you>"` | one message in, one report out (`--json` for the typed blocks) |
 | `hunter serve` | the workspace in a browser, on this machine only; the address and a token are printed at start |
 | `hunter forecasts`, `hunter resolve <id> <yes|no|number>` | what it predicted, and recording what happened |
+| `hunter lessons` | what those outcomes and your own tests have taught it; `--no-learn` on any command leaves that out |
 | `hunter verify-log` | check that the workspace's history has not been altered |
 | `hunter check-model` | ask your own language model for each thing the system needs of one, and say what it did |
 | `hunter mcp` | serve its tools to another agent over stdio (Model Context Protocol) |

@@ -1,0 +1,12 @@
+The later run's payoff per world less the earlier run's, on the same worlds (95% interval; an interval that includes £0 shows no difference):
+
+Regime "harsh", 150 worlds:
+  hunter          -£12 (-£37 to £0)
+  hunter-follow   -£2 (-£5 to £0)
+  sim-mean        £0 (£0 to £0)
+  sim-mean-follow -£2 (-£5 to £0)
+  all-trusted     -£12 (-£37 to £0)
+  face-value      £0 (£0 to £0)
+  always-pursue   £0 (£0 to £0)
+  always-pass     £0 (£0 to £0)
+  oracle          £0 (£0 to £0)

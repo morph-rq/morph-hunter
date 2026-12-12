@@ -5,6 +5,7 @@ import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { hunt } from "../src/pipeline/hunt.ts";
 import { Answers } from "../src/pipeline/answers.ts";
+import type { Observation } from "../src/learn/experience.ts";
 import { buildReport, stakeWords } from "../src/report/report.ts";
 import { BLOCK_TYPES, type Block, type EvidenceBlock, type OpportunityBlock } from "../src/report/blocks.ts";
 import { est, pct, showDist, showRange, showValue, sig } from "../src/report/format.ts";
@@ -14,13 +15,13 @@ const SIM = { n: 1500, seed: 11 };
 const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
 const DOCS = loadCorpus(new URL("../demo/corpus", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
-async function run(message: string, answers: Record<string, number> = {}, sources = [new CorpusSource("demo", DOCS)]) {
+async function run(message: string, answers: Record<string, number> = {}, sources = [new CorpusSource("demo", DOCS)], experience: Observation[] = []) {
   const store = new ProfileStore(null);
   store.ingest(message);
   const world = new World(null);
   const told = new Answers(null);
   for (const [k, v] of Object.entries(answers)) told.set(k, v, "said in the test");
-  const result = await hunt({ profile: store.profile, world, sources, answers: told }, { now: NOW, sim: SIM });
+  const result = await hunt({ profile: store.profile, world, sources, answers: told, experience }, { now: NOW, sim: SIM });
   return { result, world, store, report: buildReport(result, { world, profile: store.profile, caution: "Demo sources." }) };
 }
 
@@ -67,6 +68,23 @@ test("a report with something worth starting shows it first, with its step, its 
   assert.match(report.markdown, /> Demo sources\./);
   assert.match(report.markdown, /## Looked at and rejected/);
   assert.match(report.markdown, /You told me/);
+});
+
+test("a figure is shown as the person's own only when they gave it", async () => {
+  const { report } = await run(`${BOOKKEEPER} A spare hour is worth £10 to me.`, { [CAMERA]: 4, [GPU]: 0.11 });
+  const blocks = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence");
+  // Of the figures shown, one was given by the person: what a rented day of the camera costs to run.
+  const said = blocks.flatMap((b) => b.inputs.filter((i) => i.basis === "user").map((i) => `${b.title}: ${i.name}`));
+  assert.deepEqual(said, ["Rent out your camera: running_cost"]);
+  const service = blocks.find((b) => b.title.includes("bookkeeping"))!;
+  const by = (name: string) => service.inputs.find((i) => i.name === name)!;
+  // The person never said how many of their contacts buy, nor that they have clients at all: the report names what
+  // it takes them to start with and says the share is not theirs. Sixty contacts a month is the plan's own number.
+  assert.deepEqual([by("conversion").basis, by("conversion").basisLabel], ["reference-class", "typical when you start with people who already buy from you or know your work; yours has not been measured"]);
+  assert.deepEqual([by("outreach").basis, by("outreach").basisLabel, by("outreach").range], ["choice", "the plan's choice, yours to change", undefined]);
+  assert.match(report.markdown, /\*\*Share of contacts who buy:\*\* 8% \(4% to 15%\)\. Typical when you start with people who already buy from you or know your work; yours has not been measured\./);
+  assert.match(report.markdown, /\*\*People you contact a month:\*\* 60 contacts a month\. The plan's choice, yours to change\./);
+  assert.equal(report.markdown.split("You told me.").length - 1, 1, "nothing else in the report is put in the person's mouth");
 });
 
 test("nothing in a report is undefined, not a number, or more exact than the estimate", async () => {
@@ -223,4 +241,19 @@ test("the same hunt gives the same report, byte for byte", async () => {
   const b = await run(BOOKKEEPER, { [CAMERA]: 4 });
   assert.equal(a.report.markdown, b.report.markdown);
   assert.equal(JSON.stringify(a.report.blocks), JSON.stringify(b.report.blocks));
+});
+
+test("an input whose starting point was moved by earlier results says so beside its figure", async () => {
+  const low: Observation[] = [1, 2, 3].map((n) => ({
+    id: `e_${n}`, template: "capacity-rental", quantity: "utilisation", input: `capacity-rental:something-else-${n}:utilisation`, label: "share of offered time that gets rented",
+    footing: { scale: "logit", centre: 0, sd: 0.9, usualSd: 0.9, usualWeight: 1, moved: 0 }, value: -2, readingSd: 0, from: "outcome", at: "2026-10-01T00:00:00.000Z",
+  }));
+  const plain = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const taught = await run(BOOKKEEPER, { [CAMERA]: 4 }, undefined, low);
+  const note = /what is typical was set lower after 3 earlier results of your own/;
+  assert.ok(!note.test(JSON.stringify(plain.report.blocks)));
+  const evidence = taught.report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence");
+  const rows = evidence.flatMap((b) => JSON.stringify(b).split('"label":').filter((row) => note.test(row)));
+  assert.ok(rows.length >= 1);
+  assert.ok(rows.every((row) => row.startsWith('"share of offered time that gets rented"')), "and only that input");
 });

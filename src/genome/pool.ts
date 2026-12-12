@@ -18,7 +18,7 @@
 // The numbers in POOLING are declared, not measured. They are the author's judgement, checked for coverage on the
 // development seeds of the benchmark, which the same author wrote. docs/LIMITATIONS.md says what that is worth.
 
-import { type Curve, type Dist, distQuantile } from "../econ/dist.ts";
+import { type Curve, type Dist, distMean, distQuantile, isShare } from "../econ/dist.ts";
 import { PhiInv, logit, sigmoid } from "../core/math.ts";
 
 const Z90 = 1.2815515655446004;
@@ -51,6 +51,10 @@ export function scaleOf(p10: number, p90: number, rate: boolean): Scale {
   return rate && p10 > 0 && p90 < 1 ? "logit" : p10 > 0 ? "log" : "linear";
 }
 const to = (s: Scale, x: number): number => (s === "log" ? Math.log(x) : s === "logit" ? logit(x) : x);
+/** Where a figure lies on a scale. A share is kept a little inside 0 and 1, where its log-odds exist. */
+export function onScale(s: Scale, x: number): number {
+  return s === "logit" ? logit(Math.min(Math.max(x, 1e-4), 1 - 1e-4)) : s === "log" ? Math.log(Math.max(x, 1e-12)) : x;
+}
 
 type Moments = { mean: number; variance: number };
 
@@ -206,4 +210,33 @@ export function pool(input: PoolInput): Pooled {
     ownSpread: Math.sqrt(own),
     scale: s,
   };
+}
+
+/** How a range reads on its own scale: its middle and its spread there. This is how `pool` reads a usual range. */
+export function readRange(d: Dist, rate = isShare(d)): { scale: Scale; centre: number; sd: number } {
+  const p10 = distQuantile(d, 0.1), p50 = distQuantile(d, 0.5), p90 = distQuantile(d, 0.9);
+  const scale = scaleOf(p10, p90, rate || d.kind === "beta");
+  return { scale, centre: to(scale, p50), sd: Math.max((to(scale, p90) - to(scale, p10)) / (2 * Z90), 1e-6) };
+}
+
+/**
+ * A range moved along its scale by `shift`, and made wider by `extra` (a variance on the scale) where the shift is
+ * itself unsure. With no shift and nothing extra it has the mean of the range it came from. Being less sure never
+ * raises the mean: the wider range is placed so that its mean is that of the range moved and not widened.
+ */
+export function moved(d: Dist, shift: number, extra = 0, rate = isShare(d)): Dist {
+  const r = readRange(d, rate), sd = Math.sqrt(r.sd * r.sd + Math.max(extra, 0));
+  if (r.scale === "linear") return { kind: "normal", mean: distMean(d) + shift, sd };
+  if (r.scale === "log") {
+    const mu = Math.log(distMean(d)) + shift - (sd * sd) / 2;
+    return { kind: "lognormal", p10: Math.exp(mu - Z90 * sd), p90: Math.exp(mu + Z90 * sd) };
+  }
+  // A share: every point of the range moves by the shift in its log-odds, and the mean of those is the mean kept.
+  let mean = 0;
+  for (let i = 0; i < POINTS; i++) mean += sigmoid(onScale("logit", distQuantile(d, (i + 0.5) / POINTS)) + shift);
+  mean /= POINTS;
+  let lo = -40, hi = 40;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (shareMoments(mid, sd).mean < mean) lo = mid; else hi = mid; }
+  const m = (lo + hi) / 2;
+  return { kind: "logitnormal", p10: sigmoid(m - Z90 * sd), p90: sigmoid(m + Z90 * sd) };
 }

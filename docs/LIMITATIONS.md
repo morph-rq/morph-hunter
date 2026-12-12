@@ -13,6 +13,34 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Utility and discounting are simplifications.** CRRA on wealth with one discount rate; taxes as a flat rate.
 - **Origin detection is heuristic.** Two pages that copy a third without saying so can look independent.
 
+## What the learning experiment showed (E13 in `docs/EXPERIMENTS.md`, fresh seeds, 12 December 2026)
+
+- **Nothing here shows that the system gets better with use.** Learning against not learning on the same 855
+  later worlds: £3, −£0 and £1 a world, different money in 10 worlds. In the harsh setting, where the usual
+  ranges are wrong by a fixed amount on the learner's own scale, the mean lesson was −0.02 against a gap of
+  −0.80.
+- **The learner is starved.** It gets a result only where the person went ahead or ran a test of a figure that
+  has a usual range; twenty worlds gave one to three. It learns one figure of one template at a time.
+- **It learns two figures.** Shares of time rented and of contacts who buy. Not prices, costs, hours or repeat
+  business, which the harsh setting also gets wrong.
+- **A lesson from three results is mostly noise.** Where there was nothing to learn, most careers still ended
+  with a small lesson in force, as often up as down. It is bounded and shown, and that is all that can be said
+  for it.
+- **A kinder range for people who have buyers is the template author's guess.** It is no longer shown as the
+  person's own (ADR 0014): the report names it as what is typical for people who start with buyers, and asks for
+  a test of thirty contacts where enough is at stake. But the range itself is unmeasured, and it is firm: it
+  weighs as much as forty-four contacts, so a test of thirty in which nobody buys still leaves about 5% and can
+  still end in a go-ahead. In the harsh practice worlds the truth lay under it in 23 cases of 39.
+- **The test it asks for has not been shown to help.** Experiment E14: eight such tests on fresh worlds, none
+  changed a decision, and each cost £38 to £204. The generated worlds draw the truth from the assumed range, so
+  they could not show a gain. The demand stays for consistency, not on evidence.
+- **A setting is changed on a figure nobody measured, without asking.** After a test the system cut contacts from
+  60 a month to 20 on an assumed hours per job. The person knows that figure and was not asked. Twice in E14 the
+  cut lost money. The system picks a setting once; it does not say "start here and raise it when you know how
+  long a job takes", and a plan cannot change once started in the benchmark.
+- **A joined plan forgets who a range is typical for.** When two plans are joined, a range carried over from one
+  of them is marked as a bare assumption and loses the name of the people it describes.
+
 ## What the confirmation run showed (C1 in `docs/EXPERIMENTS.md`, fresh seeds, after repairs 5 to 10, 9 and E12)
 
 - **Without the tests the system is not better than a plain rule.** Taken at its first verdict alone it earned
@@ -27,7 +55,8 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   setting).
 - **Forecasts are too hopeful where the world is worse than the usual ranges**: the 5% to 95% range held the real
   payoff 76% of the time in the harsh setting, and the stated chance of a loss was no better than the share that
-  lost. Learning from outcomes is the mechanism meant for this and the benchmark does not exercise it.
+  lost. Learning from outcomes is the mechanism meant for this. It is built, and in E13 it did not help: see
+  below.
 - **Ranges from evidence are too wide where people are like the market** (they hold the truth 97% to 99% of the
   time where 80% is claimed).
 - **It is still a generated world.** Same generator, same author, a wrong start always cheap, no model in the

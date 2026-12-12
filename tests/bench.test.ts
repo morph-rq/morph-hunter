@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
-import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
+import { bootstrap, brier, coverage, faceValue, firstLook, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
 import { reviewMonths, simulate } from "../src/econ/simulate.ts";
 import { instantiate } from "../src/genome/templates.ts";
 import { bench, comparePayoffs, converse, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, renderComparison, runWorld, summarise, SPLITS, worldPayoffs } from "../bench/run.ts";
+import { careerWorld, renderCareers, runCareer, summariseCareers, type Career, type Step } from "../bench/careers.ts";
+import type { Lesson } from "../src/learn/experience.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -464,4 +466,124 @@ test("a price from one forum post: asking a client is no longer worth nothing (E
   assert.equal(price.dist!.kind, "mixture", "the belief keeps the case that the one source is wrong");
   const ask = a.experiments.find((e) => e.measures === "price")!;
   assert.ok(ask.value > 3 * (ask.se ?? 0) && ask.value > 0.5 * ask.cost, `asking the price: worth ${Math.round(ask.value)}, cost ${Math.round(ask.cost)}, noise ${Math.round(ask.se ?? 0)}`);
+});
+
+test("one look at the first stage shows what that stage reads and no more, the same every time, and near the truth on the whole", () => {
+  const w = makeWorld(5, "matched"), [rental, service] = [w.items.find((i) => i.kind === "rental")!, w.items.find((i) => i.kind === "service")!];
+  assert.deepEqual(Object.keys(firstLook(w, rental)).sort(), ["admin_hours", "platform_fee", "rate", "utilisation"]);
+  assert.deepEqual(Object.keys(firstLook(w, service)).sort(), ["conversion", "minutes_per_contact", "overhead", "price"]);
+  assert.deepEqual(firstLook(w, rental), firstLook(makeWorld(5, "matched"), rental), "the same world shows the same look");
+  let seen = 0, real = 0, n = 0, differ = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const world = makeWorld(seed, "matched"), item = world.items.find((i) => i.kind === "rental")!;
+    const share = firstLook(world, item).utilisation;
+    assert.ok(share >= 0 && share <= 1, `seed ${seed}: a counted share is a share`);
+    if (share !== item.truth.utilisation) differ++;
+    seen += share; real += item.truth.utilisation; n++;
+  }
+  assert.ok(differ > 290, "the look is a count with luck in it, not the true rate handed over");
+  assert.ok(Math.abs(seen / n - real / n) < 0.02, `over many worlds the looks average the truth (${(seen / n).toFixed(3)} against ${(real / n).toFixed(3)})`);
+});
+
+test("a career's world with nothing handed on earns what the main benchmark's followed arm earns, and leaves behind results that are that person's alone", async () => {
+  for (const [seed, regime] of [[4, "harsh"], [21, "matched"]] as const) {
+    const step = await careerWorld(seed, regime, 200), row = await runWorld(seed, regime, 200);
+    close(step.earned, row.items.reduce((t, i) => t + i.earned["hunter-follow"], 0), 1e-9);
+    assert.equal(step.tests, row.items.reduce((t, i) => t + i.follow.tests.length, 0));
+    assert.equal(step.goAheads, row.items.filter((i) => i.went["hunter-follow"]).length);
+  }
+  const step = await careerWorld(21, "matched", 200);
+  assert.equal(step.goAheads, 1, "the rental is gone ahead with");
+  const [seen] = step.observations;
+  assert.equal(step.observations.length, 1);
+  assert.equal(seen.quantity, "utilisation");
+  assert.equal(seen.from, "outcome", "what the first stage showed, not the true rate");
+  assert.ok(seen.id.startsWith("21:") && seen.input!.startsWith("21:"), "kept under this world's person, so the next owner of such a thing starts from it");
+  assert.ok(seen.readingSd > 0, "a count over the stage's goes, with the doubt a count has");
+  const range = step.ranges.find((r) => r.name === "utilisation")!;
+  assert.equal(range.grounded, false);
+  assert.equal(range.usual, true, "no page settled it and the person gave no figure: it rests on what is usual");
+  assert.equal(range.moved, 0);
+  const answered = (await careerWorld(11, "matched", 200)).ranges.find((r) => r.name === "conversion")!;
+  // This person has clients. No page speaks to their share and they gave none: it rests on what is usual for people
+  // who have clients. Before 12 December 2026 it was marked as their own word and left out of this count.
+  assert.deepEqual([answered.grounded, answered.usual], [false, true], "a usual range for people with clients is still a usual range");
+});
+
+test("results handed on move the next world's range once there are three of a kind, and not before", async () => {
+  const plain = await careerWorld(21, "matched", 200);
+  const [seen] = plain.observations;
+  const worse = (k: number) => Array.from({ length: k }, (_, i) => ({ ...seen, id: `made-${i}`, input: `made-${i}`, value: seen.footing.centre - 2 }));
+  assert.deepEqual(await careerWorld(21, "matched", 200, 2, worse(2)), plain, "two results are not yet a lesson: the world goes exactly as it did");
+  const taught = await careerWorld(21, "matched", 200, 2, worse(6));
+  const before = plain.ranges.find((r) => r.name === "utilisation")!, after = taught.ranges.find((r) => r.name === "utilisation")!;
+  assert.ok(after.moved < 0, "six results far under the usual range move it down");
+  assert.ok(after.hi < before.hi && after.lo < before.lo, "and the range the next owner starts from is lower");
+  assert.equal(taught.ranges.find((r) => r.name === "conversion")?.moved ?? 0, 0, "a lesson about rented time says nothing about clients");
+});
+
+test("careers are summed up career by career: the gain, where lessons pointed, the ranges and the decisions", () => {
+  const step = (seed: number, earned: number, inside: boolean, goAheads = 1, losers = 0): Step => ({ seed, earned, goAheads, losers, tests: 1, observations: [], ranges: [{ name: "utilisation", lo: 0.2, hi: 0.4, truth: inside ? 0.3 : 0.1, grounded: false, usual: true, moved: 0 }, { name: "conversion", lo: 0.1, hi: 0.2, truth: 0.5, grounded: true, usual: false, moved: 0 }, { name: "conversion", lo: 0.1, hi: 0.2, truth: 0.15, grounded: false, usual: false, moved: 0 }] });
+  const lesson = (key: string, shift: number, inForce: boolean, results: number): Lesson => ({ key, template: key.split(":")[0], quantity: key.split(":")[1], label: key, scale: "logit", results, outcomes: results, tests: 0, shift, sd: 0.2, usualSd: 0.6, inForce });
+  const career = (firstSeed: number, gain: number, lessons: Lesson[]): Career => ({
+    regime: "harsh", firstSeed, lessons,
+    fresh: Array.from({ length: 10 }, (_, i) => step(firstSeed + i, 100, false, 1, 1)),
+    learning: Array.from({ length: 10 }, (_, i) => step(firstSeed + i, 100 + (i >= 7 ? gain : 0), i >= 7, 1, i >= 7 ? 0 : 1)),
+  });
+  const s = summariseCareers([
+    career(1, 30, [lesson("capacity-rental:utilisation", -0.4, true, 5), lesson("skill-service:conversion", -0.3, false, 2)]),
+    career(11, 60, [lesson("capacity-rental:utilisation", -0.2, true, 4)]),
+    career(21, 0, [lesson("capacity-rental:utilisation", 0.1, true, 3)]),
+  ], "harsh", 200);
+  assert.equal(s.careers, 3);
+  assert.equal(s.length, 10);
+  assert.equal(s.money.worlds, 27, "the first world of a career is the same in both and is left out");
+  assert.equal(s.money.differ, 6);
+  close(s.money.gain.mean, (30 * 3 / 9 + 60 * 3 / 9 + 0) / 3, 1e-9);
+  assert.ok(s.money.gain.lo >= 0 && s.money.gain.hi <= 20 + 1e-9, "the interval comes from the three careers' own means");
+  assert.deepEqual(s.money.parts.map((p) => [p.from, p.to]), [[2, 4], [5, 7], [8, 10]]);
+  close(s.money.parts[2].gain.mean, 30, 1e-9);
+  close(s.money.parts[0].gain.mean, 0, 1e-9);
+  const use = s.lessons.find((l) => l.key === "capacity-rental:utilisation")!, clients = s.lessons.find((l) => l.key === "skill-service:conversion")!;
+  assert.deepEqual([use.inForce, use.down, use.up], [3, 2, 1]);
+  close(use.meanShift, (-0.4 - 0.2 + 0.1) / 3, 1e-9);
+  close(use.meanResults, 4, 1e-9);
+  assert.deepEqual([clients.inForce, clients.down, clients.up, clients.meanShift], [0, 0, 0, 0], "a lesson not in force moved nothing, and counts as no shift");
+  assert.equal(s.rangesFrom, 8);
+  assert.deepEqual([s.ranges.learning.n, s.ranges.learning.inside], [9, 1], "only ranges resting on what is usual, from world 8 on: not one a page settled, and not one the person answered");
+  assert.equal(summariseCareers([career(1, 30, [])], "harsh", 200, 6).ranges.fresh.n, 5, "the world the ranges are scored from can be set");
+  assert.deepEqual([s.ranges.fresh.n, s.ranges.fresh.inside, s.ranges.fresh.below], [9, 0, 1]);
+  assert.deepEqual(s.decisions, { learning: { goAheads: 27, losers: 18, tests: 27 }, fresh: { goAheads: 27, losers: 27, tests: 27 } });
+  const said = renderCareers(s);
+  assert.match(said, /Careers, harsh: 3 of 10 worlds, seeds 1 to 30, 200 draws\./);
+  assert.match(said, /capacity-rental:utilisation: in force in 3 of 3, down in 2, up in 1, mean shift -0\.17, from 4\.0 results a career/);
+  assert.match(said, /different money in 6 of 27 worlds/);
+  assert.match(said, /learning went ahead 27 times, 18 of them at a loss/);
+});
+
+test("a career is one run until a lesson is in force, and the command runs careers, prints them and keeps a record", async () => {
+  const c = await runCareer("harsh", 1, 3, 200);
+  assert.equal(c.learning.length, 3);
+  assert.deepEqual(c.learning, c.fresh, "three worlds cannot have put a lesson in force: the two arms are one run");
+  assert.deepEqual(c.learning[1], await careerWorld(2, "harsh", 200));
+
+  const dir = mkdtempSync(join(tmpdir(), "hunter-careers-")), out = join(dir, "careers.json");
+  const lines: string[] = [], log = console.log;
+  const run = (flags: Record<string, string | true>) => bench({ command: "bench", rest: [], flags: { n: "200", regime: "harsh", ...flags } });
+  console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
+  try {
+    await run({ careers: "1", length: "3", out });
+    await assert.rejects(run({ careers: true }), /--careers <how many> is a whole number/);
+    await assert.rejects(run({ careers: "1", length: "1" }), /--length is at least 2/);
+    await assert.rejects(run({ careers: "1", regime: "mild" }), /--regime is one of/);
+    await assert.rejects(run({ careers: "1", "ranges-from": "1" }), /--ranges-from is the world/);
+  } finally { console.log = log; }
+  const said = lines.join("\n");
+  assert.match(said, /learning from results against not learning/);
+  assert.match(said, /Careers, harsh: 1 of 3 worlds, seeds 1 to 3, 200 draws\./);
+  const record = JSON.parse(readFileSync(out, "utf8"));
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(record.perCareer.length, 1);
+  assert.deepEqual(record.perCareer[0].learning, c.learning.map((s) => s.earned));
+  assert.equal(record.summaries[0].money.worlds, 2);
 });

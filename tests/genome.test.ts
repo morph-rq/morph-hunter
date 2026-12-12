@@ -4,7 +4,7 @@ import { EventLog, fixedClock } from "../src/store/log.ts";
 import { World } from "../src/world/world.ts";
 import type { SourceKind } from "../src/world/types.ts";
 import { TEMPLATES, instantiate } from "../src/genome/templates.ts";
-import { adapt, claimKeys, complements, ground, leverVariants, openQuantities, recombine, setQuantity, similarity, validate } from "../src/genome/ops.ts";
+import { adapt, claimKeys, cohortWords, complements, ground, leverVariants, openQuantities, recombine, setQuantity, similarity, validate } from "../src/genome/ops.ts";
 import { simulate } from "../src/econ/simulate.ts";
 import { distMean, distQuantile } from "../src/econ/dist.ts";
 import type { Genome } from "../src/genome/types.ts";
@@ -99,7 +99,12 @@ test("adapt: what the person holds becomes their edge, what they lack blocks or 
 
   const connected = adapt(g, profile(res("skill.bookkeeping", { kind: "skill" }), res("network.clients", { kind: "network", label: "40 past clients", status: "inferred" })));
   assert.deepEqual(connected.genome.quantities.conversion.dist, { kind: "beta", a: 4, b: 40 });
-  assert.equal(connected.genome.quantities.conversion.basis, "user");
+  // They have clients. They never said how many of them buy: the range is the usual one for people who have them,
+  // and it says which thing it takes them to have (docs/adr/0014-only-what-was-said-is-shown-as-said.md).
+  assert.equal(connected.genome.quantities.conversion.basis, "reference-class");
+  assert.equal(connected.genome.quantities.conversion.cohort, "clients");
+  assert.equal(cohortWords(connected.genome, connected.genome.quantities.conversion), "people who already buy from you or know your work");
+  assert.equal(skilled.genome.quantities.conversion.cohort, undefined);
   assert.match(connected.fit.edges[0], /40 past clients/);
   assert.equal(connected.fit.owned.find((o) => o.requirement === "clients")!.status, "inferred");
   assert.notEqual(connected.genome.id, skilled.genome.id);
@@ -209,6 +214,37 @@ test("ground leaves what the person told us alone", () => {
   w.assert({ key: "rental.rtx-4090-workstation.rate", text: "hourly rate", unit: "money" });
   report(w, "rental.rtx-4090-workstation.rate", "market-a", "market", 0.4);
   assert.deepEqual(ground(g, w).grounded, []);
+});
+
+test("only what the person said is marked as theirs: the plan's own numbers are choices, and holding something marks no figure as said", () => {
+  for (const id of Object.keys(TEMPLATES)) {
+    const g = instantiate(id, BINDINGS[id], "USD", "test");
+    const said = (x: Genome): string[] => Object.entries(x.quantities).filter(([, q]) => q.basis === "user").map(([name]) => name).sort();
+    for (const name of said(g)) assert.ok(g.quantities[name].userKnows, `${id}.${name} is marked as the person's word, yet it is nothing they are asked or told us`);
+    // Someone who holds everything the plan asks for has still given no figure.
+    const holder = adapt(g, profile(...g.requirements.map((r) => res(r.tag))));
+    assert.deepEqual(said(holder.genome), said(g), `${id}: holding what the plan asks for marked a figure as said`);
+    for (const [name, q] of Object.entries(holder.genome.quantities)) if (q.cohort !== undefined) assert.equal(q.basis, "reference-class", `${id}.${name}`);
+  }
+  // How many people to contact, how many units to buy, what discount to offer: the plan picked these.
+  const chosen = Object.keys(TEMPLATES).flatMap((id) => Object.entries(instantiate(id, BINDINGS[id], "USD", "test").quantities).filter(([, q]) => q.basis === "choice").map(([name]) => `${id}.${name}`));
+  assert.deepEqual(chosen.sort(), ["cost-collapse-service.discount", "cost-collapse-service.outreach", "resale-arbitrage.units", "skill-service.outreach"]);
+});
+
+test("ground: pages about the market at large do not speak to a range for people who already have buyers", () => {
+  const g = instantiate("skill-service", BINDINGS["skill-service"], "USD", "test");
+  const claim = g.quantities.conversion.claim!;
+  const w = world();
+  w.assert({ key: claim, text: "share of cold contacts who become clients", unit: "percent" });
+  report(w, claim, "survey-a", "research", 0.02);
+  report(w, claim, "survey-b", "research", 0.025);
+  const skill = res("skill.bookkeeping", { kind: "skill" });
+  const stranger = ground(adapt(g, profile(skill)).genome, w);
+  assert.deepEqual(stranger.grounded.map((x) => x.quantity), ["conversion"], "a stranger's share is what the surveys of cold contacts are about");
+  const owner = adapt(g, profile(skill, res("network.clients", { kind: "network" })));
+  const kept = ground(owner.genome, w);
+  assert.deepEqual(kept.grounded, []);
+  assert.deepEqual(kept.genome.quantities.conversion, owner.genome.quantities.conversion);
 });
 
 test("lever variants are separate genomes that differ only in the choice", () => {

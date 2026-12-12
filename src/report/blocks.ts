@@ -77,7 +77,7 @@ export type EvidenceInput = {
   label: string;
   value: string;
   range?: string;
-  basis: "evidence" | "reference-class" | "user" | "assumption" | "tested" | "open";
+  basis: "evidence" | "reference-class" | "user" | "choice" | "assumption" | "tested" | "open";
   basisLabel: string;
   critical: boolean;
   origins?: number;
