@@ -674,6 +674,9 @@ test("each card shows the facts that matter for its kind", async () => {
   const measured = { ...evidence, inputs: [{ ...evidence.inputs[0], basis: "tested", basisLabel: "your own test (9 of 14)" }, { ...evidence.inputs[0], label: "another figure", basis: "tested", basisLabel: undefined }] };
   const m = draw(measured);
   assert.ok(m.words.includes("Your own test (9 of 14)") && m.words.includes("Your own test"));
+  // A number the plan picked is called that, in a short view too, and never the person's word.
+  const chosen = draw({ ...evidence, compact: true, inputs: [{ ...evidence.inputs[0], label: "people you contact a month", basis: "choice", basisLabel: undefined, sources: [] }] });
+  assert.ok(chosen.words.includes("People you contact a month") && chosen.words.includes("The plan's choice, yours to change") && !chosen.words.includes("You told me"));
   // What is at stake before the first exit is the server's phrase, money and hours apart. A report saved before
   // 12 December 2026 has no such phrase and keeps the sentence it had.
   const AT_STAKE = "no money of yours at stake and about 28 hours of your time (5% of a year of your spare hours)";

@@ -24,7 +24,12 @@ export const BARRIERS = [
 export type BarrierKind = (typeof BARRIERS)[number];
 
 /** Where a number comes from. Reports show it next to every figure. */
-export type Basis = "evidence" | "reference-class" | "user" | "assumption" | "tested";
+/**
+ * Where a figure comes from. "user" is only ever something the person said: a figure the plan picked for them to
+ * change is a "choice", and a range that is usual for people who have what they have is still a usual range
+ * ("reference-class", with `cohort` set). See docs/adr/0014-only-what-was-said-is-shown-as-said.md.
+ */
+export type Basis = "evidence" | "reference-class" | "user" | "choice" | "assumption" | "tested";
 
 /** What the person's own tests of an input came to, taken together. */
 export type TestedSummary = {
@@ -85,6 +90,12 @@ export type Quantity = {
   tested?: TestedSummary;
   /** Set when earlier results moved the usual range this input starts from (src/learn/experience.ts). */
   learned?: { shift: number; results: number };
+  /**
+   * Set where the range is the usual one for people who have something the plan asks for (the requirement's id),
+   * put in because this person has it. Nobody measured it for this person. Pages about the market at large do
+   * not speak to it, and results are learned from apart from those of people who lack the thing.
+   */
+  cohort?: string;
 };
 
 /** A choice the person controls, as opposed to something uncertain: scale, price point, how hard to push. */

@@ -143,10 +143,11 @@ export type HuntResult = {
 const HOURS_PER_WEEK_MONTH = 4.33;
 const RANK: Record<Verdict, number> = { "pursue-staged": 4, "test-first": 3, monitor: 2, "insufficient-evidence": 1, reject: 0 };
 
-function requestsFor(genome: Genome, only?: (name: string, q: Quantity) => boolean): ResearchRequest[] {
+export function requestsFor(genome: Genome, only?: (name: string, q: Quantity) => boolean): ResearchRequest[] {
   const out: ResearchRequest[] = [];
   for (const [name, q] of Object.entries(genome.quantities)) {
-    if (!q.claim || !q.question || q.formula !== undefined || q.basis === "user") continue;
+    // A range for people who have what this person has is not what a page about the market at large reports.
+    if (!q.claim || !q.question || q.formula !== undefined || q.basis === "user" || q.cohort !== undefined) continue;
     if (only && !only(name, q)) continue;
     out.push({ claim: q.claim, text: q.label, question: q.question });
   }
@@ -381,7 +382,7 @@ function footingOf(start: Genome, a: Assessed, name: string, world: World, now: 
     if (!base || !higher) return undefined;
     usualWeight = Math.min(Math.max((readRange(higher, share).centre - readRange(base, share).centre) / step, 0), 1);
   }
-  return { scale: f.scale, centre: f.centre, sd: f.sd, usualSd: u.sd, usualWeight, moved: usual.learned?.shift ?? 0 };
+  return { scale: f.scale, centre: f.centre, sd: f.sd, usualSd: u.sd, usualWeight, moved: usual.learned?.shift ?? 0, ...(usual.cohort !== undefined ? { cohort: usual.cohort } : {}) };
 }
 
 /** Over how many goes a stage counts an input, as planned: a number, or a formula read at the middle of every input. Undefined where it does not count it. */

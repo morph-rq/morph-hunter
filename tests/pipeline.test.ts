@@ -6,10 +6,12 @@ import { ProfileStore } from "../src/profile/profile.ts";
 import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { Answers, answerKey } from "../src/pipeline/answers.ts";
+import { Results } from "../src/pipeline/results.ts";
 import { Forecasts } from "../src/learn/forecasts.ts";
 import type { Observation } from "../src/learn/experience.ts";
 import { distMean } from "../src/econ/dist.ts";
-import { hunt, questionsFor, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { hunt, questionsFor, requestsFor, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { stressOverrides } from "../src/verify/assess.ts";
 import { instantiate } from "../src/genome/templates.ts";
 import { adapt, recombine } from "../src/genome/ops.ts";
 import { close } from "./helpers.ts";
@@ -20,14 +22,14 @@ const NOW = "2026-12-11T09:00:00.000Z";
 const SIM = { n: 1500, seed: 11 };
 const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
 
-type Setup = { message?: string; answers?: Record<string, number>; asOf?: string; forecasts?: Forecasts; log?: EventLog | null; docs?: typeof DOCS; maxQuestions?: number; experience?: Observation[] };
+type Setup = { message?: string; answers?: Record<string, number>; asOf?: string; forecasts?: Forecasts; log?: EventLog | null; docs?: typeof DOCS; maxQuestions?: number; experience?: Observation[]; results?: Results };
 async function run(s: Setup = {}): Promise<HuntResult> {
   const store = new ProfileStore(null);
   store.ingest(s.message ?? BOOKKEEPER);
   const answers = new Answers(null);
   for (const [key, value] of Object.entries(s.answers ?? {})) answers.set(key, value, "said in the test");
   return hunt(
-    { profile: store.profile, world: new World(null), sources: [new CorpusSource("demo", s.docs ?? DOCS)], answers, forecasts: s.forecasts, log: s.log, experience: s.experience },
+    { profile: store.profile, world: new World(null), sources: [new CorpusSource("demo", s.docs ?? DOCS)], answers, forecasts: s.forecasts, log: s.log, experience: s.experience, results: s.results },
     { now: s.asOf ?? NOW, asOf: s.asOf, sim: SIM, maxQuestions: s.maxQuestions },
   );
 }
@@ -106,10 +108,44 @@ test("a question about an assumed figure is asked when its answer could change t
 
   const hoursKey = key(r, "bookkeeping", "hours_per_job");
   const quick = await run({ message, answers: { ...costs, [hoursKey]: 4 } });
-  assert.equal(titled(quick, "bookkeeping").verdict, "pursue-staged", "four hours a job makes it worth a first stage");
+  // Four hours a job makes it worth doing. What it rests on now is how many of the contacts buy, and nobody has
+  // measured that for this person, so the advice is the cheap test of it and not yet a first stage.
+  assert.deepEqual([titled(quick, "bookkeeping").verdict, titled(quick, "bookkeeping").cause], ["test-first", "bar:test"]);
+  assert.ok(titled(quick, "bookkeeping").valuation!.certaintyEquivalent > 0);
   assert.ok(!quick.questions.some((q) => q.id.includes("hours_per_job")), "and it is not asked twice");
   const slow = await run({ message, answers: { ...costs, [hoursKey]: 12 } });
   assert.equal(titled(slow, "bookkeeping").verdict, "reject", "twelve hours a job does not");
+});
+
+test("a share nobody measured is not the person's word: someone taken to have clients is told to test how many buy, and their result is what lets it go ahead", async () => {
+  // "I'm a freelance bookkeeper" is all that was said about clients. That they have some is inferred, and the
+  // share of them who buy is what is usual for people who do. Before 12 December 2026 that share was marked as
+  // the person's own figure, shown as "you told me", left out of the bar of evidence and of the unfavourable
+  // case, and this was a go-ahead (docs/adr/0014-only-what-was-said-is-shown-as-said.md).
+  const message = `${BOOKKEEPER} A spare hour is worth £10 to me.`;
+  const first = await run({ message });
+  const costs = { [key(first, "RTX 4090", "running_cost")]: 0.11, [key(first, "camera", "running_cost")]: 4 };
+  const r = await run({ message, answers: costs });
+  const a = titled(r, "bookkeeping");
+  assert.equal(a.fit.owned.find((o) => o.requirement === "clients")!.status, "inferred");
+  const share = a.genome.quantities.conversion;
+  assert.deepEqual([share.basis, share.cohort, share.dist], ["reference-class", "clients", { kind: "beta", a: 4, b: 40 }]);
+  const lookedUp = (g: typeof a.genome): string[] => requestsFor(g).map((q) => q.claim);
+  const { cohort: _, ...strangers } = share;
+  assert.ok(!a.grounded.some((g) => g.quantity === "conversion") && !lookedUp(a.genome).includes(share.claim!), "pages about cold contacts are not read for it");
+  assert.ok(lookedUp({ ...a.genome, quantities: { ...a.genome.quantities, conversion: strangers } }).includes(share.claim!), "for someone with no clients they are");
+  assert.deepEqual([a.verdict, a.cause, a.test?.id], ["test-first", "bar:test", "thirty-contacts"]);
+  assert.deepEqual(a.bar.gaps, ['"share of contacts who buy" is only what is typical when you start with people who already buy from you or know your work; with this much at stake it needs a test of your own']);
+  assert.ok(a.findings.some((f) => f.audit === "unmeasured" && f.text === '"share of contacts who buy" is what is typical when you start with people who already buy from you or know your work. Nobody has measured yours.'));
+  assert.ok("conversion" in stressOverrides(a.genome, a.swings), "the unfavourable case takes it at a bad value, as it does any figure nobody measured");
+  assert.equal(a.genome.quantities.outreach.basis, "choice");
+
+  // Three of thirty said yes. The figure is now theirs, measured, and the plan goes ahead in stages.
+  const results = new Results(null);
+  results.add(answerKey(a.genome, "conversion"), { kind: "binomial", trials: 30, successes: 3 }, "you reported it", "thirty-contacts");
+  const after = titled(await run({ message, answers: costs, results }), "bookkeeping");
+  assert.deepEqual([after.verdict, after.genome.quantities.conversion.basis, after.bar.gaps], ["pursue-staged", "tested", []]);
+  assert.deepEqual(after.genome.quantities.conversion.dist, { kind: "beta", a: 7, b: 67 });
 });
 
 test("a no that rests on the rate the person charges waits for them: what a spare hour is worth is asked, and the answer decides", async () => {
@@ -134,7 +170,8 @@ test("a no that rests on the rate the person charges waits for them: what a spar
 
   // The answer decides, either way, and is not asked for again.
   const cheap = await run({ message: `${BOOKKEEPER} A spare hour is worth £10 to me.`, answers: costs });
-  assert.equal(titled(cheap, "bookkeeping").verdict, "pursue-staged");
+  // At £10 it pays. It is still not a go-ahead: see the next test for what stands in the way and what clears it.
+  assert.deepEqual([titled(cheap, "bookkeeping").verdict, titled(cheap, "bookkeeping").cause], ["test-first", "bar:test"]);
   assert.ok(titled(cheap, "bookkeeping").valuation!.certaintyEquivalent > 0);
   const dear = await run({ message: `${BOOKKEEPER} A spare hour is worth £35 to me.`, answers: costs });
   assert.deepEqual([titled(dear, "bookkeeping").verdict, titled(dear, "bookkeeping").cause], ["reject", "not-worth-it"]);

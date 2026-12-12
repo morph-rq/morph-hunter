@@ -48,10 +48,12 @@ export type Observation = {
 };
 
 export type Lesson = {
-  /** The kind of venture and the input, as "skill-service:conversion". */
+  /** The kind of venture and the input, as "skill-service:conversion", or "skill-service:conversion@clients". */
   key: string;
   template: string;
   quantity: string;
+  /** Set where the results are those of people who started with something the plan asks for: which thing. */
+  cohort?: string;
   label: string;
   scale: Scale;
   results: number;
@@ -69,9 +71,14 @@ export type Lesson = {
 /** What a lesson did to one input of one opportunity. */
 export type Learned = { quantity: string; label: string; scale: Scale; shift: number; results: number; from: number; to: number };
 
-/** The template's name without what it was bound to, and the input's own name without a joined plan's prefix. */
-export function lessonKey(template: string, quantity: string): string {
-  return `${template.split(":")[0]}:${quantity.slice(quantity.indexOf(".") + 1)}`;
+/**
+ * The template's name without what it was bound to, and the input's own name without a joined plan's prefix.
+ * Where the usual range was the one for people who have something, that is part of the key: what such people's
+ * results teach is kept apart from what everyone else's teach.
+ */
+export function lessonKey(template: string, quantity: string, cohort?: string): string {
+  const bare = (s: string): string => s.slice(s.indexOf(".") + 1);
+  return `${template.split(":")[0]}:${bare(quantity)}${cohort !== undefined ? `@${bare(cohort)}` : ""}`;
 }
 
 /** What the person's tests of one input say, taken together, as one reading on a scale. Null when they say nothing usable there. */
@@ -151,7 +158,7 @@ export function observationsOf(history: Recorded[], tests: { key: string; result
 export function lessonsFrom(observations: Observation[]): Lesson[] {
   const groups = new Map<string, Observation[]>();
   for (const o of observations) {
-    const key = lessonKey(o.template, o.quantity);
+    const key = lessonKey(o.template, o.quantity, o.footing.cohort);
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
   const out: Lesson[] = [];
@@ -169,6 +176,7 @@ export function lessonsFrom(observations: Observation[]): Lesson[] {
     const limit = LEARNING.maxShift * usualSd, raw = weighted / precision;
     out.push({
       key, template: group[0].template, quantity: group[0].quantity.slice(group[0].quantity.indexOf(".") + 1), label: group[0].label, scale: group[0].footing.scale,
+      ...(group[0].footing.cohort !== undefined ? { cohort: group[0].footing.cohort.slice(group[0].footing.cohort.indexOf(".") + 1) } : {}),
       results: group.length, outcomes: group.filter((o) => o.from === "outcome").length, tests: group.filter((o) => o.from === "test").length,
       shift: Math.min(Math.max(raw, -limit), limit), sd: 1 / Math.sqrt(precision), usualSd,
       inForce: group.length >= LEARNING.minResults,
@@ -195,7 +203,7 @@ export function applyLessons(genome: Genome, observations: Observation[], keyOf:
   if (observations.length === 0 || !genome.lineage.template) return { genome, learned: [] };
   const byKey = new Map<string, Observation[]>();
   for (const o of observations) {
-    const key = lessonKey(o.template, o.quantity);
+    const key = lessonKey(o.template, o.quantity, o.footing.cohort);
     byKey.set(key, [...(byKey.get(key) ?? []), o]);
   }
   const g: Genome = JSON.parse(JSON.stringify(genome)) as Genome;
@@ -205,7 +213,7 @@ export function applyLessons(genome: Genome, observations: Observation[], keyOf:
     // A joined plan's input belongs to the plan it came from.
     const dot = name.indexOf("."), part = dot > 0 ? genome.lineage.bindings?.[name.slice(0, dot)] : undefined;
     const own = keyOf(name);
-    const others = (byKey.get(lessonKey(part ?? genome.lineage.template, name)) ?? []).filter((o) => o.input === undefined || o.input !== own);
+    const others = (byKey.get(lessonKey(part ?? genome.lineage.template, name, q.cohort)) ?? []).filter((o) => o.input === undefined || o.input !== own);
     const lesson = lessonsFrom(others)[0];
     if (!lesson || !lesson.inForce || lesson.shift === 0 || lesson.scale !== readRange(q.dist).scale) continue;
     const dist = moved(q.dist, lesson.shift, lesson.sd * lesson.sd);
@@ -218,10 +226,11 @@ export function applyLessons(genome: Genome, observations: Observation[], keyOf:
 /** A lesson in a sentence a person can check: which way, by how much, from how many results. */
 export function lessonWords(l: Lesson): string {
   const n = `${l.results} ${l.results === 1 ? "result" : "results"}`;
-  if (!l.inForce) return `${l.label}: ${n} so far, too few to move anything (it takes ${LEARNING.minResults}).`;
+  const what = l.cohort !== undefined ? `${l.label}, where you started with ${l.cohort}` : l.label;
+  if (!l.inForce) return `${what}: ${n} so far, too few to move anything (it takes ${LEARNING.minResults}).`;
   const factor = Math.exp(l.shift), lower = l.shift < 0;
   const size = l.scale === "linear" ? `${lower ? "lower" : "higher"} by ${Math.abs(l.shift).toPrecision(2)}`
     : l.scale === "logit" ? `${lower ? "lower" : "higher"}: the odds are taken as ${factor.toPrecision(2)} times the usual`
     : `${lower ? "lower" : "higher"}: taken as ${factor.toPrecision(2)} times the usual`;
-  return `${l.label}: your results have come in ${size} (${n}: ${l.outcomes} from how things turned out, ${l.tests} from your own tests).`;
+  return `${what}: your results have come in ${size} (${n}: ${l.outcomes} from how things turned out, ${l.tests} from your own tests).`;
 }

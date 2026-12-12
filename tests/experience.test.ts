@@ -212,6 +212,17 @@ test("a lesson moves only a range that was merely usual, says so, and an input i
   // Results about another kind of venture, or another input, teach this one nothing.
   assert.equal(applyLessons(genome, low.map((o) => ({ ...o, template: "capacity-rental" })), keyOf).genome, genome);
   assert.equal(applyLessons(genome, low.map((o) => ({ ...o, quantity: "repeat" })), keyOf).genome, genome);
+
+  // What people who already had clients found is kept apart from what strangers found: each teaches its own range.
+  const owners = low.map((o) => ({ ...o, footing: { ...o.footing, cohort: "clients" } }));
+  const owned: typeof genome = { ...genome, quantities: { ...genome.quantities, conversion: { ...genome.quantities.conversion, cohort: "clients" } } };
+  assert.equal(applyLessons(genome, owners, keyOf).genome, genome, "owners' results do not move a stranger's range");
+  assert.equal(applyLessons(owned, low, keyOf).genome, owned, "and strangers' results do not move an owner's");
+  assert.equal(applyLessons(owned, owners, keyOf).genome.quantities.conversion.learned!.results, 4);
+  assert.deepEqual(lessonsFrom([...low, ...owners]).map((l) => l.key).sort(), ["skill-service:conversion", "skill-service:conversion@clients"]);
+  assert.equal(lessonKey("skill-service:bookkeeping", "b.conversion", "b.clients"), "skill-service:conversion@clients");
+  assert.match(lessonWords(lessonsFrom(owners)[0]), /^share of contacts who buy, where you started with clients: your results have come in lower: /);
+  assert.match(lessonWords(lessonsFrom(owners.slice(0, 2))[0]), /^share of contacts who buy, where you started with clients: 2 results so far, too few to move anything/);
 });
 
 test("learning reads the two records and nothing else: no permission, approval, bar of evidence or rule for going ahead is in its reach", () => {

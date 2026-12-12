@@ -140,7 +140,8 @@ export function adapt(genome: Genome, profile: Profile): { genome: Genome; fit: 
       fit.owned.push({ requirement: req.id, description: req.description, resource: r.label, status: r.status });
       for (const [name, rep] of Object.entries(req.ifOwned ?? {})) {
         const q = g.quantities[name];
-        const next: Quantity = { ...q, basis: "user", note: rep.note };
+        // The person has the thing. They did not give this figure: it is what is usual for people who have it.
+        const next: Quantity = { ...q, basis: "reference-class", cohort: req.id, note: rep.note };
         delete next.dist; delete next.formula;
         if (rep.formula !== undefined) next.formula = rep.formula; else next.dist = rep.dist;
         g.quantities[name] = next;
@@ -208,7 +209,7 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
   const g: Genome = JSON.parse(JSON.stringify(genome)) as Genome;
   const grounded: Grounding[] = [], setAside: SetAside[] = [];
   for (const [name, q] of Object.entries(g.quantities)) {
-    if (!q.claim || q.formula !== undefined || q.basis === "user") continue;
+    if (!q.claim || q.formula !== undefined || q.basis === "user" || q.cohort !== undefined) continue;
     const est = world.estimate(q.claim, now);
     if (!est) continue;
     const claim = world.claims.get(q.claim)!;
@@ -236,6 +237,16 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
 }
 
 /** Fix an input from something the person told us. */
+/**
+ * What the person is taken to start with, for a range that is the usual one for people who have it: "people
+ * who already buy from you or know your work". The report and the checks name it, since the system may only have
+ * inferred that the person has it.
+ */
+export function cohortWords(genome: Genome, q: Quantity): string {
+  const req = q.cohort === undefined ? undefined : genome.requirements.find((r) => r.id === q.cohort || r.id.endsWith(`.${q.cohort}`));
+  return req?.description ?? "what you have";
+}
+
 export function setQuantity(genome: Genome, name: string, value: Dist | number, note: string): Genome {
   const g: Genome = JSON.parse(JSON.stringify(genome)) as Genome;
   const q = g.quantities[name];

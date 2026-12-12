@@ -70,6 +70,23 @@ test("a report with something worth starting shows it first, with its step, its 
   assert.match(report.markdown, /You told me/);
 });
 
+test("a figure is shown as the person's own only when they gave it", async () => {
+  const { report } = await run(`${BOOKKEEPER} A spare hour is worth £10 to me.`, { [CAMERA]: 4, [GPU]: 0.11 });
+  const blocks = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence");
+  // Of the figures shown, one was given by the person: what a rented day of the camera costs to run.
+  const said = blocks.flatMap((b) => b.inputs.filter((i) => i.basis === "user").map((i) => `${b.title}: ${i.name}`));
+  assert.deepEqual(said, ["Rent out your camera: running_cost"]);
+  const service = blocks.find((b) => b.title.includes("bookkeeping"))!;
+  const by = (name: string) => service.inputs.find((i) => i.name === name)!;
+  // The person never said how many of their contacts buy, nor that they have clients at all: the report names what
+  // it takes them to start with and says the share is not theirs. Sixty contacts a month is the plan's own number.
+  assert.deepEqual([by("conversion").basis, by("conversion").basisLabel], ["reference-class", "typical when you start with people who already buy from you or know your work; yours has not been measured"]);
+  assert.deepEqual([by("outreach").basis, by("outreach").basisLabel, by("outreach").range], ["choice", "the plan's choice, yours to change", undefined]);
+  assert.match(report.markdown, /\*\*Share of contacts who buy:\*\* 8% \(4% to 15%\)\. Typical when you start with people who already buy from you or know your work; yours has not been measured\./);
+  assert.match(report.markdown, /\*\*People you contact a month:\*\* 60 contacts a month\. The plan's choice, yours to change\./);
+  assert.equal(report.markdown.split("You told me.").length - 1, 1, "nothing else in the report is put in the person's mouth");
+});
+
 test("nothing in a report is undefined, not a number, or more exact than the estimate", async () => {
   const { report } = await run(BOOKKEEPER, { [CAMERA]: 4, [GPU]: 0.11 });
   const json = JSON.stringify(report.blocks);

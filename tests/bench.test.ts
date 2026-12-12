@@ -505,7 +505,9 @@ test("a career's world with nothing handed on earns what the main benchmark's fo
   assert.equal(range.usual, true, "no page settled it and the person gave no figure: it rests on what is usual");
   assert.equal(range.moved, 0);
   const answered = (await careerWorld(11, "matched", 200)).ranges.find((r) => r.name === "conversion")!;
-  assert.deepEqual([answered.grounded, answered.usual], [false, false], "a share the person gave themselves does not rest on what is usual");
+  // This person has clients. No page speaks to their share and they gave none: it rests on what is usual for people
+  // who have clients. Before 12 December 2026 it was marked as their own word and left out of this count.
+  assert.deepEqual([answered.grounded, answered.usual], [false, true], "a usual range for people with clients is still a usual range");
 });
 
 test("results handed on move the next world's range once there are three of a kind, and not before", async () => {

@@ -22,6 +22,8 @@ export type Footing = {
    * range was known, near 0 where good sources settled the figure.
    */
   usualWeight: number;
+  /** Set where the usual range was the one for people who have something the plan asks for: that requirement's id. */
+  cohort?: string;
   /** How far earlier results had already moved the usual range when the forecast was made. */
   moved: number;
   /**

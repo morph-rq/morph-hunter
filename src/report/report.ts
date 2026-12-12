@@ -8,6 +8,7 @@ import type { World } from "../world/world.ts";
 import type { Verdict } from "../verify/types.ts";
 import { TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import type { TestedSummary } from "../genome/types.ts";
+import { cohortWords } from "../genome/ops.ts";
 import type {
   ActivityBlock, Block, CashflowBlock, DistributionBlock, EvidenceBlock, EvidenceInput, ExperimentBlock, Figure,
   FitBlock, ForecastsBlock, OpportunityBlock, PortfolioBlock, ProfileBlock, QuestionBlock, Report, SensitivityBlock,
@@ -37,12 +38,13 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 const BASIS_LABEL = {
   "reference-class": "typical for ventures of this kind",
   user: "you told me",
+  choice: "the plan's choice, yours to change",
   assumption: "assumed, not measured",
   tested: "your own test",
   open: "not known",
 } as const;
 
-const BASIS_ORDER = { open: 0, evidence: 1, tested: 2, user: 3, "reference-class": 4, assumption: 5 } as const;
+const BASIS_ORDER = { open: 0, evidence: 1, tested: 2, user: 3, choice: 4, "reference-class": 5, assumption: 6 } as const;
 
 /** What a person's own results came to, in a few words: "4 of 30", "a reading of 38". */
 export function testWords(t: TestedSummary, show: (v: number) => string = String): string {
@@ -174,7 +176,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     const open = a.open.includes(name);
     const basis: EvidenceInput["basis"] = open ? "open" : q.basis;
     const unit = unitOf(q, cur);
-    const shown = q.dist ? showDist(q.dist, unit, cur, q.basis === "user") : { value: "not known" };
+    const shown = q.dist ? showDist(q.dist, unit, cur, q.basis === "user" || q.basis === "choice") : { value: "not known" };
     const shownUnit = unit === "" && q.dist !== undefined && isShare(q.dist) ? "percent" : unit;
     const grounding = a.grounded.find((x) => x.quantity === name);
     const claim = q.claim ? ctx.world.claims.get(q.claim) : undefined;
@@ -194,6 +196,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     }
     const stated = basis === "evidence"
       ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"} on the market${grounding?.how === "prior-and-evidence" ? ", weighed with what is typical" : ""}${grounding?.allowsForOwn ? "; the range allows for your own figure lying away from the market's" : ""}${doubt(grounding)}`
+      : basis === "reference-class" && q.cohort !== undefined ? `typical when you start with ${cohortWords(a.genome, q)}; yours has not been measured`
       : BASIS_LABEL[basis];
     // A person's own result is named with the figure it gave. One too small to count as a measurement is named as that.
     const own = q.tested ? testWords(q.tested, (v) => showValue(v, unit, cur, true)) : "";
@@ -506,7 +509,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         break;
       case "evidence": {
         push(`### What "${b.title}" rests on`, "");
-        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "tested" || i.aside !== undefined) : b.inputs;
+        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "choice" || i.basis === "tested" || i.aside !== undefined) : b.inputs;
         for (const i of shown) {
           if (i.basis === "open") { push(`- **${capital(i.label)}:** not known. Nothing was assumed in its place.`); if (i.aside) push(`  - ${i.aside}`); continue; }
           const flags = [i.stale ? "the newest report is old" : "", i.conflictsWithPrior && !i.conflict ? "the sources are far from what is typical, and the range allows for either" : ""].filter(Boolean);

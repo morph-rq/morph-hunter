@@ -18,3 +18,4 @@ not edited after they are accepted, except to mark them superseded.
 | 0011 | Discovery by typed strategies and a cheap archive, with repeated sampling as the baseline | accepted |
 | 0012 | Evaluation on planted-truth worlds with fixed baselines before any claim | accepted |
 | 0013 | Learning from outcomes: results move where the next forecast starts, and nothing else | accepted as a mechanism; E13 found no measurable effect in twenty worlds |
+| 0014 | Only what was said is shown as said: a plan's own numbers are choices, and a range for people who have something is a usual range | accepted |
