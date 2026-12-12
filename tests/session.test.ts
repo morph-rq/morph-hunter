@@ -319,6 +319,7 @@ test("command line: arguments, the demo, one-shot JSON, and the log check", () =
   assert.match(lessons.stdout, /Nothing yet\. I learn from how my forecasts turn out/);
   assert.match(run("lessons", "--no-learn").stdout, /Nothing yet\./);
   assert.deepEqual(parseArgs(["hunt", "x", "--no-learn"]).flags, { "no-learn": true });
+  assert.deepEqual(parseArgs(["bench", "--careers", "7", "--length", "20", "--from", "1"]).flags, { careers: "7", length: "20", from: "1" }, "the careers run's flags take their values");
 
   const ok = run("verify-log");
   assert.equal(ok.status, 0);

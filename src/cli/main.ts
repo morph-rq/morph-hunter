@@ -85,7 +85,7 @@ export type Args = { command: string; rest: string[]; flags: Record<string, stri
 
 export function parseArgs(argv: string[]): Args {
   const flags: Record<string, string | true> = {}, rest: string[] = [];
-  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "model", "base", "provider", "timeout", "only"]);
+  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "careers", "length", "model", "base", "provider", "timeout", "only"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
