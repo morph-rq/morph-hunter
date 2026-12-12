@@ -1781,3 +1781,68 @@ about a real market or a real person: the worlds follow the system's own formula
 cheap (`docs/CRITIQUE.md` 2.3), and the author of the generator is the author of the system. Anything about the
 system with a language model in the loop: none was run. This block is now used. The next fresh one starts at seed
 30,001.
+
+### E13. Does learning from results help? Plan, written before the arm was built or run (12 December 2026)
+
+Commit `6cc49c7` gave the system a way to learn: a forecast of an input keeps what it rested on, and what the
+forecasts and the person's own tests came to moves where the usual range for that input starts next time
+(`docs/adr/0013-learning-from-outcomes.md`). Its tests show that the arithmetic is the arithmetic. They do not
+show that it helps. This experiment is to find out, and it is written down before any code of it exists.
+
+**What is run.** A *career* is twenty worlds in a row in one setting, met by one system. After each world the
+system keeps two things, both of which a real person would have: what the tests it advised came to, and, for each
+opportunity it ended by going ahead with, what the first look at the first stage showed for the inputs it had
+forecast. That look is the world's own account of a trial (`trialStops`): a count at the true rate over the goes
+this world's trials really make, or a reading with this world's own error, which the system is never told. The
+true value itself is never shown to it. Nothing else carries over: not the person, the pages or the answers.
+Results from one world are kept apart from the inputs of the next even where two people own the same kind of
+thing, because they are two people's things.
+
+Each career is run twice on the same worlds: once learning, once with learning switched off. The first world of a
+career is the same in both by construction, and so is every world until three results of one kind are in.
+
+**What can be learned at all, known now.** Only an input that has a forecast and a usual range. In these worlds
+that is two figures: the share of offered time that gets rented, and the share of contacts who become clients.
+Prices have no usual range. Costs, hours and repeat business have no forecast. The harsh setting is wrong about
+those too (costs 1.4 times, hours 1.3 times, repeat business half), and the mechanism as built cannot learn it.
+
+**Three faults found by reading, repaired before any run.** (1) An input that appears in a plan and in a joined
+plan gave two results from one test; a result is now counted once per input. (2) "None rented in twelve days"
+was taken as an exact share of zero, which lies at the far end of the log-odds scale. A forecast of a counted
+share now keeps over how many goes the first stage counts it, and the outcome is read as that count. (3) No
+single result may count for more than three spreads of its forecast, whatever was typed.
+
+**Seeds.** Seeds 1 to 140 (seven careers a setting) while building. Then seeds 30,001 to 30,300, fifteen careers
+a setting, which nothing has been run on, once.
+
+**What is measured.** (a) Money per world with tests followed, learning less not learning, world by world, over
+worlds 2 to 20 of each career; the interval comes from resampling whole careers, since worlds in a career are not
+independent. (b) The lesson in force at the end of each career for each of the two figures, on the log-odds
+scale. (c) For the two figures where no honest page was read, so that the range rests on what is usual alone: how
+often the 10% to 90% range holds the truth, worlds 8 to 20, both arms. (d) Go-aheads that lose money, both arms.
+
+**What I expect.**
+
+1. *Harsh setting, direction.* The truth lies 0.80 lower on the log-odds scale than the usual ranges say. At the
+   end of a career the lesson for each of the two figures points down in at least 12 of 15 careers.
+2. *Harsh setting, size.* The mean lesson at the end is between a quarter and three quarters of that gap (−0.20
+   to −0.60). It cannot be all of it in twenty worlds: the belief starts at "no shift" with half a usual spread
+   of doubt, and most forecasts rest on pages, which teach little about the usual range.
+3. *Usual setting.* The mean lesson at the end is within 0.15 of zero for both figures.
+4. *Money, usual setting and where the person differs from the market.* The interval of the difference holds
+   zero in both. I predict no direction.
+5. *Money, harsh setting.* The difference is positive and under £100 a world. I do not predict that its interval
+   leaves out zero: pages already carry the harsh truth for most figures, and what the pages do not carry
+   (costs, hours) is not learned.
+6. *Ranges resting on what is usual alone, harsh setting.* Without learning they hold the truth less than 70% of
+   the time; with learning more often, by at least five points. There will be few such cases, so this is loose.
+7. *Go-aheads that lose money, harsh setting.* No more with learning than without.
+
+**What would count against it.** Learning earning less than not learning by more than chance in the usual
+setting or where the person differs; or lessons in the harsh setting pointing up as often as down. Either means
+learning stays off by default until it is understood.
+
+**What this cannot show.** The harsh setting is off by a fixed amount on exactly the scale the mechanism learns
+on. Real usual ranges are wrong in messier ways, and I wrote both the generator and the learner. A result here
+says the mechanism does what it was built to do in the case it was built for, and whether it does damage where
+nothing is wrong. It says nothing about real ventures.
