@@ -15,7 +15,26 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: the order of repair from the critique
+## Now: what E13 left open (12 December 2026)
+
+Learning from results is built and did nothing measurable in careers of twenty worlds (`docs/EXPERIMENTS.md`,
+E13). In order:
+
+1. **Stop marking an assumed figure as the person's own.** `adapt` in `src/genome/ops.ts` gives every `ifOwned`
+   replacement `basis: "user"`. The person said they have the thing; they did not give the figure. Everywhere
+   that reads `basis === "user"` then treats it as their word: no evidence is looked for, no question is asked
+   (`src/pipeline/hunt.ts`), the audits pass it, the report labels it theirs, and the learner leaves it alone. It
+   should be a usual range *for people who have that thing*: shown as an assumption with its reason, askable,
+   learnable under its own key, and still not overwritten by pages about strangers. Write the tests first, and
+   measure before and after on seeds not yet used (40,001 on), since the benchmark's commonest service case
+   changes.
+2. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
+   kind of figure (shares with shares), the way pages are pooled in `src/genome/pool.ts`.
+3. **Advise a test of a share when the value of information says so.** Today every advised test in the generated
+   worlds is of a price. Find out whether that is the worlds or the rule.
+4. Only then a longer careers experiment, planned first, on its own seeds.
+
+## Then: the order of repair from the critique
 
 `docs/CRITIQUE.md`, section 8, is the order; its section 9 says which are done. In short:
 
@@ -80,8 +99,8 @@ seeds; most of the predictions were wrong. In this order:
    says "test first" and the person runs nothing, it earns nothing; a go-ahead on the smallest setting beside
    the test, where the first stage is cheap and can be undone, is the candidate ("Go ahead small, and run this
    test to grow", below), and it needs the benchmark to score a test run beside a go-ahead. (ii) Learning from
-   outcomes in the harsh setting: a benchmark arm in which outcomes of earlier worlds in the same market come
-   back before the next hunt, to see whether forecasts stop being too hopeful. (iii) The parts of the brief not
+   outcomes in the harsh setting: built and run as E13 (12 December); forecasts did not stop being too hopeful,
+   because twenty worlds leave too few results. See "Now" above. (iii) The parts of the brief not
    built (`docs/CRITIQUE.md` section 6), which no benchmark number will supply: a real model, real search, real
    outcomes. For the model, `hunter check-model` is built (item 7 below) and the next step is the owner's.
 2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
@@ -144,7 +163,7 @@ Found by E7 and not in the list above:
   them.
 - The allowance for a person's own figure is one declared number per scale. It should be learned: every resolved
   test is a pair (what the pages said, what the person measured), and the spread of those pairs is the allowance.
-  `src/learn` has the registry; nothing feeds this back yet. Until then, mark more template inputs that are the
+  `src/learn` now feeds results back to usual ranges (ADR 0013); it does not yet learn this allowance. Until then, mark more template inputs that are the
   same for everyone (`ownSpread: 0`), as the posted buying price and today's market price already are.
 - The plain rule's simulated average rises with wider ranges because a staged plan can be stopped, so `sim-mean`
   went ahead on 10 to 14 more losing opportunities. Any future comparison "against the plain rule" has to be read

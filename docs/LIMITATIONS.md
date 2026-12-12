@@ -13,6 +13,23 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Utility and discounting are simplifications.** CRRA on wealth with one discount rate; taxes as a flat rate.
 - **Origin detection is heuristic.** Two pages that copy a third without saying so can look independent.
 
+## What the learning experiment showed (E13 in `docs/EXPERIMENTS.md`, fresh seeds, 12 December 2026)
+
+- **Nothing here shows that the system gets better with use.** Learning against not learning on the same 855
+  later worlds: £3, −£0 and £1 a world, different money in 10 worlds. In the harsh setting, where the usual
+  ranges are wrong by a fixed amount on the learner's own scale, the mean lesson was −0.02 against a gap of
+  −0.80.
+- **The learner is starved.** It gets a result only where the person went ahead or ran a test of a figure that
+  has a usual range; twenty worlds gave one to three. It learns one figure of one template at a time.
+- **It learns two figures.** Shares of time rented and of contacts who buy. Not prices, costs, hours or repeat
+  business, which the harsh setting also gets wrong.
+- **A lesson from three results is mostly noise.** Where there was nothing to learn, most careers still ended
+  with a small lesson in force, as often up as down. It is bounded and shown, and that is all that can be said
+  for it.
+- **An assumed figure is shown as the person's own.** For someone with an audience the share of contacts who buy
+  is replaced by a higher declared one and labelled as theirs. In the harsh practice worlds the truth lay under
+  that range in 23 cases of 39. Not fixed.
+
 ## What the confirmation run showed (C1 in `docs/EXPERIMENTS.md`, fresh seeds, after repairs 5 to 10, 9 and E12)
 
 - **Without the tests the system is not better than a plain rule.** Taken at its first verdict alone it earned
@@ -27,7 +44,8 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   setting).
 - **Forecasts are too hopeful where the world is worse than the usual ranges**: the 5% to 95% range held the real
   payoff 76% of the time in the harsh setting, and the stated chance of a loss was no better than the share that
-  lost. Learning from outcomes is the mechanism meant for this and the benchmark does not exercise it.
+  lost. Learning from outcomes is the mechanism meant for this. It is built, and in E13 it did not help: see
+  below.
 - **Ranges from evidence are too wide where people are like the market** (they hold the truth 97% to 99% of the
   time where 80% is claimed).
 - **It is still a generated world.** Same generator, same author, a wrong start always cheap, no model in the

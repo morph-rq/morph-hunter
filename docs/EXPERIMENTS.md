@@ -1890,3 +1890,67 @@ system as it was.
 force, the money will not differ, and the usual ranges already hold the harsh truth more than 70% of the time.
 Predictions 3, 4 and 7 hold, but only because nothing moves. It is run as written all the same: the plan said so,
 and "nothing happens" should be a number.
+
+### E13, result: learning from results did nothing measurable in twenty worlds (12 December 2026)
+
+Seeds 30,001 to 30,300, fifteen careers of twenty worlds a setting, 1,000 draws, run once, system unchanged from
+the practice seeds. Records: `bench/records/e13-careers-seeds-30001-30300-<setting>.json` and `.txt`; the practice
+runs beside them as `e13-careers-dev-seeds-1-140-…`.
+
+| | usual | person differs | harsh |
+| --- | --- | --- | --- |
+| Money a world, learning | £1,584 | £1,665 | £433 |
+| Money a world, not learning | £1,581 | £1,665 | £432 |
+| Difference (interval over careers) | £3 (−£0 to £9) | −£0 (−£1 to £0) | £1 (£0 to £3) |
+| Worlds where the money differed | 6 of 285 | 2 of 285 | 2 of 285 |
+| Rented time: careers with a lesson in force, down / up | 11: 4 / 7 | 11: 5 / 6 | 7: 5 / 2 |
+| Rented time: mean lesson, results a career | +0.04, 3.1 | +0.01, 3.6 | −0.02, 2.3 |
+| Clients: careers with a lesson in force, down / up | 6: 3 / 3 | 5: 1 / 4 | 2: 2 / 0 |
+| Clients: mean lesson, results a career | −0.00, 1.8 | +0.02, 2.1 | −0.00, 1.3 |
+| Usual-only ranges holding the truth, learning / not | 87% / 87% of 39 | 79% / 76% of 42 | 74% / 74% of 39 |
+| Went ahead, of which at a loss: learning | 121, 35 | 142, 46 | 99, 60 |
+| Went ahead, of which at a loss: not learning | 120, 35 | 142, 46 | 100, 61 |
+
+Against what I wrote down beforehand:
+
+| # | Prediction | Result |
+| --- | --- | --- |
+| 1 | Harsh: the lesson points down in at least 12 of 15 careers, for each figure | **Failed.** 5 of 15 and 2 of 15 |
+| 2 | Harsh: mean lesson between −0.20 and −0.60 | **Failed.** −0.02 and −0.00 |
+| 3 | Usual: mean lesson within 0.15 of zero | Held: +0.04 and −0.00 |
+| 4 | Usual and person differs: the money interval holds zero | Held in both |
+| 5 | Harsh: money difference positive and under £100 a world | Held in the letter only: £1, from 2 worlds of 285. That is no gain |
+| 6 | Harsh, usual-only ranges: hold the truth under 70% without learning, 5 points more with | **Failed** both halves: 74% and 74% |
+| 7 | Harsh: no more losing go-aheads with learning | Held: 60 against 61 |
+
+Neither of the two things I said would count against it happened: learning did not earn less by more than chance
+anywhere, and in the harsh setting lessons pointed down 7 times and up twice. But the three predictions that said
+learning would *do* something all failed, and the four that held did so because almost nothing moved.
+
+**What this says.** The mechanism is harmless and, at this length, useless. A career of twenty worlds leaves two or
+three results for the commoner figure and one or two for the other; a lesson needs three; and a lesson made of
+three results is small (the ones that formed averaged 0.06 to 0.10 on the log-odds scale, against a harsh gap of
+0.80) and as likely to be noise as signal (in the usual setting, where there is nothing to learn, rented time
+ended with a lesson in 11 careers of 15, 7 up and 4 down). The prediction of −0.20 to −0.60 was not a little
+wrong. I wrote it without counting how many results a career would keep, which the practice seeds showed in ten
+minutes once the arm existed.
+
+**Why it is starved**, from the practice seeds (above): results come only from what the system goes ahead with;
+every test it advises is of a price, which has no usual range to learn about; and the commonest service case
+carries a figure wrongly marked as the person's own, which the learner rightly will not touch.
+
+**What stays, and what does not follow.** Learning stays on (`learn: false` switches it off): nothing here shows
+harm, a lesson is bounded and shown beside the range it moved, and it acts only where three results of a kind
+exist. That is a decision to leave a harmless thing in place, not evidence that it works. Nothing in this
+repository shows that Morph Hunter gets better with use. The claim in the specification's section 14 is still
+unmet, now with a number against it instead of a stub.
+
+**What would have to change for learning to matter**, in order of what I would try: (1) fix the mislabelled
+audience figure, so the commonest service case can be learned about and asked about at all; (2) let a result
+teach about more than its own figure: pool across figures of a kind the way pages are already pooled, so that
+"this market's shares run low" is one lesson fed by every share; (3) learn from tests as well as go-aheads by
+advising tests of shares where the value of information says so, which today it never does in these worlds;
+(4) only then a longer experiment, with its own plan and its own seeds. None of these is done.
+
+**What this cannot show.** As planned: generated worlds, by the system's author, off by a fixed amount on the
+learner's own scale. A null here is a null in the easiest case there is.

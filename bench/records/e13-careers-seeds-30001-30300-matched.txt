@@ -1,0 +1,20 @@
+Track A, careers: learning from results against not learning, on the same worlds. Generated worlds whose truth follows the system's own formulas, by the system's own author; see docs/EXPERIMENTS.md, E13.
+
+Careers, matched: 15 of 20 worlds, seeds 30001 to 30300, 1000 draws.
+Money per world over worlds 2 to 20, tests followed and paid for (intervals resample whole careers):
+  learning       £1,584 (£699 to £2,795)
+  not learning   £1,581 (£696 to £2,794)
+  difference     £3 (-£0 to £9)
+    worlds 2 to 7: £0 (£0 to £0)
+    worlds 8 to 13: £1 (£0 to £3)
+    worlds 14 to 20: £8 (-£2 to £24)
+  The two came to different money in 6 of 285 worlds.
+Lessons at the end of a career, on the log-odds scale (a career with no lesson in force counts as no shift):
+  capacity-rental:utilisation: in force in 11 of 15, down in 4, up in 7, mean shift +0.04, from 3.1 results a career
+  skill-service:conversion: in force in 6 of 15, down in 3, up in 3, mean shift -0.00, from 1.8 results a career
+Ranges resting on what is usual alone, worlds 8 to 20: how often the 10% to 90% range held the truth
+  learning       87% of 39 (truth under the range 10%, over it 3%)
+  not learning   87% of 39 (truth under the range 10%, over it 3%)
+Over worlds 2 to 20: learning went ahead 121 times, 35 of them at a loss, after 185 tests; not learning 120 times, 35 at a loss, after 188 tests.
+
+Summary written to bench/records/e13-careers-seeds-30001-30300-matched.json

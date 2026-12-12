@@ -157,9 +157,10 @@ decomposition, a recalibration map fitted only on resolved forecasts, posterior 
 outcomes, and statistics on which discovery strategies produced survivors. A registry of protected settings that no
 automated change may touch.
 
-Built: the forecast registry, resolution, Brier and log scores, calibration by bins. Planned: the recalibration map
-in use, posterior updates from outcomes, strategy statistics. Nothing learned feeds back into a decision yet. The
-protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
+Built: the forecast registry, resolution, Brier and log scores, calibration by bins, and lessons from results
+(ADR 0013): three results of a kind shift where the next usual range for that figure starts, within bounds, before
+evidence is read. Planned: the recalibration map in use, strategy statistics. Experiment E13 found the lessons
+change almost nothing in twenty generated worlds, for want of results. The protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
 
 ### pipeline and report
 `hunt()` runs the vertical slice: conversation → profile → discovery → evidence → verification → simulation and

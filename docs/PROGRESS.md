@@ -3,6 +3,38 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Learning from results: built, tested, and found to do nothing measurable yet
+
+Branch `claude/learn-from-outcomes`, from `main`.
+
+- **Why.** Section 14 of the brief asks that the system learn from how things turned out. The critique marked it
+  a stub: forecasts were stored and scored and nothing came of a score.
+- **Built.** `src/learn/experience.ts` (ADR 0013). A result the person reports, from a test or from going ahead,
+  is set against the forecast it settles. Three results of one kind about a figure that rests on a usual range
+  make a *lesson*: a bounded shift of where the next usual range for that figure starts, on the scale the range
+  is drawn on. It is applied before evidence is read, shown beside the range it moved (how far, from how many
+  results), touches nothing the person told us, nothing a page settled and no permission or money rule, and
+  `learn: false` switches it off. `tests/protected.test.ts` still pins that `learn` cannot reach the permission
+  code or the pipeline.
+- **Repaired before the experiment** (found by reading, each with a test): one test gave two results where a
+  plan and its joined plan share a figure; "none in twelve" was read as an exact zero; one result could outweigh
+  every other.
+- **Measured.** Experiment E13, planned in `docs/EXPERIMENTS.md` before the arm existed: careers of twenty
+  generated worlds met by one system, learning against not learning on the same worlds
+  (`hunter bench --careers`, `bench/careers.ts`). On 300 worlds never run before, the money differed in 10 of 855
+  later worlds and by £3, −£0 and £1 a world in the three settings. Of seven predictions the three that said
+  learning would do something failed, and the four that held did so because nothing moved. A career leaves one
+  to three results it can learn from, and a lesson needs three.
+- **Found on the way, not yet fixed.** When a person has an audience, the template swaps in a higher share of
+  contacts who buy and marks it as *the person's own figure*. They never gave it. The report shows it as theirs,
+  no question is asked about it, and nothing can be learned about it. Next action 1.
+- **Also found.** The arm's own measure of "ranges resting on what is usual" was miscounted on the practice
+  seeds, and a first start on the fresh seeds was stopped before any of it was read. Both are in the experiment's
+  record.
+- **Verified.** 476 tests declared, 476 reported, none failing (`npm run test:counted`), type check clean. Five
+  new benchmark tests and the learner's own. Not verified: that learning helps anywhere. The record says it does
+  not, at this length, in the easiest case there is.
+
 ## 2026-12-12. Pull requests 2 and 3 merged into `main`
 
 On the owner's word ("Merge both"). Pull request 3 went into the branch of pull request 2, the joined code passed
@@ -466,7 +498,7 @@ Try it: `npm run hunter -- demo`. Nothing to configure, no model, no network.
 | `src/research` | questions from what a genome needs, retrieval over a folder of documents, answer extraction, a host-side check that each quote and number is on the page |
 | `src/verify` | the audit battery, an evidence bar that rises with the stake, typed verdicts |
 | `src/discover` | candidates from resources, signals, price gaps and combinations |
-| `src/learn` | forecast registry, Brier and log scores, calibration |
+| `src/learn` | forecast registry, Brier and log scores, calibration, lessons from results (ADR 0013) |
 | `src/pipeline` | `hunt()`: the whole path, with answers the person gave carried from turn to turn |
 | `src/report` | 14 typed blocks and a Markdown report |
 | `src/session` | the conversation: turns, questions and answers, confirmations, corrections |

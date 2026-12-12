@@ -250,7 +250,7 @@ No real person has used it. Nobody other than the author has run it.
 | 11 Value of information | Partly | Computed and used to pick questions and tests; biased upward near zero (3.5); a test cannot be followed through. |
 | 12 Execution | Missing | A staged plan on paper. The approval mechanism exists and is flawed (4). |
 | 13 Monitoring | Missing | Nothing runs on a schedule; no alerts. |
-| 14 Learning from outcomes | Stub | Forecasts are stored (wrongly, 3.6) and scored. Nothing is learned from a score. |
+| 14 Learning from outcomes | Stub | Forecasts are stored (wrongly, 3.6) and scored. Nothing is learned from a score. *Since 12 December: a first mechanism exists (ADR 0013) and its experiment, E13, found it changes almost nothing. Still unmet.* |
 | 15 Interface | Unverified | 14 typed blocks, tested without a browser. |
 | 16 Model independence | Unverified | Provider adapters against stand-ins. The kernel needs no model, which is real. |
 | 17 Engineering | Partly | 349 tests, CI on two systems and two Node versions, no runtime dependencies. But 72% of test lines cover the web page, servers, providers, harness and network; verification, decisions, economics, genome, world, profile, discovery and learning together have 13%. Some tests cannot fail: "money is never moved" asserts a frozen value. One pull request of 30,000 lines is not reviewable. |
