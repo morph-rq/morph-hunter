@@ -135,9 +135,19 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **What a test is worth is an estimate with noise, and the rule for it is one standard error.** The estimate no
   longer finds worth in pure noise on average (E8), but one run in ten still puts an input nobody reads above its
   own error. The error is that of the simulation's draws; it says nothing of whether the model is right.
-- **The chance of winning is over-stated.** In the benchmark's usual setting the system expected 52 winners among
-  267 forecasts and saw 35; where a sales page was among the sources, 21 and 8 (E8). Tests named on a close call
-  therefore still mostly end in a no. The suspected cause, how sources that disagree are pooled, is not yet tested.
+- **The chance of winning is over-stated.** In the benchmark's usual setting the system expects 49.5 winners among
+  267 forecasts and sees 35 (E9; 52.5 before). Tests named on a close call therefore still mostly end in a no.
+  Part of it was a seller's figure pulling up an estimate that an ordinary page also gave; that figure is now left
+  out. What remains: a sales page written as a customer's forum post is taken for one (9.8 wins expected, 3 seen),
+  and even with no sales page the system expects 31 and sees 27. Nothing here tells such a page from an honest
+  one, and a rule that the higher of two figures is the wrong one was deliberately not added: it would fit the
+  benchmark's generator, whose sales pages only ever print high.
+- **A seller's figure is left out whenever anyone else gives the figure, whoever is right.** A page recognised as
+  a seller's (by its declared kind or its wording) has no part in an estimate that any other source contributes
+  to, even one forum post. In the world a seller's printed price is sometimes simply the price, and then the
+  estimate rests on the weaker source. The person is shown the seller's figure and told it was left out; the
+  system does not judge which of the two is right. In the benchmark's harsh setting this made the stated 5% to 95%
+  range hold the real payoff a little less often (76%, from 78%).
 - **A test for a missing figure has no worth put on it, and may return nothing.** When no source gives a price the
   system names the cheapest planned test that measures it and the figure the idea has to beat. It cannot say what
   the test is worth, and it assumes the test comes back with a figure. A price no search finds may be one that ten

@@ -185,6 +185,8 @@ export type Grounding = {
   believed?: number;
   /** True when the range allows for the person's own figure lying away from the market's. */
   allowsForOwn: boolean;
+  /** Origins whose figure was left out of the estimate because they sell the thing and someone else gave a figure. */
+  leftOut: number;
 };
 
 /**
@@ -224,6 +226,7 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
       ...(usual ? { usual: distQuantile(usual, 0.5) } : {}),
       ...(pooled.cases ? { believed: pooled.cases.agree + pooled.cases.sourcesRight } : {}),
       allowsForOwn: pooled.ownSpread > 0,
+      leftOut: est.leftOut,
     });
   }
   return { genome: grounded.length ? { ...g, id: contentId("g", { from: genome.id, quantities: g.quantities }) } : g, grounded, setAside };

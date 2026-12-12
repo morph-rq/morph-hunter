@@ -108,6 +108,73 @@ test("world: a seller's own claim barely moves a pooled number", () => {
   assert.ok(est.median < 450, `the pooled value stays near the market's (${est.median})`);
 });
 
+test("world: a seller's figure is left out of a number anyone else gives, and is still shown to contradict it", () => {
+  const { world } = setup();
+  world.assert({ key: "income", text: "Monthly income", unit: "money" });
+  report(world, "income", "forum", "community", 300);
+  const alone = world.estimate("income")!, backedAlone = world.backing("income")!;
+  assert.equal(alone.leftOut, 0);
+  // One forum post against a seller's page that prints four times as much: the estimate is the forum post's.
+  report(world, "income", "seller", "promotional", 1200);
+  const est = world.estimate("income")!;
+  assert.deepEqual([est.median, est.p10, est.p90, est.origins, est.sources, est.disagreement], [alone.median, alone.p10, alone.p90, 1, 1, 1], "the seller's figure moves nothing");
+  assert.equal(est.leftOut, 1);
+  assert.equal(world.backing("income"), backedAlone, "and a seller's page is no reason to trust the figure more, or less");
+  assert.equal(world.sellerOnly("income"), false);
+  const out = world.leftOut("income");
+  assert.equal(out.length, 1);
+  assert.equal(world.sources.get(out[0])!.origin, "seller");
+  // Where the two are further apart than their own noise explains, the person is still told that they do not agree.
+  world.assert({ key: "price", text: "Price", unit: "money" });
+  report(world, "price", "listings", "market", 300);
+  report(world, "price", "seller", "promotional", 5000);
+  assert.deepEqual([Math.round(world.estimate("price")!.median), world.estimate("price")!.leftOut, world.estimate("price")!.disagreement], [300, 1, 1]);
+  const c = world.contradictions().find((x) => x.key === "price");
+  assert.ok(c, "a market page and a seller's page far apart are listed as contradicting each other");
+  assert.match(c.detail, /range from 300 to 5[,.]?000/);
+  assert.deepEqual(c.sides.map((s) => s.origins), [["listings"], ["seller"]]);
+  // A second seller is left out too; a source of unknown kind is no seller and is pooled.
+  report(world, "income", "seller two", "promotional", 2000);
+  assert.deepEqual([world.estimate("income")!.median, world.estimate("income")!.leftOut], [alone.median, 2]);
+  report(world, "income", "somebody", "unknown", 330);
+  assert.deepEqual([world.estimate("income")!.origins, world.estimate("income")!.leftOut], [2, 2]);
+  assert.ok(world.estimate("income")!.median > 300 && world.estimate("income")!.median < 330);
+});
+
+test("world: a seller's figure that is left out does not choose the scale the others are read on", () => {
+  // A seller who says "always booked" (100%) beside a listing that says 20%: the share is still read as a share.
+  const alone = new World(null), beside = new World(null);
+  for (const w of [alone, beside]) {
+    w.assert({ key: "booked", text: "Share of days booked", unit: "percent" });
+    report(w, "booked", "listings", "market", 0.2);
+    w.assert({ key: "fee", text: "Fee", unit: "money" });
+    report(w, "fee", "listings", "market", 40);
+  }
+  report(beside, "booked", "seller", "promotional", 1);
+  // A seller who says "no fees" beside a listing that says 40: the amount is still read as an amount above nothing.
+  report(beside, "fee", "seller", "promotional", 0);
+  for (const key of ["booked", "fee"]) {
+    const a = alone.estimate(key)!, b = beside.estimate(key)!;
+    assert.deepEqual([b.median, b.p10, b.p90, b.origins], [a.median, a.p10, a.p90, a.origins], key);
+    assert.equal(b.leftOut, 1, key);
+    assert.deepEqual(beside.backing(key), alone.backing(key), key);
+  }
+  assert.ok(beside.estimate("booked")!.p90 < 1, "a share stays under one");
+  // Both are far from the listing, and both are still listed as contradicting it.
+  assert.deepEqual(beside.contradictions().map((c) => c.key).sort(), ["booked", "fee"]);
+});
+
+test("world: where only sellers give a figure, theirs is the estimate and is marked as theirs", () => {
+  const { world } = setup();
+  world.assert({ key: "income", text: "Monthly income", unit: "money" });
+  report(world, "income", "seller", "promotional", 1200);
+  report(world, "income", "seller two", "promotional", 1200);
+  const est = world.estimate("income")!;
+  assert.deepEqual([Math.round(est.median), est.origins, est.leftOut], [1200, 2, 0]);
+  assert.equal(world.sellerOnly("income"), true);
+  assert.deepEqual(world.leftOut("income"), []);
+});
+
 test("world: unverified quotes are ignored", () => {
   const { world } = setup();
   world.assert({ key: "x", text: "X", unit: "money" });

@@ -49,6 +49,15 @@ contained neither, and a range that describes a market was used as one person's 
   right, the range does reach both, the input is marked as a conflict, and the report says in a sentence what each
   side says and what chance the pages were given.
 - A figure only sellers give is still set aside (ADR 0008, amendment).
+- **A seller's figure beside anyone else's is left out** (added 12 December 2026, experiment E9). A numeric figure
+  from a source whose kind is less reliable than a coin flip, which today means a page recognised as a seller's,
+  has no part in the pooled estimate or in how far the pages are believed when any better source gives the
+  figure. Before this it was pooled with a wide spread and pulled the estimate towards it, while the same source's
+  word on a yes-or-no claim counted for nothing; the two rules now agree. The person is shown the figure and told
+  it was left out, and it is still listed as contradicting the rest when it is far enough from them. No direction
+  is assumed: the rule does not say a seller's figure is too high. The left-out figure has no say in the scale the
+  others are read on either. What it costs: where the seller is right and
+  the other source is wrong, the estimate rests on the weaker of the two (`docs/LIMITATIONS.md`).
 
 What this costs, and what is not known:
 

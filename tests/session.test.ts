@@ -477,6 +477,36 @@ test("a test the report asks for is followed through: the result is taken withou
   assert.equal(chair(third.s).verdict, "test-first");
 });
 
+test("a seller's figure beside honest ones changes nothing in the estimate, and the person is shown it was left out", async () => {
+  const promo = { id: "camera-promo", title: "Turn your idle camera into income", url: "https://rentyourgear.example/earn", origin: "rentyourgear.example", kind: "promotional" as const, publishedAt: "2026-11-25",
+    text: "Sign up today and start earning. Owners on our platform rent a cinema camera kit for £300 per day in Leeds. Join now and list your kit in minutes." };
+  const run = async (docs: ReturnType<typeof loadCorpus>) => {
+    const s = new Session({ dir: null, sources: [new CorpusSource("demo", docs)], clock: fixedClock("2026-12-11T09:00:00.000Z"), sim: SIM, caution: "Demo sources." });
+    const turn = await s.say(BOOKKEEPER);
+    return { turn, camera: s.last!.assessments.find((a) => a.genome.title.includes("camera"))! };
+  };
+  // One market page on camera hire, so that the seller's page is among the three read for the price.
+  const honest = loadCorpus(DEMO_CORPUS).filter((d) => d.id !== "camera-lenslend-report");
+  const without = await run(honest), withSeller = await run([...honest, promo]);
+  const rate = (r: Awaited<ReturnType<typeof run>>) => r.camera.grounded.find((g) => g.quantity === "rate")!;
+  assert.deepEqual([rate(without).origins, rate(without).leftOut], [1, 0]);
+  assert.deepEqual([rate(withSeller).origins, rate(withSeller).sourcesSay, rate(withSeller).median, rate(withSeller).leftOut], [rate(without).origins, rate(without).sourcesSay, rate(without).median, 1]);
+  assert.deepEqual(withSeller.camera.genome.quantities.rate.dist, without.camera.genome.quantities.rate.dist, "the range used for the price is the same with the seller's page as without it");
+  assert.deepEqual([withSeller.camera.verdict, withSeller.camera.cause], [without.camera.verdict, without.camera.cause]);
+  assert.deepEqual(withSeller.camera.setAside, []);
+
+  const input = (r: Awaited<ReturnType<typeof run>>) => {
+    const block = r.turn.blocks.find((b) => b.type === "evidence" && b.title.includes("camera"));
+    assert.ok(block && block.type === "evidence");
+    return block.inputs.find((i) => i.name === "rate")!;
+  };
+  assert.equal(input(without).aside, undefined);
+  assert.ok(input(withSeller).sources.length > 0 && input(withSeller).sources.every((x) => x.origin !== "rentyourgear.example"), "the seller's page is not listed as something the estimate rests on");
+  assert.deepEqual(input(withSeller).sources, input(without).sources);
+  assert.match(input(withSeller).aside ?? "", /^A seller's figure of GBP 300 per day was found and left out: "[^"]*£300 per day[^"]*" \(Turn your idle camera into income, rentyourgear\.example\)\. It is no part of the estimate, which rests on the one other source\.$/);
+  assert.ok(withSeller.turn.markdown.includes(input(withSeller).aside!), "the written report shows it too");
+});
+
 test("a price only a sales page gives is not a dead end: the person is told how to measure it, and their figure decides", async () => {
   // The demo's sources without the two market pages on camera hire, and with one page from someone who wants sign-ups.
   const docs = loadCorpus(DEMO_CORPUS).filter((d) => d.id !== "camera-gearshare-rates" && d.id !== "camera-lenslend-report");

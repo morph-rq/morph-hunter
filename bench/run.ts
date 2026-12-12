@@ -120,7 +120,9 @@ type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, numb
  */
 /**
  * "Go ahead when the simulated mean is positive", with nothing set aside: where the system put a seller's figure to
- * one side, this rival reads the simulation with that figure left in.
+ * one side because nobody else gives it, this rival reads the simulation with that figure left in. A seller's
+ * figure that the world model leaves out of an estimate another source gives is left out for this rival too: it
+ * reads the same pooled estimate (E9).
  */
 export function plainRule(a: Assessed | undefined): boolean {
   if (!a) return false;

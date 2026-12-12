@@ -135,9 +135,11 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     const grounding = a.grounded.find((x) => x.quantity === name);
     const claim = q.claim ? ctx.world.claims.get(q.claim) : undefined;
     const sources: EvidenceInput["sources"] = [];
+    // A seller's figure that was left out of the estimate is not listed among what the estimate rests on.
+    const leftOut = new Set(claim && !claim.retractedAt && basis === "evidence" && grounding?.leftOut ? ctx.world.leftOut(claim.key) : []);
     if (claim && !claim.retractedAt && basis === "evidence") {
       for (const e of claim.evidence) {
-        if (!e.verified) continue;
+        if (!e.verified || leftOut.has(e.sourceId)) continue;
         const s = ctx.world.sources.get(e.sourceId);
         if (!s) continue;
         sources.push({
@@ -161,6 +163,12 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
       const sold = claim.evidence.filter((e) => e.verified && e.stance === "supports" && typeof e.value === "number" && ctx.world.sources.get(e.sourceId)?.kind === "promotional");
       const e = sold[0], s = e && ctx.world.sources.get(e.sourceId);
       if (e && s) aside = `A seller's figure of ${showValue(e.value as number, unit, cur, true)} was found and set aside: "${e.quote}" (${s.title}, ${s.origin})${sold.length > 1 ? `, and ${count(sold.length - 1)} more like it` : ""}. It is no part of the estimate.`;
+    }
+    // The same where others gave a figure too: the seller's is shown, and said to be no part of the estimate.
+    if (!aside && claim && leftOut.size > 0) {
+      const sold = claim.evidence.filter((e) => e.verified && e.stance === "supports" && typeof e.value === "number" && leftOut.has(e.sourceId));
+      const e = sold[0], s = e && ctx.world.sources.get(e.sourceId), n = grounding?.origins ?? 0;
+      if (e && s) aside = `A seller's figure of ${showValue(e.value as number, unit, cur, true)} was found and left out: "${e.quote}" (${s.title}, ${s.origin})${sold.length > 1 ? `, and ${count(sold.length - 1)} more like it` : ""}. It is no part of the estimate, which rests on ${n === 1 ? "the one other source" : `the ${count(n)} other sources`}.`;
     }
     // Sources and the usual range that cannot both be right: both figures are named, and how they were weighed.
     const conflict = basis === "evidence" && grounding?.conflictsWithPrior && grounding.usual !== undefined && grounding.believed !== undefined

@@ -77,7 +77,8 @@ environment inspection.
   (`+`, `−`, `?` when paths disagree).
 - **Dependency index**: which genome assumptions rest on which claims, so a change names the affected opportunities.
 
-Built: claims, sources with origins and kinds, pooling of numeric observations by independent origin, credence for
+Built: claims, sources with origins and kinds, pooling of numeric observations by independent origin (a seller's
+figure left out where any better source gives one), credence for
 yes/no claims, contradictions, staleness, signals, conditions that hold or not, reading as of a date, and causal
 links with propagation by sign. Causal links and their propagation are written and tested, but no decision uses
 them yet. Planned: lags on links, shocks carried into a genome's quantities, the dependency index.
@@ -217,7 +218,7 @@ src/mcp         MCP server and client
 src/cli         command line
 web/            workspace UI (no build step)
 demo/           the synthetic corpus behind `hunter demo`
-bench/          benchmark worlds, scoring, runner; records of runs in bench/records
+bench/          benchmark worlds, scoring, runner, forecasts sorted by what was planted (by-source.ts); records of runs in bench/records
 tests/          node:test suites
 ```
 

@@ -3,6 +3,44 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A seller's figure no longer moves an estimate that anyone else gives (repair 10, experiment E9)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **What was measured first.** On development seeds 1 to 150 the system said it would win on 52.5 of 267
+  forecasts and won on 35. Sorted by what the generator planted (`bench/by-source.ts`, new): 11.6 said against 5
+  seen where a page recognised as a seller's sat beside an ordinary page, 9.8 against 3 where the sales page was
+  written as a customer's forum post, 31.1 against 27 with no sales page. The plan, with what I expected and the
+  rule for keeping the change, was committed before the change was run (`1c89946`).
+- **The fault.** A seller's word on a yes-or-no claim counted for nothing, but a seller's number was pooled with
+  a wide spread and pulled the estimate towards it. Two rules about the same source disagreed.
+- **The repair.** A figure from a source less reliable than a coin flip is left out of the pooled estimate, and of
+  how far the pages are believed, when any better source gives the figure (`World.reports`, `Estimate.leftOut`,
+  `World.leftOut`). The report shows the seller's figure and says it was left out; a contradiction with the rest
+  is still listed. No rule that the higher figure is the wrong one was added: it would fit the generator.
+- **Verified.** Four new tests (three in `tests/world.test.ts`, one in `tests/session.test.ts`). Three fail on
+  the commit before. The estimate with a seller's page beside an ordinary one equals the estimate without it,
+  exactly. The whole suite, 429 tests, passes; the type check is clean.
+- **A fault in the repair, found reading it back after the benchmark had run.** The left-out figure still helped
+  choose the scale the others were read on: a seller's "always booked" (100%) beside a listing's 20% turned the
+  share into a plain amount, and the range came out as 17% to 24% in place of 17% to 23%. The scale now comes from
+  the pooled figures only, and the left-out figure is placed on it. The fourth test covers this and fails on the
+  repair as first written. The benchmark was run again on the final code: the record is the same to the last
+  figure, timings aside, so no world of the benchmark met the case.
+- **Measured (E9, development seeds, no claim).** Beside a recognised sales page, wins said fell from 11.6 to 8.4
+  against 5 seen, and the price used from 1.04 times the truth to 0.95. Overall 49.5 said against 35 seen. Payoff
+  per world rose by £13 and £17 as stated and £21 and £21 with the advice followed in two settings (intervals
+  clear of zero) and did not move in the third; the plain rule gained more, since it reads the same estimate. The
+  generator's recognisable sales pages always overstate, so the gain in pounds was a foregone result.
+- **Where the plan was wrong, or not met.** I expected no payoff change clear of zero; four were. I expected the
+  202 other forecasts not to move at all; one did, through a question the conversation now asks (seed 94), and
+  the result says so and says the change was kept all the same. The plan's standard errors were computed with the
+  wrong formula; the result gives the right ones. In the harsh setting the stated 5% to 95% range now holds the
+  real payoff 76% of the time, from 78%: worse.
+- **Not done.** Sales pages written as forum posts; a pool that asks which of three or more sources can all be
+  right; findings that count or go. `bench/by-source.ts` has no test of its own (it is type-checked and its output
+  was compared by hand with an independent tabulation).
+
 ## 2026-12-12. What a model's call replaces or removes can be put back (repair 10, undo)
 
 Branch `claude/review-and-refine`, pull request #2.

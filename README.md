@@ -88,7 +88,7 @@ and where people differ from the market's average (£847 less), and more only wh
 ranges say (£95 more). Telling sources apart has not been shown to earn anything. That held-out run is the only one
 a claim can rest on, and it is of the first version.
 
-Five later runs on development worlds guide the work and support no claim. Two did not change the order: one where
+Six later runs on development worlds guide the work and support no claim. Two did not change the order: one where
 a short trial shows only a noisy sample instead of every true figure (E4), and one where each test the system asks
 for is run, paid for and reported back (E5). The third did (E6): once a figure that only a seller gives is set aside
 and the test that would measure it is named, the system with its advice followed to the end earned about as much as
@@ -99,7 +99,11 @@ time against the 80% they claim (51% before), the money earned did not move, and
 most of which end in a no. The fifth (E8) followed the money: the largest sum the system gave no verdict on was
 opportunities with one figure missing, so it now names the cheapest test that would give that figure. With its
 advice followed it earned £138 a world more in the usual setting (interval £8 to £329, resting on five
-opportunities) and no more in the other two. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
+opportunities) and no more in the other two. The sixth (E9) asked where the system says it will win more often
+than it does (52 wins expected among 267 forecasts, 35 seen) and repaired the part it could: a seller's figure no
+longer moves an estimate that an ordinary page also gives. That took the 52 to 49.5, and earned £13 to £21 a world
+in two settings, which the benchmark's sales pages, written to overstate, make a foregone result. The largest
+remaining part is sales pages written as customers' posts, which nothing here recognises. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
 wrong start is always cheap (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything
 is made here.
 

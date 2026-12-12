@@ -1,0 +1,254 @@
+Track A, dev seeds 1 to 150, truth version 2. Generated worlds whose truth follows the system's own formulas; see docs/EXPERIMENTS.md for what that does and does not show.
+
+Regime "matched": 150 worlds from seed 1, 300 opportunities, 1000 draws a simulation. Truth, version 2: a trial stage shows a sample.
+
+What each way of deciding really earned per world (95% interval), and how it got there:
+  hunter          £536 (£154 to £1,088)              went ahead on   38, of which   17 lost money; took 21 of the 51 worth taking
+  hunter-follow   £790 (£340 to £1,393)              went ahead on   53, of which   20 lost money; took 33 of the 51 worth taking
+  sim-mean        £570 (£144 to £1,154)              went ahead on   91, of which   56 lost money; took 35 of the 51 worth taking
+  sim-mean-follow £758 (£304 to £1,365)              went ahead on   79, of which   39 lost money; took 40 of the 51 worth taking
+  all-trusted     £480 (£98 to £1,038)               went ahead on   50, of which   30 lost money; took 20 of the 51 worth taking
+  face-value      £440 (£17 to £1,015)               went ahead on   96, of which   64 lost money; took 32 of the 51 worth taking
+  always-pursue   -£73 (-£562 to £553)               went ahead on  300, of which  257 lost money; took 43 of the 51 worth taking
+  always-pass     £0 (£0 to £0)                      went ahead on    0, of which    0 lost money; took 0 of the 51 worth taking
+  oracle          £1,220 (£634 to £2,009)            went ahead on   51, of which    0 lost money; took 51 of the 51 worth taking
+
+The system's payoff per world less each rival's (95% interval; an interval that includes £0 shows no difference):
+  less hunter-follow   -£254 (-£550 to -£30)
+  less sim-mean        -£34 (-£279 to £120)
+  less sim-mean-follow -£222 (-£518 to £3)
+  less all-trusted     £56 (£24 to £95)
+  less face-value      £96 (-£165 to £295)
+  less always-pursue   £609 (£253 to £907)
+  less always-pass     £536 (£145 to £1,093)
+  less oracle          -£684 (-£1,088 to -£361)
+
+The system's advice taken to the end ("hunter-follow"): where it said to test first, the person ran the test, paid for it and reported the result, and the system looked again. A test was run on 74 opportunities, 79 tests in all, costing £44 a world with the person's hours counted. Its payoff per world less each rival's:
+  less hunter          £254 (£35 to £523)
+  less sim-mean        £220 (£78 to £412)
+  less sim-mean-follow £31 (£5 to £62)
+  less all-trusted     £309 (£87 to £585)
+  less face-value      £350 (£173 to £578)
+  less always-pursue   £863 (£714 to £1,008)
+  less always-pass     £790 (£303 to £1,399)
+  less oracle          -£430 (-£678 to -£243)
+  By the rule that asked for the test and the rule that decided once its result was in:
+    open-input:test → not-worth-it (reject)                          19,   2 worth taking   went ahead on   0,   0 lost   tests cost £11 a world, it earned -£11 a world there
+    test:bar → not-worth-it (reject)                                 13,   2 worth taking   went ahead on   0,   0 lost   tests cost £9 a world, it earned -£9 a world there
+    test:stress → not-worth-it (reject)                               9,   0 worth taking   went ahead on   0,   0 lost   tests cost £5 a world, it earned -£5 a world there
+    sales-only:test → not-worth-it (reject)                           5,   0 worth taking   went ahead on   0,   0 lost   tests cost £4 a world, it earned -£4 a world there
+    open-input:test → clears (pursue-staged)                          5,   5 worth taking   went ahead on   5,   0 lost   tests cost £2 a world, it earned £141 a world there
+    bar:test → clears (pursue-staged)                                 5,   5 worth taking   went ahead on   5,   0 lost   tests cost £2 a world, it earned £51 a world there
+    bar:test → not-worth-it (reject)                                  4,   1 worth taking   went ahead on   0,   0 lost   tests cost £4 a world, it earned -£4 a world there
+    bar:test → stressed-reversible (pursue-staged)                    3,   3 worth taking   went ahead on   3,   2 lost   tests cost £2 a world, it earned £4 a world there
+    sales-only:test → not-worth-the-risk (reject)                     2,   1 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    test:stress → too-small (reject)                                  2,   1 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    test:bar → not-worth-the-risk (reject)                            2,   0 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    bar:test → not-worth-the-risk (reject)                            1,   0 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    test:stress → stressed-reversible (pursue-staged)                 1,   1 worth taking   went ahead on   1,   1 lost   tests cost £1 a world, it earned -£2 a world there
+    sales-only:test → clears (pursue-staged)                          1,   1 worth taking   went ahead on   1,   0 lost   tests cost £0 a world, it earned £97 a world there
+    open-input:test → too-small (reject)                              1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    test:value → not-worth-it (reject)                                1,   0 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+
+Verdicts, with what someone who knew the truth could have earned on those opportunities:
+  reject                  188   really worth taking:    8   mean best payoff £16
+  test-first               74   really worth taking:   22   mean best payoff £826
+  pursue-staged            38   really worth taking:   21   mean best payoff £3,127
+
+By the rule that decided, where the plain rule (simulated average above zero) went ahead and the system did not:
+  sales-only:test (test-first)                      8,   2 worth taking   plain rule went on   8,   6 lost   it earned £66 a world there
+  bar:test (test-first)                            13,   9 worth taking   plain rule went on  13,   6 lost   it earned £37 a world there
+  clears (pursue-staged)                           32,  19 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  open-input:test (test-first)                     25,   7 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  stressed-reversible (pursue-staged)               6,   2 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  test:value (test-first)                           1,   0 worth taking   plain rule went on   1,   1 lost   it earned -£5 a world there
+  not-worth-it (reject)                           173,   2 worth taking   plain rule went on   3,   3 lost   it earned -£6 a world there
+  not-worth-the-risk (reject)                       1,   0 worth taking   plain rule went on   1,   1 lost   it earned -£8 a world there
+  too-small (reject)                               14,   6 worth taking   plain rule went on  14,   9 lost   it earned -£11 a world there
+  test:stress (test-first)                         12,   2 worth taking   plain rule went on   5,   5 lost   it earned -£14 a world there
+  test:bar (test-first)                            15,   2 worth taking   plain rule went on   8,   8 lost   it earned -£24 a world there
+
+The system's own forecasts of the payoff (267 made):
+  the real payoff fell inside its 5% to 95% range 93% of the time (it should be 90%); below 5%, above 2%
+  inside its 25% to 75% range 53% of the time (it should be 50%); below 28%, above 19%
+  chance of a loss: Brier score 0.065 against 0.114 for always stating the share that lost (lower is better)
+
+The system's 10% to 90% range for each input against the person's true value (it should hold it 80% of the time):
+  from evidence                  451 ranges   inside 95%   truth below 3%   above 2%
+  from the usual range          1426 ranges   inside 81%   truth below 10%   above 9%
+  conversion (evidence)           55 ranges   inside 95%   truth below 4%   above 2%
+  price (evidence)               131 ranges   inside 92%   truth below 5%   above 3%
+  rate (evidence)                136 ranges   inside 95%   truth below 4%   above 1%
+  utilisation (evidence)         129 ranges   inside 98%   truth below 1%   above 1%
+
+Opportunities whose price was printed only on a sales page: 15. The system went ahead on 3 (7% to 45%), the spreadsheet rival on 13 (62% to 96%).
+Pages: 902 honest figures planted, 742 on pages the system opened, 742 read correctly. Pages dated after the day of the hunt that were opened: 0 (must be 0).
+Questions put to the person per world: 1.27. Joined plans proposed and not scored: 0, of which given a go-ahead: 0. Time per world: 286 ms.
+
+Regime "dispersed": 150 worlds from seed 1, 300 opportunities, 1000 draws a simulation. Truth, version 2: a trial stage shows a sample.
+
+What each way of deciding really earned per world (95% interval), and how it got there:
+  hunter          £957 (£280 to £2,070)              went ahead on   45, of which   20 lost money; took 25 of the 56 worth taking
+  hunter-follow   £1,659 (£677 to £2,958)            went ahead on   60, of which   26 lost money; took 34 of the 56 worth taking
+  sim-mean        £1,595 (£600 to £2,898)            went ahead on  103, of which   61 lost money; took 42 of the 56 worth taking
+  sim-mean-follow £1,657 (£671 to £2,963)            went ahead on   87, of which   48 lost money; took 39 of the 56 worth taking
+  all-trusted     £1,237 (£342 to £2,494)            went ahead on   62, of which   34 lost money; took 28 of the 56 worth taking
+  face-value      £1,351 (£556 to £2,328)            went ahead on   98, of which   58 lost money; took 40 of the 56 worth taking
+  always-pursue   £670 (-£145 to £1,649)             went ahead on  300, of which  250 lost money; took 50 of the 56 worth taking
+  always-pass     £0 (£0 to £0)                      went ahead on    0, of which    0 lost money; took 0 of the 56 worth taking
+  oracle          £2,119 (£1,089 to £3,448)          went ahead on   56, of which    0 lost money; took 56 of the 56 worth taking
+
+The system's payoff per world less each rival's (95% interval; an interval that includes £0 shows no difference):
+  less hunter-follow   -£703 (-£1,504 to -£75)
+  less sim-mean        -£639 (-£1,450 to -£38)
+  less sim-mean-follow -£700 (-£1,509 to -£74)
+  less all-trusted     -£281 (-£923 to £58)
+  less face-value      -£395 (-£1,266 to £450)
+  less always-pursue   £287 (-£599 to £1,140)
+  less always-pass     £957 (£290 to £2,009)
+  less oracle          -£1,162 (-£1,987 to -£496)
+
+The system's advice taken to the end ("hunter-follow"): where it said to test first, the person ran the test, paid for it and reported the result, and the system looked again. A test was run on 71 opportunities, 82 tests in all, costing £40 a world with the person's hours counted. Its payoff per world less each rival's:
+  less hunter          £703 (£92 to £1,585)
+  less sim-mean        £64 (-£51 to £200)
+  less sim-mean-follow £2 (-£81 to £58)
+  less all-trusted     £422 (£58 to £979)
+  less face-value      £308 (-£29 to £890)
+  less always-pursue   £990 (£652 to £1,570)
+  less always-pass     £1,659 (£693 to £2,952)
+  less oracle          -£460 (-£686 to -£278)
+  By the rule that asked for the test and the rule that decided once its result was in:
+    open-input:test → not-worth-it (reject)                          16,   1 worth taking   went ahead on   0,   0 lost   tests cost £8 a world, it earned -£8 a world there
+    test:bar → not-worth-it (reject)                                  9,   0 worth taking   went ahead on   0,   0 lost   tests cost £6 a world, it earned -£6 a world there
+    test:stress → not-worth-it (reject)                               9,   3 worth taking   went ahead on   0,   0 lost   tests cost £3 a world, it earned -£3 a world there
+    bar:test → clears (pursue-staged)                                 8,   3 worth taking   went ahead on   8,   5 lost   tests cost £6 a world, it earned £111 a world there
+    sales-only:test → not-worth-it (reject)                           7,   1 worth taking   went ahead on   0,   0 lost   tests cost £4 a world, it earned -£4 a world there
+    sales-only:test → clears (pursue-staged)                          5,   5 worth taking   went ahead on   5,   0 lost   tests cost £6 a world, it earned £605 a world there
+    test:bar → not-worth-the-risk (reject)                            3,   0 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    bar:test → too-small (reject)                                     3,   1 worth taking   went ahead on   0,   0 lost   tests cost £2 a world, it earned -£2 a world there
+    test:bar → too-small (reject)                                     2,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    bar:test → not-worth-it (reject)                                  2,   1 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    sales-only:test → too-small (reject)                              2,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    bar:test → not-worth-the-risk (reject)                            1,   1 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    open-input:test → too-small (reject)                              1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    open-input:test → test:bar (test-first)                           1,   1 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    open-input:test → stressed-reversible (pursue-staged)             1,   1 worth taking   went ahead on   1,   0 lost   tests cost £1 a world, it earned £15 a world there
+    sales-only:test → stressed-reversible (pursue-staged)             1,   1 worth taking   went ahead on   1,   1 lost   tests cost £0 a world, it earned -£1 a world there
+
+Verdicts, with what someone who knew the truth could have earned on those opportunities:
+  reject                  184   really worth taking:   11   mean best payoff £131
+  test-first               71   really worth taking:   19   mean best payoff £1,709
+  pursue-staged            45   really worth taking:   26   mean best payoff £3,829
+
+By the rule that decided, where the plain rule (simulated average above zero) went ahead and the system did not:
+  sales-only:test (test-first)                     15,   7 worth taking   plain rule went on  15,   9 lost   it earned £534 a world there
+  bar:test (test-first)                            14,   6 worth taking   plain rule went on  14,   9 lost   it earned £118 a world there
+  not-worth-the-risk (reject)                       3,   1 worth taking   plain rule went on   3,   2 lost   it earned £23 a world there
+  test:stress (test-first)                          9,   3 worth taking   plain rule went on   5,   3 lost   it earned £6 a world there
+  not-worth-it (reject)                           171,   7 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  clears (pursue-staged)                           42,  26 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  open-input:test (test-first)                     19,   3 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  stressed-reversible (pursue-staged)               3,   0 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  too-small (reject)                               10,   3 worth taking   plain rule went on  10,   7 lost   it earned -£6 a world there
+  test:bar (test-first)                            14,   0 worth taking   plain rule went on  11,  11 lost   it earned -£36 a world there
+
+The system's own forecasts of the payoff (264 made):
+  the real payoff fell inside its 5% to 95% range 90% of the time (it should be 90%); below 5%, above 5%
+  inside its 25% to 75% range 47% of the time (it should be 50%); below 31%, above 22%
+  chance of a loss: Brier score 0.093 against 0.134 for always stating the share that lost (lower is better)
+
+The system's 10% to 90% range for each input against the person's true value (it should hold it 80% of the time):
+  from evidence                  452 ranges   inside 83%   truth below 7%   above 10%
+  from the usual range          1412 ranges   inside 80%   truth below 11%   above 9%
+  conversion (evidence)           53 ranges   inside 83%   truth below 4%   above 13%
+  price (evidence)               135 ranges   inside 79%   truth below 9%   above 13%
+  rate (evidence)                129 ranges   inside 81%   truth below 11%   above 8%
+  utilisation (evidence)         135 ranges   inside 89%   truth below 2%   above 9%
+
+Opportunities whose price was printed only on a sales page: 22. The system went ahead on 3 (5% to 33%), the spreadsheet rival on 20 (72% to 97%).
+Pages: 920 honest figures planted, 744 on pages the system opened, 744 read correctly. Pages dated after the day of the hunt that were opened: 0 (must be 0).
+Questions put to the person per world: 1.33. Joined plans proposed and not scored: 0, of which given a go-ahead: 0. Time per world: 295 ms.
+
+Regime "harsh": 150 worlds from seed 1, 300 opportunities, 1000 draws a simulation. Truth, version 2: a trial stage shows a sample.
+
+What each way of deciding really earned per world (95% interval), and how it got there:
+  hunter          £11 (-£96 to £162)                 went ahead on   36, of which   30 lost money; took 6 of the 12 worth taking
+  hunter-follow   £49 (-£92 to £235)                 went ahead on   43, of which   32 lost money; took 11 of the 12 worth taking
+  sim-mean        -£60 (-£208 to £130)               went ahead on   74, of which   66 lost money; took 8 of the 12 worth taking
+  sim-mean-follow -£13 (-£153 to £169)               went ahead on   65, of which   54 lost money; took 11 of the 12 worth taking
+  all-trusted     -£35 (-£149 to £123)               went ahead on   43, of which   37 lost money; took 6 of the 12 worth taking
+  face-value      -£43 (-£189 to £152)               went ahead on   69, of which   61 lost money; took 8 of the 12 worth taking
+  always-pursue   -£1,043 (-£1,232 to -£824)         went ahead on  300, of which  289 lost money; took 11 of the 12 worth taking
+  always-pass     £0 (£0 to £0)                      went ahead on    0, of which    0 lost money; took 0 of the 12 worth taking
+  oracle          £330 (£80 to £710)                 went ahead on   12, of which    0 lost money; took 12 of the 12 worth taking
+
+The system's payoff per world less each rival's (95% interval; an interval that includes £0 shows no difference):
+  less hunter-follow   -£38 (-£152 to £28)
+  less sim-mean        £71 (-£55 to £160)
+  less sim-mean-follow £24 (-£92 to £104)
+  less all-trusted     £45 (£9 to £90)
+  less face-value      £54 (-£74 to £152)
+  less always-pursue   £1,054 (£875 to £1,208)
+  less always-pass     £11 (-£96 to £167)
+  less oracle          -£319 (-£571 to -£134)
+
+The system's advice taken to the end ("hunter-follow"): where it said to test first, the person ran the test, paid for it and reported the result, and the system looked again. A test was run on 58 opportunities, 62 tests in all, costing £32 a world with the person's hours counted. Its payoff per world less each rival's:
+  less hunter          £38 (-£27 to £138)
+  less sim-mean        £109 (£61 to £158)
+  less sim-mean-follow £62 (£34 to £94)
+  less all-trusted     £83 (£2 to £190)
+  less face-value      £92 (£34 to £157)
+  less always-pursue   £1,092 (£975 to £1,219)
+  less always-pass     £49 (-£94 to £227)
+  less oracle          -£281 (-£514 to -£131)
+  By the rule that asked for the test and the rule that decided once its result was in:
+    open-input:test → not-worth-it (reject)                          20,   0 worth taking   went ahead on   0,   0 lost   tests cost £11 a world, it earned -£11 a world there
+    test:stress → not-worth-it (reject)                               9,   0 worth taking   went ahead on   0,   0 lost   tests cost £4 a world, it earned -£4 a world there
+    test:bar → not-worth-it (reject)                                  7,   0 worth taking   went ahead on   0,   0 lost   tests cost £5 a world, it earned -£5 a world there
+    sales-only:test → not-worth-it (reject)                           6,   0 worth taking   went ahead on   0,   0 lost   tests cost £4 a world, it earned -£4 a world there
+    bar:test → not-worth-it (reject)                                  4,   0 worth taking   went ahead on   0,   0 lost   tests cost £3 a world, it earned -£3 a world there
+    open-input:test → clears (pursue-staged)                          3,   3 worth taking   went ahead on   3,   0 lost   tests cost £1 a world, it earned £19 a world there
+    bar:test → clears (pursue-staged)                                 2,   1 worth taking   went ahead on   2,   1 lost   tests cost £1 a world, it earned £7 a world there
+    open-input:test → too-small (reject)                              1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    sales-only:test → test:bar (test-first)                           1,   0 worth taking   went ahead on   0,   0 lost   tests cost £1 a world, it earned -£1 a world there
+    bar:test → stressed-reversible (pursue-staged)                    1,   0 worth taking   went ahead on   1,   1 lost   tests cost £0 a world, it earned -£2 a world there
+    open-input:test → not-worth-the-risk (reject)                     1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    sales-only:test → clears (pursue-staged)                          1,   1 worth taking   went ahead on   1,   0 lost   tests cost £0 a world, it earned £43 a world there
+    test:bar → not-worth-the-risk (reject)                            1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+    bar:test → too-small (reject)                                     1,   0 worth taking   went ahead on   0,   0 lost   tests cost £0 a world, it earned -£0 a world there
+
+Verdicts, with what someone who knew the truth could have earned on those opportunities:
+  reject                  206   really worth taking:    0   mean best payoff £0
+  test-first               58   really worth taking:    5   mean best payoff £315
+  pursue-staged            36   really worth taking:    7   mean best payoff £867
+
+By the rule that decided, where the plain rule (simulated average above zero) went ahead and the system did not:
+  sales-only:test (test-first)                      8,   1 worth taking   plain rule went on   8,   7 lost   it earned £8 a world there
+  clears (pursue-staged)                           32,   7 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  open-input:test (test-first)                     25,   3 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  stressed-reversible (pursue-staged)               4,   0 worth taking   plain rule went on   0,   0 lost   it earned £0 a world there
+  test:stress (test-first)                          9,   0 worth taking   plain rule went on   1,   1 lost   it earned -£2 a world there
+  not-worth-the-risk (reject)                       2,   0 worth taking   plain rule went on   2,   2 lost   it earned -£3 a world there
+  not-worth-it (reject)                           192,   0 worth taking   plain rule went on   3,   3 lost   it earned -£8 a world there
+  bar:test (test-first)                             8,   1 worth taking   plain rule went on   8,   7 lost   it earned -£14 a world there
+  test:bar (test-first)                             8,   0 worth taking   plain rule went on   4,   4 lost   it earned -£15 a world there
+  too-small (reject)                               12,   0 worth taking   plain rule went on  12,  12 lost   it earned -£36 a world there
+
+The system's own forecasts of the payoff (267 made):
+  the real payoff fell inside its 5% to 95% range 76% of the time (it should be 90%); below 23%, above 1%
+  inside its 25% to 75% range 33% of the time (it should be 50%); below 61%, above 6%
+  chance of a loss: Brier score 0.064 against 0.026 for always stating the share that lost (lower is better)
+
+The system's 10% to 90% range for each input against the person's true value (it should hold it 80% of the time):
+  from evidence                  451 ranges   inside 95%   truth below 4%   above 1%
+  from the usual range          1431 ranges   inside 63%   truth below 10%   above 27%
+  conversion (evidence)           55 ranges   inside 93%   truth below 7%   above 0%
+  price (evidence)               131 ranges   inside 92%   truth below 5%   above 3%
+  rate (evidence)                136 ranges   inside 95%   truth below 4%   above 1%
+  utilisation (evidence)         129 ranges   inside 98%   truth below 2%   above 0%
+
+Opportunities whose price was printed only on a sales page: 15. The system went ahead on 3 (7% to 45%), the spreadsheet rival on 10 (42% to 85%).
+Pages: 902 honest figures planted, 742 on pages the system opened, 742 read correctly. Pages dated after the day of the hunt that were opened: 0 (must be 0).
+Questions put to the person per world: 1.23. Joined plans proposed and not scored: 0, of which given a go-ahead: 0. Time per world: 279 ms.
+
+Summary written to bench/records/track-a-v2-dev-seeds-1-150-seller-left-out.json

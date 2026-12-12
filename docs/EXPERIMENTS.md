@@ -891,3 +891,103 @@ contradicted each other, so a money gain is not required of it. Whatever comes o
 them out can only help here; in the world a seller's printed price is sometimes simply the price. The run can
 show that the change does what it says and costs nothing on these worlds. It cannot show that leaving a seller's
 figure out is right in general. Development seeds only.
+
+### E9, result (12 December 2026)
+
+Records: `bench/records/track-a-v2-dev-seeds-1-150-seller-left-out.json` and `.txt`, compared with E8's record in
+`track-a-v2-dev-seeds-1-150-seller-left-out-compared.txt`. The split by what was planted is now a script in the
+repository, `bench/by-source.ts`; run on the commit before with `--out` and on this one with `--against`, it gives
+the table below. Nothing here is a claim: these are the seeds the change was made on.
+
+**The plan's own table, corrected.** That table came from a throwaway script that I no longer have. The committed
+script agrees with it on every count of wins said and seen but one (2.8 where the plan says 2.9), gives 40.9 where
+the plan's text says 41.0, and gives 1.05, 1.32 and 1.23 for the price where the plan says 1.06, 1.34 and 1.26. I
+cannot say why the price columns differ in the second decimal. The standard errors in the plan (3.1 and 5.7) were
+worked out as if every opportunity in a group had the group's average chance; taken item by item, as the formula
+printed there says, they are 2.4 and 4.2, so the two gaps before the change were about 2.7 and 2.6 standard errors,
+not two. The plan is left as it was written.
+
+**Usual setting, opportunities with a forecast, before → after.**
+
+| What was planted | n | Wins said | Wins seen | Price or rate used, against the truth (median) | Went ahead |
+|---|---|---|---|---|---|
+| No sales page | 174 | 31.1 → 31.2 | 27 | 0.97 → 0.97 | 21 → 21 |
+| Sales page labelled as one | 28 | 4.4 → 3.5 | 1 | 1.05 → 0.99 | 4 → 3 |
+| Sales page declared as press | 37 | 7.2 → 5.0 | 4 | 1.04 → 0.93 | 8 → 5 |
+| Sales page written as a forum post | 28 | 9.8 → 9.8 | 3 | 1.32 → 1.32 | 9 → 9 |
+| Recognised sales page and another page | 65 | 11.6 → 8.4 | 5 | 1.04 → 0.95 | 12 → 8 |
+| Everything else | 202 | 40.9 → 41.1 | 30 | 0.99 → 0.99 | 30 → 30 |
+| All | 267 | 52.5 → 49.5 | 35 | 0.99 → 0.98 | 42 → 38 |
+
+**Against what I expected.**
+
+- *The 65.* The price used fell from 1.04 times the truth to 0.95 (mean of the logarithm +0.11 to 0.00); I expected
+  about 0.97. Wins said fell from 11.6 to 8.4, inside the 7 to 9 I expected. The gap to the 5 seen is now 1.7 of
+  its standard errors where it was 2.7. 63 of the 65 changed; in the other two the seller's page was not among the
+  pages read for the price.
+- *"The 202 others do not move at all."* **Not met to the letter: 201 are identical item by item and one moved.**
+  Seed 94 has a drone to rent out, with no sales page, and translation work with one. Every figure the drone took
+  from a page is the same before and after. What changed is the questions. Before, the conversation asked the
+  person one thing, the drone's running cost. After, with the translation price no longer pulled up, it also asked
+  how long a translation job takes, and in the next round how many days the drone is free. The answer (16, above
+  the usual range of 8 to 15) moved the drone's forecast, and its verdict from "test first" to "too small". Its
+  true payoff is −£169 and it was not going ahead either way. The two opportunities draw on the same hours, so
+  what is worth asking about one depends on the other; I have not traced the step at which the second question
+  became worth asking. I did not think of this path when I wrote the condition. The plan says that if the others
+  move "something else changed and the run is not a test of this". Nothing else in the code changed, and I read
+  the run as a test of the change with that one item named; a reader who holds me to the letter should count the
+  condition as failed.
+- *Outside the 267.* Three of the eight opportunities whose price only a seller gives changed too, in another
+  figure: the seller's page also printed a share of days booked or of enquiries won that an ordinary page gave as
+  well, and the seller's is now left out there. That is the change doing what it says. In one (seed 129) the
+  person's own price test now ends in a no where it ended in going ahead and losing £637.
+- *Money.* Per world, this run less E8's, on the same worlds (95% interval):
+
+  | Setting | As stated | Advice followed | The plain rule (`sim-mean`) |
+  |---|---|---|---|
+  | Usual | £13 (£1 to £30) | £21 (£6 to £40) | £32 (£11 to £59) |
+  | People differ from the market | £4 (−£16 to £22) | £2 (−£17 to £18) | £5 (−£16 to £27) |
+  | Harsh | £17 (£2 to £37) | £21 (£7 to £41) | £35 (£10 to £68) |
+
+  All within the £50 of zero I expected. I did not expect any to be clear of zero, and four are: I was wrong about
+  that. In the usual setting the whole of it is four go-aheads that no longer happen, all four of them losers
+  (−£960, −£232, −£616, −£110), and with the advice followed a fifth, plus tests that are no longer paid for. No
+  opportunity worth taking was dropped there (21 of 51 taken before and after; 33 of 51 with the advice followed).
+  Where people differ from the market it dropped six go-aheads, four losers and two worth taking, and came out
+  level. In the harsh setting five fewer, all losers.
+
+**The rule for keeping it.** Wins said in the 65 fell. The payoff with the advice followed is not lower in any
+setting. The first condition, that the others are unchanged, holds for 201 of 202 and fails on the one described
+above. The change is kept, and that is a departure from the letter of the rule on one item, made in the open.
+
+**What moved besides.**
+
+- The plain rule gained more than the system did (£32 and £35 a world against £13 and £17). It reads the same
+  pooled estimate, so a seller's figure left out of the estimate is left out for it too; only a figure set aside
+  because nobody else gives it (E6) is put back for that rival. The system's standing against the plain rule
+  therefore did not improve: stopped at its first verdict it is £34 a world behind in the usual setting (−£279 to
+  £120), £639 behind where people differ (−£1,450 to −£38), £71 ahead in the harsh one (−£55 to £160); with the
+  advice followed, £31 ahead of the plain rule followed (£5 to £62), £2 ahead (−£81 to £58) and £62 ahead (£34 to
+  £94). Stopped at the first verdict, that is £19 a world worse against the plain rule than in E8 in the usual and
+  the harsh settings (it was £15 behind and £90 ahead); the other four standings are E8's within £4.
+- Forecasts of the payoff: the Brier score of the stated chance of a loss went from 0.067 to 0.065 (usual), 0.095
+  to 0.093 (people differ) and 0.069 to 0.064 (harsh, where always stating the share that lost still scores
+  0.026). The 5% to 95% range held the real payoff 93% of the time in the usual setting before and after, 91% →
+  90% where people differ, and **78% → 76% in the harsh setting, which is worse**: without the seller's figure the
+  range is narrower, and in that setting the truth already sat below it too often.
+
+**One fault found after the run.** Reading the change back, I found that a left-out figure still helped choose
+the scale the pooled figures were read on (a seller's 100% beside a listing's 20% turned a share into a plain
+amount). That is fixed, with a test that fails on the change as first written. The benchmark was then run again
+on the final code and gives this record to the last figure, timings aside: none of the 450 worlds met the case.
+
+**What is left of the over-stated chance of winning.** 49.5 wins said against 35 seen, 3.1 standard errors (3.6
+before). Where it sits now: 9.8 said against 3 seen where the sales page is written as a forum post, which this
+change does not touch and which no rule I am willing to add would; 31.2 against 27 where there is no sales page at
+all; 8.4 against 5 where a sales page was recognised.
+
+**What this cannot show**, as the plan said: I wrote the generator, and its recognisable sales pages always
+overstate, so leaving them out could only help here. The gain in pounds is that fact showing through and says
+nothing about pages in the world, where a seller's printed price is sometimes simply the price. What the run does
+show is that the two rules about a seller's word now agree, that the estimate with a seller's page beside an
+ordinary one is the estimate without it (a test holds this exactly), and that on these worlds it cost nothing.

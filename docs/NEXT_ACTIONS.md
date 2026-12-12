@@ -32,13 +32,18 @@ Working rules for whoever picks this up:
    money earned did not move; close-call tests more than doubled.
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
 10. Partly done (E8): the estimate of what a test or a question is worth no longer rises out of noise, and a
-    figure nobody gives gets its cheapest test and the figure to beat. **Next, in this order:** (a) sources that
-    disagree. `World.estimate` widens the pooled range evenly when reports disagree and never asks which source is
-    wrong. Replace that with a weighing over which origins are right (each right with the reliability of its
-    kind; a report from a wrong origin spread widely around the rest), and report the quantiles of the mixture.
-    Write the test first; say in the write-up that the benchmark's author knows it plants dressed-up pages; judge
-    it by wins said against wins seen (52 against 35 in the usual setting) and by the `hunter-follow` arm.
-    (b) findings that count or go. (Done 12 December 2026: IPv6 forms, `tests/net.test.ts`; number checking with
+    figure nobody gives gets its cheapest test and the figure to beat. Done (E9): a seller's figure is left out of
+    an estimate that any better source gives; wins said against wins seen went from 52.5 to 49.5 against 35 in the
+    usual setting. **Next, in this order:** (a) findings that count or go. (b) Still open from "sources that
+    disagree", and smaller than it looked before E9 measured it: with three or more sources where one stands
+    apart (11 opportunities on the development seeds), `World.estimate` widens the pooled range evenly and never
+    asks which source is wrong. A weighing over which origins can all be right (each right with the reliability
+    of its kind; a report from a wrong origin spread widely around the rest) would discount the odd one out.
+    Write the test first; judge it with `node bench/by-source.ts`. It will not help the largest remaining part,
+    a sales page written as a forum post with one honest page or none beside it (17 opportunities): nothing the
+    system can see says which is the seller, and a rule that the higher figure is wrong would fit the generator.
+    What would help there is a second kind of evidence, such as the person's own test, which the system already
+    asks for on a close call. (Done 12 December 2026: IPv6 forms, `tests/net.test.ts`; number checking with
     sign and kind, and undo for what a model's call replaces or removes, `tests/harness.test.ts`.)
     What follows is the earlier note, kept for its figures. Value-of-information bias, findings that count or go,
     number checking with sign and unit, IPv6 forms, undo for unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
@@ -69,6 +74,16 @@ Found by E8 and not in the list above:
   it, may be worth its cost there.
 - The largest sum left on the table is on opportunities the system does go ahead on (£39,700 of £88,000 in the
   usual setting, measured before this repair). Find out whether it stops them too early or stakes too little.
+
+Found by E9 and not in the list above:
+
+- What is worth asking about one opportunity depends on the person's other one, so a change to one opportunity's
+  figures can change which questions the other gets (seed 94; the exact step is not traced). Any before-and-after
+  comparison that expects "the others do not move" has to allow for that path, or hold the questions fixed.
+- The benchmark's recognisable sales pages always overstate. Add worlds where a seller's printed price is the
+  price, so that leaving a seller's figure out can lose; until then E9's gain in pounds says nothing.
+- In the harsh setting the stated 5% to 95% range holds the real payoff 76% of the time. Leaving a seller's
+  figure out narrowed it a little further. This is item 4 of the older list below and is still not started.
 
 Found by E7 and not in the list above:
 
