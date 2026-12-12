@@ -267,12 +267,16 @@ export function profileBlock(profile: Profile, inputs: DecisionInputs): ProfileB
 
 function headline(r: HuntResult, by: Map<string, Assessed>): string {
   const titles = (ids: string[]): string => list(ids.map((id) => `"${by.get(id)!.genome.title}"`));
-  const n = r.chosen.length, t = r.tests.length;
+  // A test named only to get a first figure has no worth worked out for it, so it is never called worth running.
+  const valued = r.tests.filter((id) => !by.get(id)!.test?.unvalued), figures = r.tests.filter((id) => by.get(id)!.test?.unvalued);
+  const n = r.chosen.length, t = valued.length, f = figures.length;
+  const missing = f > 0 ? `For ${titles(figures)} one figure is missing, and there is a cheap way to find it out.` : "";
   if (n > 0) {
     const tests = t > 0 ? ` ${capital(count(t))} more ${t === 1 ? "is" : "are"} worth a small test first.` : "";
-    return `${capital(count(n))} ${n === 1 ? "thing is" : "things are"} worth starting now: ${titles(r.chosen)}.${tests}`;
+    return `${capital(count(n))} ${n === 1 ? "thing is" : "things are"} worth starting now: ${titles(r.chosen)}.${tests}${missing ? ` ${missing}` : ""}`;
   }
-  if (t > 0) return `Nothing is ready to commit to, but ${count(t)} small ${t === 1 ? "test is" : "tests are"} worth running: ${titles(r.tests)}.`;
+  if (t > 0) return `Nothing is ready to commit to, but ${count(t)} small ${t === 1 ? "test is" : "tests are"} worth running: ${titles(valued)}.${missing ? ` ${missing}` : ""}`;
+  if (f > 0) return `Nothing can be recommended yet. ${missing}`;
   const waiting = r.assessments.filter((a) => a.verdict === "insufficient-evidence" && (a.open.length > 0 || r.questions.some((q) => q.bearsOn.includes(a.genome.title)))).length;
   if (r.assessments.length === 0) return "I found nothing to propose from what I know about you and the sources I could read.";
   if (waiting > 0 && r.questions.length > 0) return `Nothing I looked at can be recommended yet. ${waiting === r.assessments.length && waiting === 1 ? "It hinges" : `${capital(count(waiting))} of them ${waiting === 1 ? "hinges" : "hinge"}`} on something only you can tell me.`;

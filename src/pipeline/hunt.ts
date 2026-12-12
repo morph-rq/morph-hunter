@@ -452,9 +452,11 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   const tests = assessed.filter((a) => a.verdict === "test-first" && !chosen.some((c) => overlaps(a, c, parents))).sort((a, b) => (b.test?.net ?? 0) - (a.test?.net ?? 0));
   const watch = assessed.filter((a) => a.verdict === "monitor");
   const nothing = chosen.length === 0 && tests.length === 0;
+  // A test named only to get a first figure has no worth worked out for it, and is not called worth running.
+  const valuedTests = tests.filter((a) => !a.test?.unvalued).length;
   step("choose", "Chose what fits together", nothing
     ? "Nothing investigated is worth committing to or testing now."
-    : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${tests.length ? `, ${plural(tests.length, "small test")} worth running` : ""}.`);
+    : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${valuedTests ? `, ${plural(valuedTests, "small test")} worth running` : ""}${tests.length - valuedTests ? `, ${plural(tests.length - valuedTests, "missing figure")} with a cheap way to find out` : ""}.`);
 
   // 10. What to ask, if anything.
   const declined = new Set(options.declined ?? []);

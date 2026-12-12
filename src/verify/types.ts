@@ -33,6 +33,8 @@ export type ExperimentValue = {
   /** What the result is expected to be worth, by letting the decision depend on it. */
   value: number;
   /** Money plus the person's hours at their outside value. */
+  /** The standard error of `value` over the simulation's draws. A test counts as worth running only when what is left after its cost is more than this. */
+  se?: number;
   cost: number;
   net: number;
   days: number;
@@ -72,6 +74,11 @@ export type Assessment = {
    * figure was set aside, or when even with them something is still missing.
    */
   sellerCase: SimSummary | null;
+  /**
+   * With exactly one figure missing, an amount of money that nobody sells either: the value at which the
+   * opportunity is expected to do as well as doing nothing, everything else as it stands. Null otherwise.
+   */
+  breakEven: { quantity: string; value: number } | null;
   /** Inputs nobody has a value for yet. With any left, nothing is simulated. */
   open: string[];
   sim: SimResult | null;
@@ -92,6 +99,6 @@ export type Assessment = {
 
 /** The rule that decided, in the order the rules are tried. */
 export type Cause =
-  | "blocked" | "sales-only" | "sales-only:test" | "open-input" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
+  | "blocked" | "sales-only" | "sales-only:test" | "open-input" | "open-input:test" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
   | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "bar:test" | "bar:no-test"
   | "stressed-reversible" | "stressed-irreversible" | "clears";

@@ -131,9 +131,22 @@ test("it can conclude that nothing is worth doing", async () => {
 
 test("with no sources there is nothing to stand on, and it says so instead of guessing", async () => {
   const r = await run({ docs: [] });
-  assert.equal(r.nothing, true);
   assert.equal(r.research.documents, 0);
-  for (const a of r.assessments) assert.ok(a.verdict === "insufficient-evidence" || a.verdict === "reject", `${a.genome.title}: ${a.verdict}`);
+  assert.deepEqual(r.chosen, []);
+  assert.equal(r.portfolio, null);
+  // Nothing is valued and nothing is recommended. The most it does is name the cheapest way to get a first figure
+  // where one figure is all that is missing, with no worth claimed for the result.
+  for (const a of r.assessments) assert.ok(a.verdict === "insufficient-evidence" || a.verdict === "reject" || a.cause === "open-input:test", `${a.genome.title}: ${a.verdict}`);
+  const named = r.assessments.filter((a) => a.verdict === "test-first");
+  assert.equal(named.length, r.tests.length);
+  for (const a of named) {
+    assert.deepEqual([a.cause, a.sim, a.valuation, a.test!.unvalued, a.test!.value], ["open-input:test", null, null, true, 0], a.genome.title);
+    assert.match(a.reasons[0], /No figure was invented/);
+  }
+  assert.equal(r.nothing, named.length === 0);
+  const said = r.steps.find((s) => s.id === "choose")!.detail;
+  assert.ok(!/worth running/.test(said), `no test is called worth running when its worth was never worked out: ${said}`);
+  console.log(said, r.assessments.map((a) => [a.genome.title, a.verdict, a.cause, a.reasons.join(" | ")]));
   assert.ok(!r.assessments.some((a) => a.genome.title.includes("Quarterly")), "no development was read, so none is acted on");
 });
 

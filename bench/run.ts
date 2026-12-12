@@ -60,6 +60,8 @@ export type ItemRow = {
   inputs: { name: string; lo: number; hi: number; truth: number; grounded: boolean }[];
   /** The tests run on the system's advice, what they cost, and where the system came out once their results were in. */
   follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent" };
+  /** The first conversation's own numbers: what going ahead is worth to this person, and the test it named. */
+  advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null };
 };
 
 export type WorldRow = {
@@ -208,6 +210,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
       inputs,
       follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent" },
+      advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null },
     };
   });
 

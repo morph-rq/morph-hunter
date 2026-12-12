@@ -144,6 +144,17 @@ test("an open figure is shown as not known, and the question for it is in the re
   assert.doesNotMatch(report.markdown, /## What I expect/);
 });
 
+test("a figure nobody gives: the report names the cheapest way to get it and the figure it has to beat, and calls nothing worth running", async () => {
+  const { report, result } = await run(BOOKKEEPER, {}, []);
+  const service = result.assessments.find((a) => a.genome.title.includes("bookkeeping"))!;
+  assert.deepEqual([service.verdict, service.cause, service.test!.id], ["test-first", "open-input:test", "ask-price"]);
+  assert.equal(report.headline, `Nothing can be recommended yet. For "Offer bookkeeping as a fixed-price service" one figure is missing, and there is a cheap way to find it out.`);
+  assert.doesNotMatch(report.markdown, /worth running|worth a small test/);
+  assert.match(report.markdown, /It is expected to beat doing nothing only if "price per job" comes to more than about GBP \d[\d,]*\./);
+  assert.match(report.markdown, /Ask five buyers what they pay now/);
+  assert.doesNotMatch(report.markdown, /Expected to be worth/);
+});
+
 test("with nothing to go on, the report says so plainly and recommends nothing", async () => {
   const { report, result } = await run("Hello. I am not sure what I am looking for.", {}, []);
   assert.equal(result.assessments.length, 0);

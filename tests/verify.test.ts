@@ -56,6 +56,36 @@ test("with an input nobody has a value for, nothing is simulated and no figure i
   assert.match(a.reasons[0], /No figure was invented/);
 });
 
+test("a figure nobody gives is not the end of it: the cheapest test that would give one is named, with the figure it has to beat", () => {
+  const a = camera(new World(null)).run(withCost);
+  assert.deepEqual(a.open, ["rate"]);
+  assert.equal(a.sim, null, "still nothing is simulated");
+  assert.equal(a.valuation, null);
+  assert.deepEqual([a.verdict, a.cause, a.test!.id], ["test-first", "open-input:test", "comparables"]);
+  assert.equal(a.test!.unvalued, true);
+  assert.equal(a.test!.value, 0, "no worth is made up for a result with nothing to weigh it against");
+  assert.equal(a.test!.cost, 25, "an hour of the person's time");
+  assert.match(a.reasons[0], /^No value could be found for "rental price per day", so nothing was simulated\. No figure was invented\.$/);
+  assert.match(a.reasons.at(-2)!, /^The cheapest way to get one: Collect ten comparable listings\.$/);
+
+  // The figure it has to beat is worked out, not guessed: at that price the opportunity is expected to do as well
+  // as doing nothing, a little below it worse, a little above it better.
+  const be = a.breakEven!;
+  assert.equal(be.quantity, "rate");
+  const at = (x: number): number => assess({ genome: setQuantity(a.genome, "rate", x, "what if"), fit: a.fit, grounded: a.grounded, world: new World(null), inputs: decisionInputs(person(OWNER).profile), now: NOW, sim: SIM }).sim!.summary.meanNpv;
+  assert.ok(at(be.value * 0.9) < 0 && at(be.value * 1.1) > 0, `break-even ${be.value}: ${at(be.value * 0.9)} and ${at(be.value * 1.1)}`);
+  assert.match(a.reasons[1], /^It is expected to beat doing nothing only if "rental price per day" comes to more than about USD \d[\d,.]*\.$/);
+
+  // While the person may know one of the missing figures themselves, they are asked first: a question is free.
+  const b = camera(new World(null)).run();
+  assert.deepEqual(b.open.sort(), ["rate", "running_cost"]);
+  assert.deepEqual([b.verdict, b.cause, b.test, b.breakEven], ["insufficient-evidence", "open-input", null, null]);
+
+  // With no planned test that measures the missing figure, it says what is missing and stops there.
+  const c = decide({ ...a, experiments: [], now: NOW });
+  assert.deepEqual([c.verdict, c.cause, c.test], ["insufficient-evidence", "open-input", undefined]);
+});
+
 test("a small, reversible opportunity with two independent price sources is worth starting in stages", () => {
   const w = new World(null);
   report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
@@ -219,6 +249,19 @@ test("with real money at stake, one source per price is not enough, and the chea
   assert.ok(a.cause === "test:bar" || a.cause === "bar:test", a.cause);
   assert.ok(a.test && a.bar.gapQuantities.includes(a.test.measures));
   assert.ok(a.test!.cost < a.bar.stake!);
+});
+
+test("a test whose worth cannot be told from the simulation's own noise is not called worth running", () => {
+  const a = resale(TRADER, false);
+  const best = a.experiments[0];
+  assert.ok(a.experiments.every((e) => e.se !== undefined && e.se >= 0), "each test's worth comes with its standard error");
+  // The same opportunity that does not pay as it stands: whether a test is named depends on its worth alone.
+  const losing = { ...a, valuation: { ...a.valuation!, certaintyEquivalent: -50 }, now: NOW };
+  const clear = decide({ ...losing, experiments: [{ ...best, value: best.cost + 60, net: 60, se: 20 }] });
+  assert.deepEqual([clear.verdict, clear.test?.id], ["test-first", best.id]);
+  const noise = decide({ ...losing, experiments: [{ ...best, value: best.cost + 60, net: 60, se: 90 }] });
+  assert.equal(noise.verdict, "reject", "sixty ahead, give or take ninety, is no reason to spend the time");
+  assert.equal(noise.test, undefined);
 });
 
 test("a second independent source for each price clears the bar", () => {

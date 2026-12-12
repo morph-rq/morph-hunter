@@ -7,7 +7,7 @@ import { simulate, type EconContext, type SimOptions, type SimResult, type SimSu
 import { tornado, type Swing } from "../econ/sensitivity.ts";
 import { distQuantile, type Dist } from "../econ/dist.ts";
 import { certaintyEquivalent, expectedShortfall } from "../decision/utility.ts";
-import { evsi } from "../decision/voi.ts";
+import { evsiEstimate } from "../decision/voi.ts";
 import { mean } from "../core/util.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
@@ -54,10 +54,10 @@ function experimentValues(genome: Genome, sim: SimResult, ctx: EconContext, seed
     const x = sim.inputs[e.measures];
     if (!x) continue;
     const spec = e.kind === "binomial" ? { kind: "binomial" as const, n: e.n ?? 30 } : { kind: "noisy" as const, relSd: e.relSd ?? 0.2 };
-    const worth = evsi([sim.npv, zero], x, spec, seed, `evsi:${e.id}`);
+    const { value: worth, se } = evsiEstimate([sim.npv, zero], x, spec, seed, `evsi:${e.id}`);
     const cost = e.cost + e.hours * ctx.hourlyValue;
     const repeat = genome.quantities[e.measures]?.tested !== undefined;
-    out.push({ id: e.id, name: e.name, measures: e.measures, value: worth, cost, net: worth - cost, days: e.days, ...(repeat ? { repeat } : {}) });
+    out.push({ id: e.id, name: e.name, measures: e.measures, value: worth, se, cost, net: worth - cost, days: e.days, ...(repeat ? { repeat } : {}) });
   }
   return out.sort((a, b) => b.net - a.net);
 }
@@ -99,12 +99,34 @@ function sellerCase(genome: Genome, setAside: SetAside[], ctx: EconContext, opti
   return openQuantities(asSold).length === 0 ? simulate(asSold, ctx, options).summary : null;
 }
 
+const sig2 = (x: number): number => Number(x.toPrecision(2));
+
 /** The planned tests that would give a first figure for an input nothing is believed about, cheapest first. */
 function firstFigureTests(genome: Genome, open: string[], ctx: EconContext): ExperimentValue[] {
   return genome.experiments
     .filter((e) => open.includes(e.measures) && e.kind === "noisy")
     .map((e) => { const cost = e.cost + e.hours * ctx.hourlyValue; return { id: e.id, name: e.name, measures: e.measures, value: 0, cost, net: -cost, days: e.days, unvalued: true }; })
     .sort((a, b) => a.cost - b.cost || a.days - b.days);
+}
+
+/**
+ * The value of one missing amount of money at which the opportunity is expected to do exactly as well as doing
+ * nothing, everything else as it stands: found by search over simulations that share their draws. Null when the
+ * input is not an amount of money, when another input is missing too, or when no such value lies between a
+ * millionth and a million million (the result does not rise with it, or it pays at any value).
+ */
+export function breakEven(genome: Genome, name: string, ctx: EconContext, options: SimOptions = {}): number | null {
+  const q = genome.quantities[name];
+  if (!q || q.formula !== undefined || !q.question?.unit.startsWith("money")) return null;
+  const withValue = (x: number): Genome => ({ ...genome, quantities: { ...genome.quantities, [name]: { ...q, dist: { kind: "fixed", value: x }, basis: "assumption" } } });
+  if (openQuantities(withValue(1)).length > 0) return null;
+  const n = Math.min(options.n ?? 4000, 500);
+  const at = (x: number): number => simulate(withValue(x), ctx, { ...options, n }).summary.meanNpv;
+  let lo = 1, hi = 1;
+  if (at(1) > 0) { for (let i = 0; i < 20 && at(lo) > 0; i++) { hi = lo; lo /= 2; } if (at(lo) > 0) return null; }
+  else { for (let i = 0; i < 40 && at(hi) <= 0; i++) { lo = hi; hi *= 2; } if (at(hi) <= 0) return null; }
+  for (let i = 0; i < 10; i++) { const mid = Math.sqrt(lo * hi); if (at(mid) > 0) hi = mid; else lo = mid; }
+  return Math.sqrt(lo * hi);
 }
 
 export function assess(a: AssessInput): Assessment {
@@ -125,14 +147,17 @@ export function assess(a: AssessInput): Assessment {
   const setAside = (a.setAside ?? []).filter((s) => { const q = genome.quantities[s.quantity]; return q !== undefined && q.basis !== "user" && q.basis !== "tested"; });
   const asSold = sellerCase(genome, setAside, ctx, a.sim);
   if (open.length > 0) experiments = firstFigureTests(genome, open, ctx);
+  // With one figure missing that nobody sells either, the value it would have to beat can still be worked out.
+  const needs = open.length === 1 && setAside.length === 0 ? breakEven(genome, open[0], ctx, a.sim) : null;
+  const even = needs === null ? null : { quantity: open[0], value: needs };
   const auditInput: AuditInput = { genome, fit, grounded, setAside, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
-  return { genome, fit, grounded, setAside, sellerCase: asSold, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
+  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
+  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
 }
 
-type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase">> & {
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase" | "breakEven">> & {
   now: string;
   material?: number;
   /** Things about the person that are not known and that this opportunity's value turns on. */
@@ -181,7 +206,20 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
     const sold = d.open.filter((n) => aside.has(n)), unknown = d.open.filter((n) => !aside.has(n));
     const told = sold.length > 0 ? `The only figure found for ${sold.map(label).join(", ")} comes from someone with something to sell. It is not taken as an estimate.` : "";
     if (unknown.length > 0 || !d.sellerCase) {
-      return { verdict: "insufficient-evidence", cause: "open-input", reasons: [`No value could be found for ${(unknown.length > 0 ? unknown : d.open).map(label).join(", ")}, so nothing was simulated. No figure was invented.`, ...(told ? [told] : [])] };
+      const none = `No value could be found for ${(unknown.length > 0 ? unknown : d.open).map(label).join(", ")}, so nothing was simulated. No figure was invented.`;
+      const even = d.breakEven ? [`It is expected to beat doing nothing only if ${label(d.breakEven.quantity)} comes to more than about ${money(sig2(d.breakEven.value), cur)}.`] : [];
+      // A figure the person may know themselves is asked for first: a question is free and a test is not. And a
+      // test is named only when every missing figure has one, so that paying for it leads somewhere.
+      const tests = d.experiments.filter((e) => e.unvalued);
+      const testable = unknown.length > 0 && unknown.every((n) => !d.genome.quantities[n].userKnows && tests.some((e) => e.measures === n));
+      const first = testable ? tests.find((e) => unknown.includes(e.measures)) : undefined;
+      if (first) {
+        return {
+          verdict: "test-first", cause: "open-input:test", test: first,
+          reasons: [none, ...even, ...(told ? [told] : []), `The cheapest way to get one: ${first.name}.`, "What the result is worth cannot be put in money until there is a figure to start from."],
+        };
+      }
+      return { verdict: "insufficient-evidence", cause: "open-input", reasons: [none, ...even, ...(told ? [told] : [])] };
     }
     // Every missing figure is one only a seller gave. Their figure is neither the estimate nor the end of the
     // matter: it is the most the opportunity is claimed to be, which is enough to drop it or to say what to measure.
@@ -199,7 +237,8 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   const unconfirmed = d.findings.filter((f) => f.audit === "enabler");
   const notYet = d.genome.timing?.opens !== undefined && d.genome.timing.opens.slice(0, 10) > d.now.slice(0, 10);
   const best = d.experiments[0];
-  const worthTesting = best !== undefined && best.net > 0;
+  // A test is worth running when what is left after its cost is more than the simulation could show by chance.
+  const worthTesting = best !== undefined && best.net > (best.se ?? 0);
   const stressed = d.stress !== null && d.stress.meanNpv < 0;
 
   if (v.certaintyEquivalent <= 0 && !worthTesting) {
