@@ -1,12 +1,16 @@
 // Track A: the whole pipeline against generated worlds whose truth is known, beside simple rivals.
 //
 //   npm run hunter -- bench [--split dev|heldout] [--worlds 100] [--regime matched|dispersed|harsh|all]
-//                           [--from <first seed>] [--n <draws>] [--out <file.json>]
+//                           [--from <first seed>] [--n <draws>] [--truth 1|2] [--out <file.json>]
 //
 // One world is one person with one thing to rent out and one skill to sell. The system reads the person's own
 // words and the world's pages, asks what it thinks worth asking, and gives each opportunity a verdict. A verdict
 // of "worth a first stage" counts as going ahead; anything else counts as not going ahead now. What going ahead
 // really pays is worked out from the world's truth, which the system never sees.
+//
+// There are two accounts of the truth (bench/score.ts). In the first, a trial stage shows everything. In the
+// second, which is the default, it shows a sample, as a trial does. The first is kept so that its published
+// records can be compared with.
 
 import type { Args } from "../src/cli/main.ts";
 import { ProfileStore } from "../src/profile/profile.ts";
@@ -19,7 +23,7 @@ import { distQuantile } from "../src/econ/dist.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { makeWorld, REGIMES, type BenchWorld, type Item, type Regime } from "./worlds.ts";
-import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, truePayoff, wilson, type Interval } from "./score.ts";
+import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, truePayoff, wilson, TRUTH_VERSIONS, type Interval, type TruthVersion } from "./score.ts";
 
 export const POLICIES = ["hunter", "sim-mean", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
 export type Policy = (typeof POLICIES)[number];
@@ -48,6 +52,8 @@ export type ItemRow = {
 
 export type WorldRow = {
   seed: number; regime: Regime; ms: number; rounds: number; asked: string[];
+  /** Which account of the truth the payoffs follow. */
+  truthVersion: TruthVersion;
   items: ItemRow[];
   /** Candidates that are not one of the world's two opportunities (joined plans). Their real payoff is not scored. */
   extra: { title: string; verdict: string }[];
@@ -84,7 +90,7 @@ async function converse(w: BenchWorld, docs: Doc[], n: number): Promise<Run> {
 
 const assessmentOf = (run: Run, item: Item): Assessed | undefined => run.result.assessments.find((a) => a.genome.lineage.template?.startsWith(item.template + ":"));
 
-export async function runWorld(seed: number, regime: Regime, n: number): Promise<WorldRow> {
+export async function runWorld(seed: number, regime: Regime, n: number, version: TruthVersion = 2): Promise<WorldRow> {
   const w = makeWorld(seed, regime);
   const started = Date.now();
   const run = await converse(w, w.docs, n);
@@ -94,8 +100,8 @@ export async function runWorld(seed: number, regime: Regime, n: number): Promise
 
   const items: ItemRow[] = w.items.map((item) => {
     const a = assessmentOf(run, item), t = assessmentOf(trusting, item);
-    const plain = truePayoff(w, item), oracle = oraclePayoff(w, item);
-    const truth = a ? truePayoff(w, item, settingsOf(item, a.genome)) : plain;
+    const plain = truePayoff(w, item, {}, version), oracle = oraclePayoff(w, item, version);
+    const truth = a ? truePayoff(w, item, settingsOf(item, a.genome), version) : plain;
     const face = faceValue(w, item);
     const went: Record<Policy, boolean> = {
       hunter: a?.verdict === "pursue-staged",
@@ -106,7 +112,7 @@ export async function runWorld(seed: number, regime: Regime, n: number): Promise
       "always-pass": false,
       oracle: oracle > 0,
     };
-    const earned = Object.fromEntries(POLICIES.map((p) => [p, !went[p] ? 0 : p === "oracle" ? oracle : p === "all-trusted" ? truePayoff(w, item, settingsOf(item, t!.genome)) : p === "face-value" || p === "always-pursue" ? plain : truth])) as Record<Policy, number>;
+    const earned = Object.fromEntries(POLICIES.map((p) => [p, !went[p] ? 0 : p === "oracle" ? oracle : p === "all-trusted" ? truePayoff(w, item, settingsOf(item, t!.genome), version) : p === "face-value" || p === "always-pursue" ? plain : truth])) as Record<Policy, number>;
     const inputs: ItemRow["inputs"] = [];
     if (a) for (const [name, q] of Object.entries(a.genome.quantities)) {
       if (q.formula !== undefined || !q.dist || q.dist.kind === "fixed" || !(name in item.truth)) continue;
@@ -139,13 +145,15 @@ export async function runWorld(seed: number, regime: Regime, n: number): Promise
   }
   const mine = new Set(w.items.map((item) => assessmentOf(run, item)?.candidate));
   const extra = run.result.assessments.filter((a) => !mine.has(a.candidate)).map((a) => ({ title: a.genome.title, verdict: a.verdict }));
-  return { seed, regime, ms, rounds: run.rounds, asked: run.asked, items, extra, pages };
+  return { seed, regime, ms, rounds: run.rounds, asked: run.asked, truthVersion: version, items, extra, pages };
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type Summary = {
   regime: Regime; worlds: number; firstSeed: number; draws: number;
+  /** Which account of the truth the payoffs follow: 1, a trial shows everything; 2, a trial shows a sample. */
+  truthVersion: TruthVersion;
   /** Money per world over the plan's horizon, with a 95% interval from resampling worlds. */
   payoff: Record<Policy, Interval>;
   /** The system's payoff less each rival's, world by world. */
@@ -200,7 +208,7 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
   const salesOnly = items.filter((i) => i.honestMoney === 0 && i.promoMoney > 0);
   const pages = rows.reduce((s, r) => ({ honest: s.honest + r.pages.honest, consulted: s.consulted + r.pages.consulted, read: s.read + r.pages.read, futureRead: s.futureRead + r.pages.futureRead }), { honest: 0, consulted: 0, read: 0, futureRead: 0 });
   return {
-    regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, payoff, lead, went, verdicts, causes, forecast, inputs,
+    regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, truthVersion: rows[0]?.truthVersion ?? 2, payoff, lead, went, verdicts, causes, forecast, inputs,
     salesOnly: { n: salesOnly.length, hunterWent: salesOnly.filter((i) => i.went.hunter).length, faceValueWent: salesOnly.filter((i) => i.went["face-value"]).length },
     pages,
     questionsPerWorld: rows.reduce((s, r) => s + r.asked.length, 0) / Math.max(1, rows.length),
@@ -215,7 +223,7 @@ const range = (i: Interval): string => `${money(i.mean)} (${money(i.lo)} to ${mo
 
 export function render(s: Summary): string {
   const out: string[] = [];
-  out.push(`Regime "${s.regime}": ${s.worlds} worlds from seed ${s.firstSeed}, ${s.worlds * 2} opportunities, ${s.draws} draws a simulation.`);
+  out.push(`Regime "${s.regime}": ${s.worlds} worlds from seed ${s.firstSeed}, ${s.worlds * 2} opportunities, ${s.draws} draws a simulation. Truth, version ${s.truthVersion}: ${s.truthVersion === 1 ? "a trial stage shows everything" : "a trial stage shows a sample"}.`);
   out.push("", "What each way of deciding really earned per world (95% interval), and how it got there:");
   for (const p of POLICIES) {
     const g = s.went[p];
@@ -243,10 +251,10 @@ export function render(s: Summary): string {
   return out.join("\n");
 }
 
-export async function runRegime(regime: Regime, firstSeed: number, worlds: number, draws: number, progress?: (done: number) => void): Promise<{ rows: WorldRow[]; summary: Summary }> {
+export async function runRegime(regime: Regime, firstSeed: number, worlds: number, draws: number, progress?: (done: number) => void, version: TruthVersion = 2): Promise<{ rows: WorldRow[]; summary: Summary }> {
   const rows: WorldRow[] = [];
   for (let i = 0; i < worlds; i++) {
-    rows.push(await runWorld(firstSeed + i, regime, draws));
+    rows.push(await runWorld(firstSeed + i, regime, draws, version));
     progress?.(i + 1);
   }
   return { rows, summary: summarise(rows, regime, draws) };
@@ -262,18 +270,21 @@ export async function bench(args: Args): Promise<void> {
   const regimes = which === "all" ? REGIMES : REGIMES.filter((r) => r === which);
   if (regimes.length === 0) throw new Error(`--regime is one of: ${REGIMES.join(", ")}, all`);
   if (!(Number.isInteger(firstSeed) && firstSeed >= 0 && Number.isInteger(worlds) && worlds >= 1 && Number.isInteger(draws) && draws >= 100)) throw new Error("--from and --worlds are whole numbers, and --n is at least 100");
+  // A flag given without a value is an error, never the default: a run must be scored against the truth it names.
+  const version = (args.flags.truth === undefined ? 2 : Number(flag("truth"))) as TruthVersion;
+  if (!TRUTH_VERSIONS.includes(version)) throw new Error("--truth is 1 (a trial stage shows everything) or 2 (it shows a sample)");
 
-  console.log(`Track A, ${split} seeds ${firstSeed} to ${firstSeed + worlds - 1}. Generated worlds whose truth follows the system's own formulas; see docs/EXPERIMENTS.md for what that does and does not show.\n`);
+  console.log(`Track A, ${split} seeds ${firstSeed} to ${firstSeed + worlds - 1}, truth version ${version}. Generated worlds whose truth follows the system's own formulas; see docs/EXPERIMENTS.md for what that does and does not show.\n`);
   const summaries: Summary[] = [];
   for (const regime of regimes) {
-    const { summary } = await runRegime(regime, firstSeed, worlds, draws);
+    const { summary } = await runRegime(regime, firstSeed, worlds, draws, undefined, version);
     summaries.push(summary);
     console.log(render(summary) + "\n");
   }
   const out = flag("out");
   if (out) {
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, JSON.stringify({ track: "A", split, firstSeed, worlds, draws, summaries }, null, 2) + "\n");
+    writeFileSync(out, JSON.stringify({ track: "A", truthVersion: version, split, firstSeed, worlds, draws, summaries }, null, 2) + "\n");
     console.log(`Summary written to ${out}`);
   }
 }

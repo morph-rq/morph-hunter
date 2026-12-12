@@ -19,17 +19,26 @@ Working rules for whoever picks this up:
 2. Done. The reader stops recording misreadings as confirmed and stops deleting on ordinary sentences.
 3. Done. Forecasts keep their identity.
 4. Done. Yes-or-no evidence is read only from a plain statement about the subject, and it ages.
-5. Trial gates that see a noisy sample, in the product and, differently modelled, in the benchmark's truth; then a
-   second version of the benchmark with the first kept runnable.
+5. Done. A trial stage shows a sample, in the product and, modelled differently, in the benchmark's second truth
+   (`--truth 2`, the default; `--truth 1` is the first). Experiment E4.
 6. Follow a test through (detail in item 1 of the next list).
 7. A price that only a sales page backs falls back to the usual range instead of stopping the opportunity.
 8. Pooling of evidence with the usual range (detail in item 2 of the next list).
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
 10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for
-    unasked writes.
+    unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
+    asked how long a bookkeeping job takes them, though four or five hours would change the verdict
+    (`docs/LIMITATIONS.md`).
+
+Found by E4 and not in the list above: every world of the benchmark has a first stage that is short and costs a
+few hundred pounds, so a wrong start is always cheap and caution is never put to the test. The generator needs
+opportunities whose first stage is dear or cannot be undone (stock bought up front, a lease, a licence), as a third
+version with the first two kept runnable. Also unmeasured: a system that advises when to stop a trial, or reads its
+results; the world's person stops by their own rule (part of item 6).
 
 Items 1 to 4 change no benchmark number. Items 5 to 9 do: tune on development seeds only, confirm once on seeds from
-20,001.
+20,001. From item 5 on, every run is scored against the second truth unless it says otherwise; the records of E1 to
+E3 are of the first and are not comparable line for line with later ones.
 
 ## What the first benchmark said to fix (kept for its detail)
 

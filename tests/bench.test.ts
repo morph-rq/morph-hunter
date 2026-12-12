@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
-import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingChoices, truePayoff, wilson } from "../bench/score.ts";
-import { POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
+import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
+import { reviewMonths, simulate } from "../src/econ/simulate.ts";
+import { instantiate } from "../src/genome/templates.ts";
+import { bench, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
 import { ProfileStore } from "../src/profile/profile.ts";
 import { TEMPLATES } from "../src/genome/templates.ts";
 import { close } from "./helpers.ts";
@@ -74,6 +76,50 @@ test("someone who knows the truth never does worse than any fixed choice", () =>
   }
 });
 
+test("in the second account of the truth a trial is a sample: good things get dropped, bad ones kept, and nobody beats knowing", () => {
+  let goodDropped = 0, badKept = 0, good = 0, bad = 0;
+  const factors: number[] = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = makeWorld(seed, "dispersed");
+    factors.push(trialNoise(w));
+    assert.equal(trialNoise(w), trialNoise(makeWorld(seed, "harsh")), "how noisy a world's trials are does not depend on the regime");
+    for (const item of w.items) {
+      const stops = trialStops(w, item);
+      assert.deepEqual(stops, trialStops(w, item), "the same world plays its trial out the same way every time");
+      close(stops.reduce((a, x) => a + x.share, 0), 1, 1e-9);
+      const genome = instantiate(item.template, item.binding, "GBP", "bench");
+      const looks = lookMonths(genome.stages[0], genome.horizonMonths);
+      for (const x of stops) assert.ok(x.month === Infinity || looks.includes(x.month), `a stop at month ${x.month}`);
+
+      // The first account stops at the gate exactly when the truth fails it.
+      const first = truePayoff(w, item), whole = truePayoff(w, item, {}, 2);
+      const atFirstLook = stops.find((x) => x.month === looks[0])?.share ?? 0, never = stops.find((x) => x.month === Infinity)?.share ?? 0;
+      const passes = trialStopsExact(w, item);
+      if (passes) { good++; if (never < 0.98) goodDropped++; } else { bad++; if (atFirstLook < 0.98) badKept++; }
+      assert.ok(Number.isFinite(whole) && Number.isFinite(first));
+
+      // Knowing the truth is worth at least as much as any setting under either account, and no less than before.
+      const best = oraclePayoff(w, item, 2);
+      assert.ok(best >= oraclePayoff(w, item) - 1e-9);
+      for (const s of settingChoices(item)) assert.ok(best >= truePayoff(w, item, s, 2) - 1e-9, "a sampled trial cannot beat knowing");
+    }
+  }
+  assert.ok(good > 10 && bad > 10, `${good} worth going on with, ${bad} not`);
+  assert.ok(goodDropped / good > 0.2, `of ${good} things worth going on with, ${goodDropped} are sometimes dropped`);
+  assert.ok(badKept / bad > 0.2, `of ${bad} things not worth going on with, ${badKept} sometimes pass the first look`);
+  assert.ok(Math.min(...factors) >= 0.5 && Math.max(...factors) <= 2 && Math.max(...factors) / Math.min(...factors) > 2, "worlds differ in how noisy their trials are");
+  // The world's person looks every stage-length; the system assumes looks that double. The two are not the same model.
+  const stage = instantiate(makeWorld(1, "matched").items[0].template, makeWorld(1, "matched").items[0].binding, "GBP", "bench").stages[0];
+  assert.deepEqual(lookMonths(stage, 12), [2, 4, 6, 8, 10]);
+  assert.deepEqual(reviewMonths(stage, 12).map((r) => r.month), [2, 4, 8]);
+});
+
+/** Whether the truth itself passes the first gate: the first account's payoff differs from stopping at the gate. */
+function trialStopsExact(w: ReturnType<typeof makeWorld>, item: ReturnType<typeof makeWorld>["items"][number]): boolean {
+  const genome = instantiate(item.template, item.binding, "GBP", "bench");
+  return simulate(genome, trueContext(w), { n: 1, seed: 1, overrides: item.truth }).abandonedAt[0] === Infinity;
+}
+
 test("the spreadsheet rival passes when no page prints the price it needs, and believes a sales page", () => {
   let checkedMissing = false, checkedSales = false;
   for (let seed = 1; seed <= 200 && !(checkedMissing && checkedSales); seed++) {
@@ -134,7 +180,22 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
       }
     }
   }
+  // The run is scored against the second account of the truth unless the first is asked for. Which account it
+  // is changes what a decision earned, never the decision.
+  assert.equal(rows[0].truthVersion, 2);
+  const old = await runWorld(4, "matched", 300, 1);
+  assert.equal(old.truthVersion, 1);
+  assert.deepEqual(old.items.map((i) => [i.verdict, i.went]), rows[0].items.map((i) => [i.verdict, i.went]));
+  const w4 = makeWorld(4, "matched");
+  for (const [k, item] of w4.items.entries()) {
+    close(old.items[k].oracle, oraclePayoff(w4, item), 1e-9);
+    close(old.items[k].earned["always-pursue"], truePayoff(w4, item), 1e-9);
+    close(rows[0].items[k].earned["always-pursue"], truePayoff(w4, item, {}, 2), 1e-9);
+  }
   const s = summarise(rows.slice(0, 2), "matched", 300);
+  assert.equal(s.truthVersion, 2);
+  assert.match(render(s), /Truth, version 2: a trial stage shows a sample/);
+  assert.match(render(summarise([old], "matched", 300)), /Truth, version 1: a trial stage shows everything/);
   assert.equal(s.worlds, 2);
   assert.equal(s.payoff["always-pass"].mean, 0);
   assert.ok(s.payoff.oracle.mean >= s.payoff.hunter.mean);
@@ -150,4 +211,21 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   assert.match(text, /By the rule that decided/);
   assert.match(text, /must be 0/);
   assert.doesNotMatch(text, /NaN|undefined/);
+});
+
+test("the command scores against the truth it was asked for, and refuses one it does not know", async () => {
+  const lines: string[] = [], log = console.log;
+  const run = (flags: Record<string, string | true>) => bench({ command: "bench", rest: [], flags: { worlds: "1", n: "100", regime: "matched", ...flags } });
+  console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
+  try {
+    await run({ truth: "1" });
+    await run({});
+    await assert.rejects(run({ truth: true }), /--truth is 1 .* or 2/);
+    await assert.rejects(run({ truth: "3" }), /--truth is 1 .* or 2/);
+  } finally { console.log = log; }
+  const said = lines.join("\n");
+  assert.match(lines[0], /truth version 1\./);
+  assert.match(said, /Truth, version 1: a trial stage shows everything/);
+  assert.match(said, /truth version 2\./);
+  assert.match(said, /Truth, version 2: a trial stage shows a sample/);
 });

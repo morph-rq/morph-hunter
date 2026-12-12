@@ -4,10 +4,12 @@
 // or the network.
 
 import type { EconContext } from "../src/econ/simulate.ts";
-import { simulate } from "../src/econ/simulate.ts";
+import { gateCheck, quantityOrder, readingOf, simulate } from "../src/econ/simulate.ts";
+import { evaluate } from "../src/econ/expr.ts";
 import { distQuantile, type Dist } from "../src/econ/dist.ts";
 import { TEMPLATES, instantiate } from "../src/genome/templates.ts";
-import type { Genome } from "../src/genome/types.ts";
+import type { Genome, Stage } from "../src/genome/types.ts";
+import { PhiInv } from "../src/core/math.ts";
 import { makeRng, hashSeed } from "../src/core/rng.ts";
 import { mean, quantileSorted, sortedCopy } from "../src/core/util.ts";
 import type { BenchWorld, Item } from "./worlds.ts";
@@ -22,13 +24,122 @@ export function trueContext(w: BenchWorld): EconContext {
 function build(item: Item): Genome { return instantiate(item.template, item.binding, CURRENCY, "bench"); }
 
 /**
- * What taking the opportunity up would really be worth to this person, in present value over the plan's horizon,
- * with their own time priced in and the first stage's exit used when it shows the thing is not worth going on with.
- * `settings` are the choices that are the person's to make (how many people to contact a month).
+ * Which model of the truth a run is scored against.
+ * 1. The first stage shows the true value of everything, so a thing not worth going on with is always dropped at
+ *    the gate and a thing worth it never is. This is the benchmark as first published, kept runnable.
+ * 2. The first stage shows a sample. The person in the world counts what happened, takes it at face value, and
+ *    goes on or stops; they look again every stage-length. What going ahead pays is the average over the ways the
+ *    trial could have gone.
  */
-export function truePayoff(w: BenchWorld, item: Item, settings: Record<string, number> = {}): number {
+export type TruthVersion = 1 | 2;
+export const TRUTH_VERSIONS: TruthVersion[] = [1, 2];
+
+/** How many ways the trial could have gone are played out for each opportunity. */
+const TRIAL_RUNS = 400;
+
+/**
+ * How far this world's trials are from what an opportunity's template takes them to be: every reading's error is
+ * this many times the stated one, between half and double, as likely above as below. The system never sees it.
+ */
+export function trialNoise(w: BenchWorld): number {
+  return Math.exp((makeRng(hashSeed("trial-noise", w.seed)).next() * 2 - 1) * Math.LN2);
+}
+
+/** The months the person in the world looks at how it is going: when the stage ends, then every stage-length after. */
+export function lookMonths(stage: Stage, horizon: number): number[] {
+  const out: number[] = [];
+  if (!(stage.months > 0)) return [stage.from + stage.months];
+  for (let j = 1; stage.from + stage.months * j < horizon && out.length < 24; j++) out.push(stage.from + stage.months * j);
+  return out.length > 0 ? out : [stage.from + stage.months];
+}
+
+/** Successes in `tries` goes at rate `p`, from one uniform number. */
+function countFrom(u: number, tries: number, p: number): number {
+  if (tries <= 0 || p <= 0) return 0;
+  if (p >= 1) return tries;
+  if (tries > 1000) return Math.min(tries, Math.max(0, Math.round(tries * p + PhiInv(u) * Math.sqrt(tries * p * (1 - p)))));
+  let k = 0, pmf = Math.pow(1 - p, tries), cdf = pmf;
+  while (cdf < u && k < tries) { pmf *= ((tries - k) / (k + 1)) * (p / (1 - p)); k++; cdf += pmf; }
+  return k;
+}
+
+/**
+ * How the trial really goes for this person, played out many times: the share of times they stop at each look, and
+ * the share of times they never stop (month Infinity).
+ *
+ * This is the world's own account of a trial, and it is not the one the system assumes. The person counts real
+ * successes at their true rate, and reads each figure with this world's own error. They take the sample as it
+ * stands, with no weighing against what was believed before. A figure the stage cannot show is taken at the usual
+ * value for that kind of thing unless it is the person's own. They look again every stage-length, with everything
+ * seen so far.
+ */
+export function trialStops(w: BenchWorld, item: Item, settings: Record<string, number> = {}): { month: number; share: number }[] {
+  const genome = build(item), ctx = trueContext(w), noise = trialNoise(w);
+  const draft = TEMPLATES[item.template].build(item.binding, CURRENCY);
+  const adapted: Record<string, Dist> = {};
+  for (const r of draft.requirements) if (r.ifOwned && item.owned.includes(r.id)) for (const [name, change] of Object.entries(r.ifOwned)) if (change.dist) adapted[name] = change.dist;
+
+  // Every input as it really is, and as someone with only the usual figures would take it.
+  const real: Record<string, number> = {}, usual: Record<string, number> = {};
+  for (const [name, q] of Object.entries(genome.quantities)) {
+    if (q.formula !== undefined) continue;
+    const dist = adapted[name] ?? q.dist;
+    const middle = dist ? distQuantile(dist, 0.5) : undefined;
+    real[name] = item.truth[name] ?? settings[name] ?? middle ?? NaN;
+    usual[name] = q.userKnows || name in settings || dist?.kind === "fixed" || middle === undefined ? real[name] : middle;
+  }
+  const all: Record<string, number> = { hourly_value: ctx.hourlyValue, weekly_hours: ctx.weeklyHours ?? 40, liquid_capital: ctx.liquidCapital ?? 0, ...real };
+  for (const name of quantityOrder(genome)) { const f = genome.quantities[name].formula; if (f !== undefined) all[name] = evaluate(f, all); }
+
+  const stopped = new Float64Array(TRIAL_RUNS).fill(Infinity);
+  for (const stage of genome.stages) {
+    if (stage.pSuccess !== undefined) throw new Error(`stage "${stage.id}" passes by chance, which this account of the truth does not cover`);
+    if (stage.passIf === undefined) continue;
+    const holds = gateCheck(genome, stage, ctx, usual);
+    const read = Object.keys(real).map((name) => ({ name, reading: readingOf(stage, name) })).filter((x) => x.reading !== undefined && Number.isFinite(real[x.name]));
+    const looks = lookMonths(stage, genome.horizonMonths);
+    const rng = makeRng(hashSeed("trial", w.seed, item.label, stage.id));
+    for (let run = 0; run < TRIAL_RUNS; run++) {
+      const got: Record<string, number> = {}, drift: Record<string, number> = {};
+      let stop = Infinity;
+      for (const [j, month] of looks.entries()) {
+        const shown: Record<string, number> = {};
+        for (const { name, reading } of read) {
+          const u = rng.next();
+          if (reading!.kind === "binomial") {
+            const stated = typeof reading!.n === "number" ? reading!.n : evaluate(reading!.n, all);
+            const tries = Math.max(1, Math.round(stated / (noise * noise)));
+            got[name] = (got[name] ?? 0) + countFrom(u, tries, Math.min(1, Math.max(0, real[name])));
+            shown[name] = got[name] / (tries * (j + 1));
+          } else {
+            drift[name] = ((drift[name] ?? 0) * j + PhiInv(u)) / (j + 1);
+            const value = real[name] * (1 + reading!.relSd * noise * drift[name]);
+            shown[name] = real[name] >= 0 && value < 0 ? 0 : value;
+          }
+        }
+        // Every number is drawn whether or not the person has already stopped, so one setting's luck is another's.
+        if (stop === Infinity && !holds(shown)) stop = month;
+      }
+      if (stop < stopped[run]) stopped[run] = stop;
+    }
+  }
+  const shares = new Map<number, number>();
+  for (const m of stopped) shares.set(m, (shares.get(m) ?? 0) + 1 / TRIAL_RUNS);
+  return [...shares.entries()].map(([month, share]) => ({ month, share })).sort((a, b) => a.month - b.month);
+}
+
+/**
+ * What taking the opportunity up would really be worth to this person, in present value over the plan's horizon,
+ * with their own time priced in and the first stage's exit used when the trial says the thing is not worth going
+ * on with. `settings` are the choices that are the person's to make (how many people to contact a month).
+ */
+export function truePayoff(w: BenchWorld, item: Item, settings: Record<string, number> = {}, version: TruthVersion = 1): number {
   // Every input is fixed at its true value, so one draw is the whole answer.
-  return simulate(build(item), trueContext(w), { n: 1, seed: 1, overrides: { ...settings, ...item.truth } }).npv[0];
+  const genome = build(item), ctx = trueContext(w), overrides = { ...settings, ...item.truth };
+  if (version === 1) return simulate(genome, ctx, { n: 1, seed: 1, overrides }).npv[0];
+  let total = 0;
+  for (const { month, share } of trialStops(w, item, settings)) total += share * simulate(genome, ctx, { n: 1, seed: 1, overrides, stopAt: month }).npv[0];
+  return total;
 }
 
 /** Every combination of the opportunity's own settings, the default first. */
@@ -38,9 +149,18 @@ export function settingChoices(item: Item): Record<string, number>[] {
   return [{}, ...out];
 }
 
-/** The best that someone who knew the truth could do with this opportunity: the best setting, or leaving it alone. */
-export function oraclePayoff(w: BenchWorld, item: Item): number {
-  return Math.max(0, ...settingChoices(item).map((s) => truePayoff(w, item, s)));
+/**
+ * The best that someone who knew the truth could do with this opportunity: the best setting, or leaving it alone.
+ * In the second account of the truth they also need no trial to tell them when to stop, so they stop at whichever
+ * look is best, or never.
+ */
+export function oraclePayoff(w: BenchWorld, item: Item, version: TruthVersion = 1): number {
+  if (version === 1) return Math.max(0, ...settingChoices(item).map((s) => truePayoff(w, item, s)));
+  const genome = build(item), ctx = trueContext(w);
+  const months = [Infinity, ...genome.stages.filter((s) => s.passIf !== undefined).flatMap((s) => lookMonths(s, genome.horizonMonths))];
+  let best = 0;
+  for (const s of settingChoices(item)) for (const stopAt of months) best = Math.max(best, simulate(genome, ctx, { n: 1, seed: 1, overrides: { ...s, ...item.truth }, stopAt }).npv[0]);
+  return best;
 }
 
 /** The settings a plan the system assessed has fixed, where they are choices and not facts about the world. */

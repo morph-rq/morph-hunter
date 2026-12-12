@@ -92,6 +92,12 @@ property of the generator. Both E1 and E2 are recorded honestly and both are wea
 the verdict rule. `docs/EXPERIMENTS.md` mentioned that trying things is cheap here; it did not show these numbers and
 `docs/LIMITATIONS.md` did not say the product's own ranges rest on the same assumption.
 
+*Added 12 December 2026, after experiment E4.* With trials that show only a sample, in the product and in a second
+truth, a wrong go-ahead still costs about £550 to £640 and the plain rule still leads. Part of the paragraph above was
+wrong: the cheap wrong start comes from the first stage being short and cheap, which a noisy trial does not change;
+what a noisy trial costs is the good things it drops. "Caution cannot pay here" remains a property of worlds whose
+first stage costs a few hundred pounds, and the generator makes no other kind.
+
 This is also a fault in the product. Every range, every stake and every "the first stage shows it is worth
 continuing" forecast a person is shown assumes the trial tells them everything. For the demo's camera: mean £759 and a
 bad-case average of −£353 with the gate, £572 and −£1,446 without. A real trial is a small noisy sample.
@@ -278,7 +284,7 @@ seeds only, and are confirmed once on seeds from 20,001.
 | 2 | Misreadings recorded as confirmed; deletion on ordinary sentences | fixed 11 December 2026 for every sentence reproduced in 3.1: money owed, spent, lost, put away or paid out regularly, another person's money or trade, a trade denied or being learned, a thing sold or rented from someone, a decimal comma; only a short message that asks for it removes anything (`src/profile/extract.ts`, `asksToForget` in `src/session/session.ts`; tests in `profile`, `session`). Still a word-list reader, English only: see `docs/LIMITATIONS.md` |
 | 3 | Forecast identity collides | fixed 11 December 2026: a forecast belongs to an event (kind of opportunity, its title, the question); two opportunities of one kind have two; a different number later is a revision that keeps the earlier one; the outcome settles the event once and is scored once, by the last forecast before it or by the first (`src/learn/forecasts.ts`; tests in `learn`) |
 | 4 | Yes-or-no evidence by nearby words; never ages | fixed 11 December 2026: a sentence counts only when it states the thing plainly, about the subject, in the clause where the word stands; a question, a condition, a plan, a wish or a possibility is left unread; a denial counts only just before the word it denies, and "not delayed" is not read as "in force"; a question can name the setting it is asked about (`anyOf`); a yes-or-no claim now ages with a half-life of a year (`src/research/extract.ts`, `src/research/research.ts`; tests in `research`). Still a rule-based reader, English only |
-| 5 | Perfect-information trial gates, product and benchmark | open |
+| 5 | Perfect-information trial gates, product and benchmark | fixed 12 December 2026: a stage's gate is judged on a sample of what the stage shows, blended with what was believed and looked at again as more is seen (`Stage.readings`, `src/econ/simulate.ts`; tests in `econ`, `genome`, `pipeline`); the benchmark has a second account of the truth in which the person stops on a noisy sample read at face value, modelled apart from the product, with the first kept runnable as `--truth 1` (`bench/score.ts`; tests in `bench`). Experiment E4: the ranking did not move, and the suspicion in 2.3 that all-seeing trials explained the plain rule's lead is not borne out at this level of noise |
 | 6 | A test cannot be followed through | open |
 | 7 | Sales-only price stops the opportunity | open |
 | 8 | Pooling of evidence and the usual range | open |

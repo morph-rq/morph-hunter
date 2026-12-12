@@ -302,3 +302,100 @@ is why a rule that starts more often earns more, and it is an assumption of the 
 simulator, not a fact about opportunities. E1 and E2 stand as recorded and say little about how a careful rule would
 do where trials are noisy. Track A needs a second version in which the person in the truth stops on what a noisy
 trial shows them, modelled apart from the system's own gate; the first version stays runnable for comparison.
+
+### E4. A trial that shows a sample: the second truth, and the product that expects one (12 December 2026)
+
+- **Question.** E3 found that the benchmark's truth, like the product's simulator, let a short trial reveal every
+  long-run figure exactly, and the critique suspected that this was why a rule that starts more often earned more.
+  Does the ranking of E1 hold when a trial shows only a sample?
+- **What changed in the product** (commit `c8a01bf`, before any run below). A stage's gate is judged on what the
+  stage would show: so many tries, or a figure with a relative error, blended with what was believed, and looked at
+  again as more is seen. `docs/LIMITATIONS.md` says what in that is assumed.
+- **What changed in the benchmark.** A second account of the truth, `--truth 2`, now the default. The person in the
+  world runs the first stage and sees a sample of their own true figures. How noisy that sample is differs by
+  world, by a factor between a half and two that the system is never told. They take the sample at face value,
+  look every stage-length at everything seen so far, and stop the first time it fails the gate. A payoff is the
+  average over 400 ways the trial could have gone, the same 400 for every way of deciding. Someone who knew the
+  truth needs no trial, so the best possible payoff is the same under both accounts. The first account is unchanged
+  and stays runnable: `--truth 1`. The two are modelled apart on purpose: the product blends the sample with its
+  belief and looks at doubling intervals; the world does neither.
+- **Rule for reading.** As in E1: a difference counts only when the 95% bootstrap interval of the paired difference
+  excludes £0. Development seeds guide work and support no claim.
+- **Commands.** `node src/cli/main.ts bench --split dev --worlds 150 --truth 2` and the same with `--truth 1`.
+  Records: `bench/records/track-a-v2-dev-seeds-1-150.*` and `bench/records/track-a-v1-dev-seeds-1-150-after-fix-5.*`.
+- **A fault found while running it.** The command line dropped the value of `--truth`, so the first run "against
+  the first truth" was silently a second run against the second; the two outputs were identical, which is how it
+  was caught. The value is now kept, a missing value is an error, and a test holds both. That run was repeated.
+  Nothing else in the system or the benchmark was changed after reading these numbers.
+
+**What the sampled trial does in these worlds** (150 development worlds, 300 opportunities each setting; computed
+from `trialStops` in `bench/score.ts`):
+
+| Setting | Pass the gate on their true figures | Dropped all the same, on average | Fail it | Past the first look all the same | Never stopped | Mean loss of a loser who started, first and second truth |
+| --- | --- | --- | --- | --- | --- | --- |
+| Usual | 62 | 30% | 238 | 5% | 0.6% | −£549, −£555 |
+| Dispersed | 68 | 22% | 232 | 6% | 1.5% | −£551, −£564 |
+| Harsh | 20 | 37% | 280 | 3% | 0.6% | −£625, −£636 |
+
+**Payoff per world against the second truth**, pounds, 95% interval, then how many of 300 each went ahead on and
+how many of those lost money:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter` | 510 (144 to 1,067) · 42, 21 lost | 973 (294 to 2,066) · 45, 19 lost | 9 (−100 to 162) · 36, 30 lost |
+| `sim-mean` | 560 (149 to 1,133) · 86, 52 lost | 1,628 (636 to 2,914) · 96, 54 lost | −56 (−204 to 134) · 69, 61 lost |
+| `all-trusted` | 455 (80 to 1,007) · 47, 28 lost | 1,205 (313 to 2,454) · 63, 34 lost | −32 (−149 to 130) · 40, 34 lost |
+| `face-value` | 440 (17 to 1,015) · 96, 64 lost | 1,351 (556 to 2,328) · 98, 58 lost | −43 (−189 to 152) · 69, 61 lost |
+| `always-pursue` | −73 (−562 to 553) · 300, 257 lost | 670 (−145 to 1,649) · 300, 250 lost | −1,043 (−1,232 to −824) · 300, 289 lost |
+| `always-pass` | 0 | 0 | 0 |
+| `oracle` | 1,220 (634 to 2,009) · 51 | 2,119 (1,089 to 3,448) · 56 | 330 (80 to 710) · 12 |
+
+The system's payoff per world less each rival's (95% interval):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| less `sim-mean` | −50 (−294 to 99) | **−655 (−1,457 to −53)** | 66 (−65 to 155) |
+| less `all-trusted` | 55 (−27 to 147) | −232 (−887 to 139) | 42 (0 to 89) |
+| less `face-value` | 71 (−192 to 280) | −378 (−1,241 to 467) | 53 (−77 to 152) |
+| less `always-pursue` | **583 (231 to 883)** | 304 (−583 to 1,149) | **1,052 (874 to 1,211)** |
+| less `always-pass` | **510 (135 to 1,061)** | **973 (302 to 2,024)** | 9 (−100 to 163) |
+
+**The same product against the first truth**, to tell the product's change from the truth's:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter`, E1 and now | 577, 582 | 1,059, 1,054 | 30, 30 |
+| `sim-mean`, E1 and now | 648, 658 | 1,721, 1,743 | −36, −32 |
+| `sim-mean` went ahead on, E1 and now | 90, 86 | 102, 96 | 70, 69 |
+| `hunter` went ahead on, E1 and now | 42, 42 | 47, 45 | 36, 36 |
+| less `sim-mean`, now | −75 (−320 to 75) | **−689 (−1,497 to −86)** | 62 (−68 to 151) |
+| less `all-trusted`, now | 64 (−24 to 165) | −256 (−912 to 109) | 39 (−2 to 86) |
+
+**The system's stated ranges** for the payoff, against the second truth: the real payoff fell inside the 5% to 95%
+range 88%, 88% and 74% of the time (usual, dispersed, harsh; it should be 90%); against the first truth 90%, 89%
+and 76%, where the first version stood at 88%, 87% and 69%. The second truth's payoff is an average over trial
+luck and the stated range includes that luck, so the first pair of figures flatters the ranges a little.
+
+**Reading.**
+
+1. The ranking did not move. Against a truth with noisy trials the plain rule (go ahead when the simulated average
+   is above zero) still earns more than the system where people differ from the market, by £655 a world, and the
+   interval still excludes zero. Elsewhere nothing separates them, as before.
+2. The critique's suspicion is not borne out at this level of noise. A noisy trial here costs through the good
+   things it drops (22% to 37% of those that would pass on their true figures), not through wrong starts kept
+   alive: a loser who started still loses about £550 to £640, because the first stage is short and cheap and a bad
+   start is nearly always caught by the second look. Every rule that starts gave up £60 to £160 a world in the
+   usual and dispersed settings and about £20 in the harsh one; starting everything gave up £144, £185 and £52.
+3. The product's own change moved its decisions on 2 opportunities of 900 and its payoff by at most £5 a world. It
+   moved the plain rule more (11 fewer starts, slightly more earned), because that rule reads the simulated average
+   and the average now carries the chance of dropping a good thing.
+4. So the system's deficit is where E3 put it: an opportunity stopped because one number has only a sales page
+   behind it (£532 a world given up in the dispersed setting, second truth), and a test named that nothing follows
+   through (£123). Those are items 7 and 6 of the order of repair and are next.
+5. One result of E1 weakened: the system's lead over `all-trusted` in the harsh setting was 47 (7 to 93); it is now
+   39 (−2 to 86) against the first truth and 42 (0 to 89) against the second. It no longer counts.
+
+**What this cannot show.** Both accounts of a trial were written by the same hand in the same week. How noisy a
+real two-month trial is, and how a real person reads one, is not known here; the factor of a half to two was chosen
+before the runs and not tuned after. The world's person stops by their own rule whatever the system would advise;
+a system that advised when to stop, or read the trial's results itself, is not yet measured (item 6).

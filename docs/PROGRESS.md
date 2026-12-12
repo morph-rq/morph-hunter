@@ -3,6 +3,30 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A trial shows a sample (repair 5), and the benchmark's second truth
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **In the product.** A stage's gate used to read the true value of every input, as if two months of trying told a
+  person their long-run figures exactly. Now each template says how well its trial reads each input (so many
+  tries, or a figure with a relative error); the gate is judged on a sample blended with what was believed, and
+  looked at again after two, four and eight times the stage's length. The person's own figures are taken as known.
+  Good things are now sometimes dropped and bad ones sometimes kept, and every range, stake and forecast carries
+  that. Verified: `tests/econ.test.ts` (six tests, three of them shown to fail on the earlier simulator; one checks
+  the share stopped against the exact beta-binomial figure), `tests/genome.test.ts`, `tests/pipeline.test.ts`.
+- **In the benchmark.** A second account of the truth (`--truth 2`, the default): the person in the world stops on
+  a noisy sample read at face value, with a noise level per world that the system never sees. The first account
+  stays runnable (`--truth 1`). Verified: `tests/bench.test.ts`.
+- **What it showed** (E4 in `docs/EXPERIMENTS.md`, development seeds 1 to 150). The ranking did not move: the plain
+  rule still earns more than the system where people differ from the market (£655 a world, interval excludes
+  zero). A noisy trial costs through the good things it drops, not through wrong starts kept alive. The critique's
+  suspicion that all-seeing trials explained the plain rule's lead is not borne out at this level of noise. The
+  deficit is in the two branches E3 named, which repairs 6 and 7 address.
+- **A fault found on the way.** The command line dropped the value of `--truth`; two runs that should have differed
+  were identical, which is how it showed. Fixed, with a test; the run was repeated.
+- **Not asked any more, and should be:** the demonstration's person at £35 an hour is no longer asked how long a
+  bookkeeping job takes them (`docs/LIMITATIONS.md`). Left for repair 10, where the estimate itself is reworked.
+
 ## 2026-12-11. Repairs from the critique
 
 Branch `claude/review-and-refine`, pull request #2. Each repair has a test that fails on the first version.

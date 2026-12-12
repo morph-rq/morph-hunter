@@ -293,6 +293,8 @@ test("with no sources, nothing is presented as checked", async () => {
 test("command line: arguments, the demo, one-shot JSON, and the log check", () => {
   assert.deepEqual(parseArgs(["hunt", "I have", "£5", "--demo", "--workspace", "w1", "--seed=3"]), { command: "hunt", rest: ["I have", "£5"], flags: { demo: true, workspace: "w1", seed: "3" } });
   assert.equal(parseArgs([]).command, "help");
+  // Every benchmark option that takes a value keeps it: a run scored against another truth than the one asked for is a wrong record.
+  assert.deepEqual(parseArgs(["bench", "--split", "dev", "--worlds", "2", "--from", "7", "--n", "100", "--regime", "harsh", "--truth", "1", "--out", "x.json"]).flags, { split: "dev", worlds: "2", from: "7", n: "100", regime: "harsh", truth: "1", out: "x.json" });
 
   const home = tmp();
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env, MORPH_HUNTER_HOME: home } });

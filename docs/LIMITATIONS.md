@@ -31,10 +31,19 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 
 ## Found by the critique (`docs/CRITIQUE.md`), open until its section 9 says otherwise
 
-- **A trial is taken to reveal everything.** The simulator's stage gates decide on the true value of every input, so
-  every range, stake and first-stage forecast assumes a short trial tells the person their long-run figures exactly.
-  The benchmark's truth makes the same assumption, which makes a wrong start cheap there and both recorded runs weak
-  evidence about the verdict rule.
+- **What a trial shows is a declared guess.** A stage's gate is now judged on a sample, not on the truth: each
+  template says how well its trial reads each input (so many tries, or a figure with a relative error), and a stage
+  that says nothing gets a 30% reading of what it resolves. Those readings are assumptions written by hand; no real
+  trial has been compared with them. The belief after a trial is a straight-line blend of the range and the sample,
+  which is exact for the usual conjugate cases and poor for a belief with two humps: a gate on "any at all" over an
+  input that is either nothing or a lot never fires. An input the trial does not read stays at the middle of what
+  was believed, and the person's own figures (the hours a job takes them) are taken as known by the gate. The gate
+  is looked at again after two, four and eight times the stage's length, a schedule chosen, not measured.
+- **Both accounts of a trial are models.** The benchmark's second truth plays a trial out differently on purpose (a
+  noise factor per world that the system never sees, a person who takes the sample at face value and looks every
+  stage-length), so the system is not marked against its own arithmetic. Both are still written by the same hand,
+  and agreement between them says nothing about real trials. The first truth, where a trial shows everything, stays
+  runnable (`--truth 1`).
 - **The reader is still a list of words and patterns, English only.** The misreadings the critique reproduced are
   fixed and held by tests (a debt, a cost, a loss, a pension, another person's money or trade, a thing sold or rented
   from someone are no longer recorded; an ordinary sentence no longer deletes anything). What it reads it still marks
@@ -63,6 +72,11 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Some IPv6 forms that carry a private IPv4 address are classed as public.**
 - **Most audit findings change no verdict;** the value-of-information estimate has a floor above zero near a break-even
   payoff.
+- **A question worth asking can be missed.** For the demonstration's person at £35 an hour, the question about how
+  long a bookkeeping job takes them is no longer listed: its estimated worth falls just under the bar. An answer of
+  four or five hours, a few chances in a hundred under the assumed range, would turn the rejection into a staged
+  start worth about £1,000 to £3,000 by the product's own figures. The estimate sorts 1,500 draws into seven bins
+  and cannot see a thin tail. At £28 an hour the question is asked, and a test holds that case.
 
 ## Never exercised outside tests
 
