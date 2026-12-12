@@ -3,6 +3,34 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Hours are not money at risk (repair 9, experiment E11), and pull request 1 is merged
+
+Branch `claude/review-and-refine`, pull request #2, which now targets `main`. Pull request #1, the first version,
+was merged into `main` on the owner's word (merge commit `2f68fab`).
+
+- **The fault.** A billing rate was recorded as the confirmed worth of a spare hour, hours were priced at it and
+  added to the money a person was taken to be risking, and the evidence asked for went by that sum against
+  savings.
+- **A first version that was wrong.** The plan was committed before the run (`81b9344`). Its valuation rule
+  turned down plans that cannot lose a pound; the measurement showed it, the cause was found by reading draws, and
+  the record says **Wrong** (`98c817a`). The replacement was committed before it was measured (`87bdfc9`).
+- **The repair.** Each outcome is split into a part weighed against savings and a part only charged for; a
+  billing rate is the most a spare hour could be worth; the question is asked where it could decide; evidence
+  asked for goes by money against savings or hours against a year of spare hours; pay per hour is shown; a larger
+  setting passed over for want of evidence is named in the report and on the page.
+- **Verified.** 445 tests pass, the type check is clean. Three properties of the valuation are tested (never
+  below nothing where every outcome covers the hours; never falls when an outcome gets better; only money lost
+  can be ruin).
+- **Measured (development seeds 1 to 150, no claim).** Money earned per world against the record before: every
+  interval holds zero, with the point estimate below zero in two settings of three. Three of my predictions were
+  wrong, two of them on money. The largest fall is one opportunity where a larger setting now needs a second
+  source first.
+- **Found by it.** 17 opportunities that a short test used to stop now go ahead with no test proposed, 14 of them
+  real losers. The old bar asked for those tests for a wrong reason. The right reason is missing: a figure from
+  one source is believed too firmly when a check is weighed. That is the next repair (E12).
+- **Not shown.** That the repair helps anyone: the benchmark has nobody whose spare hour is worth less than their
+  rate. No model was run.
+
 ## 2026-12-12. A warning holds a go-ahead, or it is a note that says where it is counted (repair 10, experiment E10)
 
 Branch `claude/review-and-refine`, pull request #2.

@@ -1260,3 +1260,137 @@ new rule on the same twelve opportunities at four levels of capital: in 48 of 48
   where the person differs, −£2,500 and +£1,500 in the harsh one. After tests: −£3,000 to +£3,000, −£5,000 to
   +£8,000, −£2,000 to +£1,500.
 - If what is earned after tests falls by more than that, it is recorded, and (2) is looked at again on its merits.
+
+### E11, second step: result (12 December 2026)
+
+Code at `87bdfc9` (the rule), measured with `node bench/by-finding.ts` on development seeds 1 to 150 against the
+rows of `e58c4d8`, and again at the final code with the same verdicts and the same money in all 900 rows. Tables:
+`bench/records/track-a-v2-dev-seeds-1-150-hours-after-*.txt`. Full record:
+`bench/records/track-a-v2-dev-seeds-1-150-hours-apart.json`. The whole of repair 9 is compared here with the code
+before it, not the second step with the first.
+
+| | Usual | Person differs | Harsh |
+|---|---|---|---|
+| Go-aheads at the first verdict, before → after | 38 → 52 | 45 → 58 | 36 → 43 |
+| of those, lost money | 17 → 23 | 20 → 29 | 30 → 36 |
+| Earned at the first verdict | £80,390 → £82,686 | £143,482 → £117,788 | £1,633 → −£262 |
+| Go-aheads after tests | 53 → 60 | 60 → 71 | 43 → 50 |
+| Earned after tests by what went ahead (the tables' figure) | £123,971 → £124,027 | £252,882 → £214,699 | £11,696 → £9,086 |
+| Earned after tests, every test paid for | £118,487 → £119,218 | £248,861 → £211,651 | £7,328 → £5,050 |
+| Turned down for risk with the average above zero | 1 → 0 | 3 → 0 | 2 → 0 |
+| Evidence asked for: tier 0, 1, 2 (valued opportunities) | 113, 87, 67 → 226, 41, 0 | 106, 88, 70 → 222, 42, 0 | 111, 88, 68 → 226, 41, 0 |
+| Evidence asked for: more, less than before | 14, 141 | 12, 143 | 12, 141 |
+| Verdicts waiting on a second source or a test | 28 → 2 | 28 → 4 | 16 → 3 |
+| Opportunities with another verdict | 36 | 36 | 26 |
+
+The tables' "after tests" figure leaves out tests paid for on opportunities that were then turned down; the row
+under it counts them, and it is the one the benchmark record uses. The first measurement above quoted the tables'
+figure.
+
+Per world against the record before the repair (`…-warnings-count.json`), paired, 95% interval: at the first verdict
++£15 (−£68 to +£95), −£171 (−£745 to +£253), −£13 (−£42 to +£17); after tests +£5 (−£81 to +£113), −£248 (−£781 to
++£85), −£15 (−£41 to +£9). Every interval holds zero: **these seeds show no difference in money earned**, and the
+point estimate is below zero in two settings of three. Against the plain rule in the new record: at the first
+verdict +£17 (−£212 to +£145), −£580 (−£1,361 to +£2), +£57 (−£68 to +£144); with the tests taken, against the
+plain rule also given the tests, +£34 (£9 to £62), +£29 (£7 to £53), +£41 (£22 to £64).
+
+**The predictions.**
+
+- *No go-ahead is lost to the valuation.* Right. The go-aheads of `e58c4d8` that are not go-aheads at the first
+  verdict now (usual seeds 75, 82; person differs 21, 62, 78; harsh 75, 82, 118) all wait on evidence that (2) asks
+  for. The two lost go-aheads named in the first measurement are back (usual seed 71 goes ahead, worth to the
+  person £2,716 before the repair and £2,878 now; person differs seed 41 now goes ahead at once). I predicted 12 or
+  13 lost to (2) in each setting; it was 2, 3 and 3: **Wrong**, by a wide margin, in the harmless direction.
+- *Turned down for risk with the average above zero: no more than before.* Right: none, in any setting.
+- *Earned at the first verdict* inside −£1,000 to +£8,000 (usual): right, +£2,297. Inside −£3,000 to +£15,000
+  (person differs): **Wrong**, −£25,694. Inside −£2,500 to +£1,500 (harsh): right, −£1,895.
+- *Earned after tests* inside −£3,000 to +£3,000 (usual): right, +£731 (+£56 by the tables' figure). Inside −£5,000
+  to +£8,000 (person differs): **Wrong**, −£37,210 (−£38,183). Inside −£2,000 to +£1,500 (harsh): **Wrong**, −£2,278
+  (−£2,610).
+
+**Where the money moved.** Split by whether the verdict changed (every test paid for):
+
+| | Usual | Person differs | Harsh |
+|---|---|---|---|
+| Verdict changed: opportunities | 36 | 36 | 26 |
+| earned at first verdict, change | +£5,976 | +£8,242 | −£2,034 |
+| earned after tests, change | −£745 | +£3,961 | −£3,696 |
+| Verdict the same: opportunities | 264 | 264 | 274 |
+| earned at first verdict, change | −£3,680 | −£33,936 | +£139 |
+| earned after tests, change | +£1,476 | −£41,171 | +£1,418 |
+
+Two things I did not predict, and the plan said that a fall after tests means looking at (2) again on its merits.
+
+**1. The large fall where the person differs is one opportunity whose verdict did not change** (seed 127, a design
+service: go-ahead before and after; really worth £62,384 at 150 contacts a month and £26,964 at 60). The step that
+tries an opportunity's own settings took 150 before and takes none now. At 150 about 50 hours go in before the
+first chance to stop, 6.9% of a year of this person's spare hours, so (2) asks for a second source on the price,
+the verdict at that size would be "test first", and the step never takes a setting that lowers the verdict. The
+same happens on usual seed 25 (£4,453 → £773). The rule that keeps the go-ahead is older than this repair; what is
+new is that hours alone can now raise the evidence asked for. Across the three settings a larger setting was
+passed over on 11 opportunities, 6 of them go-aheads: the larger setting would really have earned more on 2
+(+£35,420 and +£3,680) and less on 4 (−£951, −£465, −£249, −£139). Six cases, one of them nine tenths of the sum:
+these seeds do not say whether the rule costs or saves money. The benchmark scores one setting for the whole plan,
+so it cannot see a plan that starts small and grows once the first stage has shown the price.
+
+**2. The lower bar sends ahead at once what a test used to stop.** 16, 16 and 10 opportunities became go-aheads at
+the first verdict; 8, 10 and 9 of them lose money. Most were "test first" before (13, 14, 8), there only because
+hours priced at a billing rate were a large share of small savings. Of those, 8, 7 and 3 passed their test before
+and now save its cost. The other 5, 7 and 5 were turned down by their test before: 14 of these 17 are real losers,
+and between them they are worth −£3,177, −£510 and −£3,052. Over all that moved from "test first" to a go-ahead,
+after tests: −£1,950, +£890, −£2,435.
+
+So the old bar was right about these for a wrong reason. Looking at the 17: in every one the system now proposes no
+test at all, although a short one exists and found the fault before (asking the price, in 12). In 6 of the 17 the
+price rests on one source, that source was a planted promotion, and the real price lies outside the range the
+system holds (usual seeds 47, 106, 125; person differs 93; harsh 47, 106). The 17, for whoever takes this up:
+usual 47 bookkeeping, 63 and 95 data analysis, 106 teaching, 125 design; person differs 5 van, 27 photography, 70
+data analysis, 85 teaching, 93 design, 129 and 142 boat; harsh 47 bookkeeping, 63 and 95 data analysis, 106
+teaching, 148 camera. The three that are really worth taking are usual 63 and person differs 5 and 70. The step
+that works out what a test is
+worth takes the range of a figure with one source as firmly as one two sources agree on, so a check that can only
+confirm the range looks worthless. The note beside these go-aheads says a single source "goes by what is at
+stake", and after this repair what is at stake is 27 hours and no money, which asks for nothing. The fault is not
+in how the stake is measured. It is that a figure from one source is believed too firmly when a cheap check is
+weighed, and the old bar hid that. This also weakens what E10 claimed for the single-source note: the mechanism
+that counts it (the evidence bar) now acts on 41 opportunities a setting where it acted on about 155.
+
+**What I decided, and why it is not tuning.**
+
+- (2) stays as built. I did not move its thresholds to get the tests back: that would restore a result by a rule
+  whose reason I hold to be wrong, fitted to these seeds.
+- The report said nothing about the larger setting it had looked at. That is a fault whatever the benchmark says,
+  so the step now tries every clearly better setting, best first, takes the best whose verdict is no lower, and
+  records the best one passed over with what it would add and what it would need (`Assessed.passedOver`, said in
+  the report and on the page; test on development world 127, which fails on `87bdfc9` because nothing is recorded
+  there). The advice itself is unchanged, and so are all 900 rows.
+- The single-source fault is the next repair (E12), with its own plan and predictions before any run.
+
+**Deviations from the plan of the first step, made while building it.**
+
+- The verdict waits on the worth of a spare hour only where the answer could be worth the wait (the chance that an
+  hour is worth less than the break-even, times half the worth at the least an hour could be worth, above the
+  materiality bar). The plan said every "no at the rate, yes if hours were free".
+- The break-even price of an hour is found by six halvings with a simulation each, to a sixty-fourth of the range.
+  It is not the same figure as "what it pays for each hour" in the report, and the report does not say why.
+- `EvidenceBar.outlay` (money staked plus hours at their price) was added for the sentence "for less than starting
+  would cost".
+- The headline counts a verdict that waits on the person as hinging on the person.
+- Where such an opportunity also has a test worth running, the question to the person comes first.
+- The reader takes a spare-hour worth only from "spare/free hour", "hour of my spare/free/own time", or "spare/free/
+  own time" with a price per hour.
+- A billing rate now gives the hourly value a range, so the existing value-of-asking machinery asks the spare-hour
+  question in most benchmark worlds, and it takes one of the four question slots of a round.
+- Wording: "about 1 hour", "Takes: 1 day", the question's reason.
+
+**What this run cannot show.** The benchmark's person answers the spare-hour question with the rate they charge,
+so nobody in it has a spare hour worth less than their rate: the case the repair exists for is not in the
+benchmark. The time thresholds of (2) are the money thresholds reused, a judgement with no data behind it, and no
+opportunity in the benchmark reaches the top tier any longer. The author of the benchmark wrote the system. No
+model was run.
+
+**State.** Repair 9 stands as built: hours are not weighed against savings, a billing rate is a ceiling on what a
+spare hour is worth, the question is asked where it could decide, and the report shows pay per hour. On development
+seeds it earns no more and no less than before that the data can show, with the point estimates below zero in two
+settings. It removed a wrong reason for testing and with it tests that were worth having; E12 is to give them back
+their right reason.

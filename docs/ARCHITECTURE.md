@@ -105,7 +105,9 @@ named scenarios. Common random numbers make comparisons between options low-nois
 Built: all of the above except named scenarios; stages with gates that stop a plan early.
 
 ### decision: choosing under uncertainty
-Certainty equivalent under CRRA utility on total wealth, CVaR and ruin constraints, first- and second-order stochastic
+Certainty equivalent under CRRA utility on total wealth (since E11 only the part of an outcome that is money lost
+or a gain left after hours is weighed that way; hours that no money pays for are charged at their price beside it,
+ADR 0006), CVaR and ruin constraints, first- and second-order stochastic
 dominance, a Pareto frontier instead of a weighted score, minimax regret across scenarios, shrunk fractional Kelly for
 sizing staged spend. `voi.ts` computes EVPI, per-quantity EVPPI and the EVSI of concrete experiments from one Monte
 Carlo sample. The choice set always includes the baseline.

@@ -61,7 +61,8 @@ export type ItemRow = {
   /** The tests run on the system's advice, what they cost, and where the system came out once their results were in. */
   follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent"; findings: string[] };
   /** The first conversation's own numbers: what going ahead is worth to this person, and the test it named. */
-  advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null };
+  /** `passedOver`: a setting that looked better and was not advised, with what it would truly have earned beside what the advised one earns. */
+  advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null; passedOver?: { to: number; gain: number; truth: number } };
   /** The audit findings that stood beside the first verdict, as "severity:audit", each once. */
   findings: string[];
   /** How much evidence the first verdict asked for (0, 1 or 2), and what it counted as at stake: money, and hours where they are counted apart. */
@@ -227,7 +228,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
       inputs,
       follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent", findings: standing(f) },
-      advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null },
+      advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null, ...(a?.passedOver ? { passedOver: { to: a.passedOver.to, gain: a.passedOver.gain, truth: truePayoff(w, item, { ...settingsOf(item, a.genome), [a.genome.levers!.find((l) => l.label === a.passedOver!.setting)!.quantity]: a.passedOver.to }, version) } } : {}) },
       findings: standing(a),
       bar: a ? { tier: a.bar.tier, stake: a.bar.stake, hours: a.bar.hours } : null,
     };

@@ -30,13 +30,16 @@ Working rules for whoever picks this up:
    a usual range and the pages are weighed by which is likelier wrong (`src/genome/pool.ts`). Experiment E7:
    ranges hold the truth as often as they say where people differ from the market, too often where they do not;
    money earned did not move; close-call tests more than doubled.
-9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
+9. Done (E11). Hours are kept apart from money at risk, a billing rate is a ceiling on the worth of a spare hour,
+   the worth is asked where it could decide, pay per hour is shown, and a larger setting passed over for want of
+   evidence is named. No difference in money earned on development seeds; two predictions wrong; the first
+   version of the valuation was wrong and was replaced.
 10. Partly done (E8): the estimate of what a test or a question is worth no longer rises out of noise, and a
     figure nobody gives gets its cheapest test and the figure to beat. Done (E9): a seller's figure is left out of
     an estimate that any better source gives; wins said against wins seen went from 52.5 to 49.5 against 35 in the
     usual setting. Done (E10): every warning holds a go-ahead in a way named for its kind, and what the numbers
     already count is a note; nothing in the benchmark moved, so it rests on unit tests. **Next, in this order:**
-    (a) repair 9 above. (b) Still open from "sources that
+    (a) E12, under "Next repair" below. (b) Still open from "sources that
     disagree", and smaller than it looked before E9 measured it: with three or more sources where one stands
     apart (11 opportunities on the development seeds), `World.estimate` widens the pooled range evenly and never
     asks which source is wrong. A weighing over which origins can all be right (each right with the reliability
@@ -57,6 +60,33 @@ Working rules for whoever picks this up:
     18 and 12 opportunities to 41, 32 and 26, cost £14 to £28 a world, and paid only where people really differ
     from the market. This is now the largest known leak in the followed arm, and it comes before item 9 if only
     one can be done.
+
+## Next repair: E12, a figure from one source and the worth of checking it
+
+Found by E11 (`docs/EXPERIMENTS.md`, "E11, second step: result", point 2). Where a go-ahead rests on a figure
+with one independent source, the step that works out what a test is worth takes the figure's range at face
+value, so a short check looks worthless and none is proposed. Until E11 the evidence bar asked for the check
+anyway, for a wrong reason. On development seeds 17 such checks had stopped 14 real losers.
+
+- Write the plan and the predictions in `docs/EXPERIMENTS.md` before any run. Keep the rows of the code before
+  the change (`node bench/by-finding.ts --regime <setting> --out <file>`) and compare with `--against <file>`.
+  The 17 opportunities are named by seed in the E11 result.
+- The repair belongs in the belief, not in a threshold: a range from one source of a given kind should carry the
+  chance that the source is wrong (the reliabilities in `POOLING`, `src/genome/pool.ts`, already say how often),
+  so that the worth of a check is worked out against that chance. Do not move the thresholds of the evidence bar
+  to get the tests back, and do not add a rule that the higher figure is the wrong one.
+- A test that fails on the code before, built from development world 47 (usual setting, bookkeeping).
+- Then the one confirmation run from seed 20,001 for repairs 5 to 10, 9 and this one together.
+
+Found by E11 and not in the list above:
+
+- "Go ahead small, and run this test to grow": the report names a larger setting that was passed over and what
+  it would need. Offering the test with the go-ahead needs the benchmark to run tests beside a go-ahead and to
+  score a setting that changes after the first stage (`bench/run.ts`, where tests are followed).
+- The benchmark needs people whose spare hour is worth less than the rate they charge (and some for whom it is
+  worth nothing), or it cannot show what repair 9 is for.
+- The tables of `bench/by-finding.ts` leave out tests paid for on opportunities then turned down in their
+  "after tests" total; its last line and the benchmark record count them. Make the table say which it shows.
 
 Found by E4 and not in the list above: every world of the benchmark has a first stage that is short and costs a
 few hundred pounds, so a wrong start is always cheap and caution is never put to the test. The generator needs

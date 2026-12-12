@@ -4,9 +4,11 @@ An agent for finding, checking and acting on economic opportunities, built on a 
 starts from what a person actually has, treats every opportunity as a model that can be run, does its arithmetic and
 its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
-**Status (11 December 2026): first run.** The path from a person's words to a checked report runs end to end, with
-349 tests and a first benchmark. It has not yet met a real language model, a real web search or a real outcome, and
-the first benchmark found that its rule for going ahead earns less than a plain one in two settings of three.
+**Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
+person's words to a checked report runs end to end, with 445 tests on the repair branch (349 on `main`) and a
+benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
+outcome, and the first benchmark found that its rule for going ahead earns less than a plain one in two settings
+of three.
 **`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security
 invariants that did not hold, a benchmark that shares the system's most important assumption, and how much of the
 brief is not built. `docs/PROGRESS.md` says what runs; `docs/LIMITATIONS.md` says what is not true yet;

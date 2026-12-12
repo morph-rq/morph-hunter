@@ -65,3 +65,20 @@ what they do:
 An audit cannot raise a warning that the table does not list. Tests: `tests/verify.test.ts`,
 `tests/pipeline.test.ts`, `tests/world.test.ts`. Measured in E10: no verdict of the benchmark's moved, so the
 revisit condition above can say nothing about these rules yet.
+
+## Amended 12 December 2026: what is at stake
+
+The evidence bar scaled with hours priced at the person's rate plus cash, as a share of savings. Since experiment
+E11 it takes the larger of two shares, each for the first stage only (what goes in before the first chance to
+stop): money that could be lost against savings, and hours against a year of the person's spare hours. From 5% a
+figure the verdict rests on needs a second independent source or a test of the person's own; above 20% it needs
+both kinds. The two pairs of thresholds are the same by judgement, not by measurement.
+
+A consequence, measured: far fewer opportunities are asked for a second source (41 of 300 on development seeds,
+from about 155), and tests the bar used to force are no longer run. Most of the opportunities those tests turned
+down were real losers. The bar had asked for them for a wrong reason, and it is not the mechanism that should: the
+worth of checking a figure from one source belongs to the value-of-information step, which today believes such a
+figure too firmly (`docs/NEXT_ACTIONS.md`, E12). The thresholds were not moved to hide this.
+
+Where an opportunity's larger setting would raise the bar and so lower the verdict, the smaller setting is advised
+and the larger one is named with what it would need.

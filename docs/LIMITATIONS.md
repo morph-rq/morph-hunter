@@ -102,7 +102,27 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   The report says so in words, and the simulation still draws from the single range.
 - **A source is believed at most 98%,** however many independent ones agree, and a person's own measurement of a
   share whose belief came from this pooling is carried on as a list of points, not as a fitted shape.
-- **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
+- **A figure from one source is believed as firmly as one two sources agree on when a cheap check is weighed.**
+  Found by E11: on development seeds 17 opportunities that a short test used to stop now go ahead at once with no
+  test proposed, 14 of them real losers; in 6 the price came from one planted promotion and the real price lies
+  outside the range held. The old evidence bar caught them for a wrong reason (hours priced against savings).
+  Next repair, E12.
+- **How many hours are "much" is a judgement.** The evidence asked for rises at 5% and at 20% of a year of the
+  person's spare hours, the same thresholds as for money against savings, with no data behind either. No
+  opportunity in the benchmark reaches the higher one any longer.
+- **A larger setting that would need more evidence is named, not offered.** The report says what it would add and
+  what it would need; it does not yet say "go ahead small, and run this test to grow", and the benchmark, which
+  scores one setting for the whole plan and runs tests only on "test first" verdicts, could not credit it. On
+  development seeds the larger setting would really have earned more on 2 of 6 go-aheads (one of them £35,420
+  more) and less on 4.
+- **The worth of a spare hour is one number.** The first hour of a week and the fortieth are priced alike; an
+  answer of "nothing" may not be read; the break-even price of an hour is found to a sixty-fourth of the range
+  and assumes worth falls as the price rises; the report's pay per hour and that break-even are different figures
+  and the report does not say why. An hourly figure in a log written before 12 December 2026 is now read as a
+  billing rate. The demonstration never answers the question. Nobody in the benchmark has a spare hour worth less
+  than their rate, so the repair's own case is untested there.
+- **"Too small to matter" still turns down things worth taking** (4, 3 and 0 of 15, 15 and 12 on development
+  seeds).
 - **Two opportunities with the same kind, title and question would still share a forecast.** The title is what the
   person sees, so they could not tell the two apart either; no case of it is known. A revised forecast is scored by
   its last number before the outcome; the score on first numbers is kept (`score(…, "first")`) but not yet shown.
