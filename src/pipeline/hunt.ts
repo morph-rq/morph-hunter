@@ -17,7 +17,7 @@ import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess
 import type { Assessment, Verdict } from "../verify/types.ts";
 import { simulate, type SimOptions } from "../econ/simulate.ts";
 import { distQuantile } from "../econ/dist.ts";
-import { evppi } from "../decision/voi.ts";
+import { clearOf, evppiEstimate } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
 import { mean, quantile } from "../core/util.ts";
 import { Answers, answerKey } from "./answers.ts";
@@ -295,8 +295,11 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
     const zero = new Float64Array(a.sim!.n);
     for (const [name, q] of Object.entries(a.genome.quantities)) {
       if (!q.userKnows || q.formula !== undefined || q.basis === "user" || q.basis === "tested" || !q.dist || q.dist.kind === "fixed") continue;
-      const worth = evppi([a.sim!.npv, zero], a.sim!.inputs[name]);
-      if (worth <= bar) continue;
+      // The worth is an estimate from the simulation's own draws. A question is put only when it is above the bar
+      // and cannot be put down to noise: a figure the payoff does not read scores above zero in about half of runs.
+      const known = evppiEstimate([a.sim!.npv, zero], a.sim!.inputs[name]);
+      if (!clearOf(known, bar)) continue;
+      const worth = known.value;
       const key = answerKey(a.genome, name);
       const same = optional.find((o) => o.id === `input:${key}`);
       if (same) { same.worth = (same.worth ?? 0) + worth; same.bearsOn.push(a.genome.title); continue; }

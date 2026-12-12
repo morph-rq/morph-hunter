@@ -146,7 +146,6 @@ test("with no sources there is nothing to stand on, and it says so instead of gu
   assert.equal(r.nothing, named.length === 0);
   const said = r.steps.find((s) => s.id === "choose")!.detail;
   assert.ok(!/worth running/.test(said), `no test is called worth running when its worth was never worked out: ${said}`);
-  console.log(said, r.assessments.map((a) => [a.genome.title, a.verdict, a.cause, a.reasons.join(" | ")]));
   assert.ok(!r.assessments.some((a) => a.genome.title.includes("Quarterly")), "no development was read, so none is acted on");
 });
 

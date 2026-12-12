@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { certaintyEquivalent, expectedShortfall, dominates, kellyFraction, shrunkKelly, regret, paretoFront } from "../src/decision/utility.ts";
-import { evpi, evppi, evppiEstimate, evsi, knowledgeGradient, binomialQuantile, binsFor } from "../src/decision/voi.ts";
+import { binomialQuantile, binsFor, clearOf, evpi, evppi, evppiEstimate, evsi, knowledgeGradient } from "../src/decision/voi.ts";
 import { sampleColumn } from "../src/econ/dist.ts";
 import { mean, variance } from "../src/core/util.ts";
 import { close } from "./helpers.ts";
@@ -132,6 +132,25 @@ test("evppi: an input the payoff does not read is worth about nothing, also at a
   }
   const exact = 600 / Math.sqrt(2 * Math.PI);
   assert.ok(learnt / runs > 0.92 * exact && learnt / runs < 1.03 * exact, `${learnt / runs} against ${exact}`);
+});
+
+test("a figure the payoff does not read is not worth a question, and one it does read is", () => {
+  // With no bar to clear (nothing yet worth doing, and an hour counted as free), "is knowing it worth more than
+  // nothing?" was true whenever the estimate came out above zero, which noise alone does in about half of runs.
+  const n = 1000, runs = 100;
+  let above = 0, asked = 0, needed = 0;
+  for (let seed = 1; seed <= runs; seed++) {
+    const pay = sampleColumn({ kind: "normal", mean: 0, sd: 2000 }, n, seed, "pay");
+    const unread = sampleColumn({ kind: "lognormal", p10: 0.5, p90: 2 }, n, seed, "unread");
+    const e = evppiEstimate([pay, new Float64Array(n)], unread);
+    if (e.value > 0) above++;
+    if (clearOf(e)) asked++;
+    const a = sampleColumn({ kind: "normal", mean: 0, sd: 600 }, n, seed, "a"), b = sampleColumn({ kind: "normal", mean: 0, sd: 1900 }, n, seed, "b");
+    if (clearOf(evppiEstimate([Float64Array.from(a, (v, i) => v + b[i]), new Float64Array(n)], a), 30)) needed++;
+  }
+  assert.ok(above >= 30, `the estimate alone is above zero in ${above} runs of ${runs}`);
+  assert.ok(asked <= 15, `asked in ${asked} runs of ${runs}`);
+  assert.ok(needed >= 97, `a figure worth about 240 cleared a bar of 30 in ${needed} runs of ${runs}`);
 });
 
 test("evsi: grows with the sample, never exceeds perfect information on the input", () => {

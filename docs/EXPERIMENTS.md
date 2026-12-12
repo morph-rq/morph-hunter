@@ -744,3 +744,83 @@ It also cannot show that the three-case weighing is right, for the reason in poi
 honest-looking page that is wrong, and a usual range that does not apply. Both are in `docs/NEXT_ACTIONS.md`.
 Development seeds only: the confirmation on fresh seeds (from 20,001) comes after repair 9, once, for repairs 5
 to 9 together.
+
+### E8. Where the money went: a missing figure, and a worth that rose out of noise (12 December 2026)
+
+Repair 10 of the critique, the part about what a test or a question is worth. Development seeds 1 to 150, all
+three settings, the record of E7 against this commit on the same worlds
+(`bench/records/track-a-v2-dev-seeds-1-150-first-figure.json`). Nothing here is a claim: these are the seeds the
+work was done on.
+
+**What I looked at first.** Before changing anything I followed the money in the usual setting, with the advice
+taken to the end. Someone who knew the truth earned £183,000 over the 150 worlds; the system £94,700. Of what was
+left, the two largest parts were the opportunities it did go ahead on (£39,700 between what it earned there and
+the most that could be earned there), and **25 opportunities it gave no verdict on because one figure was missing:
+£33,800, 7 of them worth taking**. Close-call tests, which E7 named as the largest leak, cost £4,200. Three things
+were then measured apart:
+
+1. *The estimate of what a test is worth had a floor.* It sorts the draws by the input, picks the better option in
+   each bin and scores the pick on the same draws, so it finds a gain in pure noise. For an input the payoff does
+   not read at all, with 1,000 draws and a payoff spread of £2,000, it reported £49 on average and more than £30
+   in 85 runs of 100.
+2. *That floor was not what named the close-call tests.* The 41 tests named in the usual setting each had a stated
+   worth of £100 to £256, well above the floor; 38 of them ended in a no. Their worth is over-stated for another
+   reason: the system says it will win more often than it does (it expected 52 winners among 267 forecasts and saw
+   35; where a sales page was present, 21 expected and 8 seen). At the true inputs its own model agrees with the
+   truth, and each input's range holds the truth at least as often as it says. The gap is widest where a sales
+   page is among the sources, which points at how sources that disagree are pooled. That is a guess until it is
+   tested, and it is the next repair, not this one.
+3. *A missing figure ended the conversation.* With no price on any honest page the system said "not enough
+   evidence" and stopped, although every template names a cheap test that measures exactly that figure.
+
+**What changed.**
+
+- A figure nobody gives now gets the cheapest planned test that measures it, as a "test first" verdict (cause
+  `open-input:test`). No worth is put on that test, because there is no figure to start from, and the report says
+  so. Where one money figure is missing it also gives the figure the opportunity has to beat: "expected to beat
+  doing nothing only if the price per job comes to more than about £420". A figure the person may know is still
+  asked of them first.
+- The estimate is cross-fitted: the better option is picked on half of each bin and scored on the other half. For
+  the input nobody reads it now averages £8 to £17 instead of £49. It also carries a standard error, and a test
+  counts as worth running only when its worth less its cost is more than that error.
+- A question to the person is put only when its worth is above the bar and more than its own error above nothing.
+  With nothing yet worth doing the bar is zero, and for an input the payoff does not read the estimate came out
+  above zero in 162 runs of 400. It comes out above its own error in 39.
+- The search for the break-even figure made a hunt three times slower (548 to 1,509 ms a world), nearly all of it
+  drawing the same columns again. Drawn columns are now kept and handed out as copies; a hunt takes 265 ms a world
+  and the results are identical to the digit.
+
+**Result, later run less earlier run on the same worlds, £ a world (95% interval).**
+
+| | Usual | People differ | Harsh |
+| --- | --- | --- | --- |
+| System, first verdict | −1 (−10 to 7) | −3 (−9 to 0) | −1 (−13 to 11) |
+| System, advice followed | **+138 (8 to 329)** | +8 (−13 to 43) | +8 (−16 to 39) |
+| Plain rule, same tests followed | +122 (−11 to 329) | −4 (−29 to 35) | +2 (−22 to 34) |
+| Followed: went ahead on, of which worth taking | 53 → 58, 28 → 33 of 51 | 65 → 67, 35 → 36 of 56 | 44 → 48, 8 → 11 of 12 |
+| Opportunities tested, cost a world | 63 → 79, £44 → £48 | 59 → 71, £33 → £38 | 41 → 64, £25 → £37 |
+| Tests for a missing figure: run, then gone ahead on (lost) | 25, 5 (0) | 19, 1 (0) | 25, 3 (0) |
+| The same: cost, and earned after cost | £14, +£130 | £10, +£5 | £13, +£7 |
+| Close-call tests: run, cost | 41 → 32, £28 → £21 | 32 → 25, £17 → £11 | 26 → 23, £14 → £13 |
+| Questions to the person, a world | 1.39 → 1.25 | 1.41 → 1.36 | 1.33 → 1.24 |
+
+**Reading.**
+
+1. The gain is the missing figure, and only in the usual setting is it clear of zero. Five opportunities there got
+   a price from the test, cleared, and all five paid: £130 a world after the £14 a world that the 25 tests cost.
+   In the other two settings the tests found little worth taking and about paid for themselves.
+2. It rests on five opportunities. The interval's lower end is £8. One fewer and it would include zero.
+3. The plain rule gained almost as much, because it is given the same test results. **What earned the money is
+   naming the test, not anything about how the system reads the result.**
+4. Close-call tests fell by about a fifth and still nearly all end in a no (in the usual setting 32 run, 4 worth
+   taking, 1 gone ahead on, and that one lost). The noise rule removed the ones that were noise; the rest come
+   from the over-stated chance of winning in point 2 above.
+5. The first verdict did not move, as it should not: a test not yet run earns nothing.
+
+**What this cannot show.** I wrote the generator, and I know two things about it that bear on this result. It
+leaves an opportunity without any honest price page about one time in ten, by a rule I chose. And its person, sent
+to "collect ten comparable listings", always comes back with a figure near the truth. In the world, a price that no
+search finds may be one that ten listings cannot be found for either, and then the test costs its hours and returns
+nothing. The benchmark has no such case. The standard error is that of the simulation's draws and says nothing of
+whether the model is right. Development seeds only: the confirmation on fresh seeds (from 20,001) comes once, after
+the remaining repairs.

@@ -122,11 +122,26 @@ export function relativeSpread(d: Dist): number {
 
 /** n draws, stratified, reproducible from (seed, label). */
 export function sampleColumn(d: Dist, n: number, seed: number, label: string): Float64Array {
+  if (d.kind === "fixed") return new Float64Array(n).fill(d.value);
+  // The same belief, size, seed and label always give the same column, and the inverse of a beta is slow. A search
+  // that simulates one opportunity many times with one input changed (a break-even figure, a stress test) would
+  // draw every other column again each time. Each caller gets its own copy, so nothing it does reaches the next.
+  const key = `${n}|${seed}|${label}|${JSON.stringify(d)}`;
+  const kept = COLUMNS.get(key);
+  if (kept) {
+    COLUMNS.delete(key);
+    COLUMNS.set(key, kept);
+    return kept.slice();
+  }
   const u = stratifiedUniforms(n, seed, label);
-  if (d.kind === "fixed") return u.fill(d.value);
   for (let i = 0; i < n; i++) u[i] = distQuantile(d, u[i]);
-  return u;
+  COLUMNS.set(key, u);
+  if (COLUMNS.size > COLUMNS_KEPT) COLUMNS.delete(COLUMNS.keys().next().value!);
+  return u.slice();
 }
+
+const COLUMNS = new Map<string, Float64Array>();
+const COLUMNS_KEPT = 256;
 
 /** A rate believed to be about `mean`, held with the weight of `n` observations. */
 export function rate(mean: number, n: number): Dist {

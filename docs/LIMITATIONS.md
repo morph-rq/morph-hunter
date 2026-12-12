@@ -111,8 +111,18 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever
   the sign or the sentence.
 - **Some IPv6 forms that carry a private IPv4 address are classed as public.**
-- **Most audit findings change no verdict;** the value-of-information estimate has a floor above zero near a break-even
-  payoff.
+- **Most audit findings change no verdict.**
+- **What a test is worth is an estimate with noise, and the rule for it is one standard error.** The estimate no
+  longer finds worth in pure noise on average (E8), but one run in ten still puts an input nobody reads above its
+  own error. The error is that of the simulation's draws; it says nothing of whether the model is right.
+- **The chance of winning is over-stated.** In the benchmark's usual setting the system expected 52 winners among
+  267 forecasts and saw 35; where a sales page was among the sources, 21 and 8 (E8). Tests named on a close call
+  therefore still mostly end in a no. The suspected cause, how sources that disagree are pooled, is not yet tested.
+- **A test for a missing figure has no worth put on it, and may return nothing.** When no source gives a price the
+  system names the cheapest planned test that measures it and the figure the idea has to beat. It cannot say what
+  the test is worth, and it assumes the test comes back with a figure. A price no search finds may be one that ten
+  listings cannot be found for either. The break-even figure is worked out only when exactly one money figure is
+  missing. The report still files such an opportunity under "test first".
 - **A question worth asking can be missed.** For the demonstration's person at £35 an hour, the question about how
   long a bookkeeping job takes them is no longer listed: its estimated worth falls just under the bar. An answer of
   four or five hours, a few chances in a hundred under the assumed range, would turn the rejection into a staged

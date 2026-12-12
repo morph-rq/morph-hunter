@@ -31,8 +31,16 @@ Working rules for whoever picks this up:
    ranges hold the truth as often as they say where people differ from the market, too often where they do not;
    money earned did not move; close-call tests more than doubled.
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
-10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for
-    unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
+10. Partly done (E8): the estimate of what a test or a question is worth no longer rises out of noise, and a
+    figure nobody gives gets its cheapest test and the figure to beat. **Next, in this order:** (a) sources that
+    disagree. `World.estimate` widens the pooled range evenly when reports disagree and never asks which source is
+    wrong. Replace that with a weighing over which origins are right (each right with the reliability of its
+    kind; a report from a wrong origin spread widely around the rest), and report the quantiles of the mixture.
+    Write the test first; say in the write-up that the benchmark's author knows it plants dressed-up pages; judge
+    it by wins said against wins seen (52 against 35 in the usual setting) and by the `hunter-follow` arm.
+    (b) findings that count or go, number checking with sign and unit, IPv6 forms, undo for unasked writes.
+    What follows is the earlier note, kept for its figures. Value-of-information bias, findings that count or go,
+    number checking with sign and unit, IPv6 forms, undo for unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
     asked how long a bookkeeping job takes them, though four or five hours would change the verdict
     (`docs/LIMITATIONS.md`). And from E5: a test asked for on a close call cost £6 to £9 a world and led to going
     ahead on 3 of 45 opportunities; the estimate should come down near break-even and should count the test's
@@ -48,6 +56,18 @@ opportunities whose first stage is dear or cannot be undone (stock bought up fro
 version with the first two kept runnable. Also unmeasured: a system that advises when to stop a trial, or reads its
 results; the world's person stops by their own rule. The days a test takes are free in the benchmark, and the
 template for buying and reselling offers no test of the buying price.
+
+Found by E8 and not in the list above:
+
+- The benchmark's person always comes back from "collect ten comparable listings" with a figure near the truth.
+  Add worlds where a price no page gives cannot be found by the test either (the test costs its hours and returns
+  nothing), so that naming a test for a missing figure can lose.
+- `too-small` turned down 7 opportunities worth taking of 13 in the usual setting. Look at what the rule compares.
+- Where people differ from the market, 4 of 10 opportunities turned down after one test on a stressed case were
+  worth taking: one unlucky result ends it. A second look, or a result weighed with the prior instead of replacing
+  it, may be worth its cost there.
+- The largest sum left on the table is on opportunities the system does go ahead on (£39,700 of £88,000 in the
+  usual setting, measured before this repair). Find out whether it stops them too early or stakes too little.
 
 Found by E7 and not in the list above:
 

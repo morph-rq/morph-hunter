@@ -84,6 +84,13 @@ export function evppiEstimate(nb: ArrayLike<number>[], x: ArrayLike<number>, bin
   return e.value <= all ? e : { value: all, se: e.se };
 }
 
+/**
+ * Whether something is worth asking about: its estimated worth is above the bar, and above nothing by more than
+ * the estimate's own noise. The bar is the price of asking and is compared with the estimate as it stands; the
+ * noise decides only whether there is anything there at all.
+ */
+export const clearOf = (e: Estimate, bar = 0): boolean => e.value > bar && e.value > e.se;
+
 /** Number of successes in `trials` attempts at rate p, from one uniform (inverse cumulative distribution). */
 export function binomialQuantile(u: number, trials: number, p: number): number {
   if (p <= 0) return 0;

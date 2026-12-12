@@ -56,6 +56,23 @@ test("expr: rejects what it does not know", () => {
   assert.deepEqual(dependencies("a * b + min(a, c) + t").sort(), ["a", "b", "c", "t"]);
 });
 
+test("dist: a column drawn twice is the same column, and a caller's changes to one do not reach the next", () => {
+  // Columns are kept between calls because the inverse of a beta is slow. What a caller gets is its own copy.
+  const d = { kind: "beta", a: 3, b: 9 } as const;
+  const first = sampleColumn(d, 500, 7, "share");
+  const kept = Array.from(first);
+  first.fill(-1);
+  assert.deepEqual(Array.from(sampleColumn(d, 500, 7, "share")), kept);
+  assert.notDeepEqual(Array.from(sampleColumn(d, 500, 8, "share")), kept, "another seed is another column");
+  assert.notDeepEqual(Array.from(sampleColumn(d, 500, 7, "other")), kept, "another label is another column");
+  assert.notDeepEqual(Array.from(sampleColumn({ kind: "beta", a: 3, b: 10 }, 500, 7, "share")), kept, "another belief is another column");
+  const fixed = sampleColumn({ kind: "fixed", value: 4 }, 3, 1, "f");
+  assert.deepEqual(Array.from(fixed), [4, 4, 4]);
+  // More columns than are kept: the oldest is dropped and drawn again, to the same values.
+  for (let i = 0; i < 300; i++) sampleColumn({ kind: "uniform", min: 0, max: 1 + i }, 10, 1, "u");
+  assert.deepEqual(Array.from(sampleColumn(d, 500, 7, "share")), kept);
+});
+
 test("dist: quantiles and means match closed forms", () => {
   const cases: Dist[] = [
     { kind: "uniform", min: 2, max: 6 },

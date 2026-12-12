@@ -3,6 +3,37 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A missing figure gets a test; worth is told from noise (repair 10, first part)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **How it was found.** By following the money on the development worlds before changing anything (E8 in
+  `docs/EXPERIMENTS.md`). The largest sum the system gave no verdict on was 25 opportunities in 300 with one figure
+  missing, 7 of them worth taking.
+- **In the product.** An opportunity with one figure nobody gives is no longer "not enough evidence" and nothing
+  more: the cheapest planned test that measures the figure is named, no worth is claimed for it, and where one
+  money figure is missing the report gives the figure the idea has to beat. A figure the person may know is asked
+  of them first, as before. The estimate of what a test or a question is worth is cross-fitted and carries a
+  standard error; a test counts as worth running only when its worth less its cost is more than that error, and a
+  question is put only when its worth is above the bar and above its own error. The summary and the report's
+  headline never call a test with no worth on it "worth running". Verified: `tests/verify.test.ts` (two tests),
+  `tests/decision.test.ts` (two), `tests/report.test.ts`, `tests/pipeline.test.ts`, `tests/econ.test.ts`. The
+  verify and decision tests fail on the commit before.
+- **Speed.** The break-even search made a hunt three times slower. Drawn columns are now kept and handed out as
+  copies (`sampleColumn`), and a benchmark world takes 265 ms where it took 548 ms before the repair. The results
+  with and without the kept columns are identical. Verified: `tests/econ.test.ts`, and a 12-world run compared
+  field by field.
+- **What it showed** (E8, development seeds 1 to 150, against the record of E7 on the same worlds). With the advice
+  followed to the end the system earned £138 a world more in the usual setting (£8 to £329), from five
+  opportunities that got a price from the test and all paid. £8 more in each of the other two settings, both
+  intervals including zero. The first verdict did not move. The plain rule, given the same test results, gained
+  almost as much: the gain is from naming the test. Close-call tests fell from 41, 32 and 26 to 32, 25 and 23 and
+  still mostly end in a no. Questions to the person fell from 1.39, 1.41 and 1.33 a world to 1.25, 1.36 and 1.24.
+- **Not verified, and said so in E8.** That a test for a missing figure returns a figure: the benchmark's person
+  always finds one. Why the system expects more winners than it gets (52 against 35): the suspected cause is how
+  sources that disagree are pooled, and that is the next repair.
+- The whole suite: 409 tests, `npm test` exit 0, type check clean.
+
 ## 2026-12-12. Pages describe a market; a usual range can be wrong too (repair 8)
 
 Branch `claude/review-and-refine`, pull request #2.
