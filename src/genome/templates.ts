@@ -118,6 +118,8 @@ const capacityRental: Template = {
       stages: [{
         id: "trial", name: "List it and watch a month", description: `List the ${asset}, take the first bookings and see what it really earns.`,
         from: 0, months: 2, passIf: "rented * margin > admin_hours * hourly_value", resolves: ["utilisation", "rate"], reversible: true,
+        // One month on offer is `capacity` chances to be booked. The platform states its fee. Damage is too rare to show in a month.
+        readings: { utilisation: { kind: "binomial", n: "capacity" }, rate: { kind: "noisy", relSd: 0.1 }, platform_fee: { kind: "noisy", relSd: 0.05 }, admin_hours: { kind: "noisy", relSd: 0.3 } },
       }],
       experiments: [
         { id: "comparables", name: "Collect ten comparable listings", description: `Note the price of ten ${asset} listings like yours.`, measures: "rate", kind: "noisy", relSd: 0.15, cost: 0, days: 1, hours: 1 },
@@ -185,6 +187,8 @@ const skillService: Template = {
         id: "first-clients", name: "Thirty contacts, first jobs", description: "Contact thirty likely buyers with the fixed offer and deliver whatever sells.",
         from: 0, months: 2, passIf: "conversion * (1 + repeat) * (price * (1 - overhead) - hours_per_job * hourly_value) > minutes_per_contact / 60 * hourly_value",
         resolves: ["conversion", "price", "hours_per_job"], reversible: true,
+        // By the end of the stage one month's contacts have had time to answer. Repeat business does not show yet.
+        readings: { conversion: { kind: "binomial", n: "outreach" }, price: { kind: "noisy", relSd: 0.15 }, minutes_per_contact: { kind: "noisy", relSd: 0.15 }, overhead: { kind: "noisy", relSd: 0.2 } },
       }],
       experiments: [
         { id: "ask-price", name: "Ask five buyers what they pay now", description: `Five short conversations with ${buyer} about what they pay for ${skill} today.`, measures: "price", kind: "noisy", relSd: 0.25, cost: 0, days: 5, hours: 3 },
@@ -245,6 +249,8 @@ const audienceProduct: Template = {
       stages: [{
         id: "pre-sale", name: "Pre-sell before building", description: "Announce it with a pre-order price and count who pays. Refund everyone if too few do.",
         from: 0, months: 1, passIf: "buyers * price * (1 - refunds - fee) / fatigue > (build_hours + 6) * hourly_value", resolves: ["conversion", "reach"], reversible: true,
+        // Everyone the announcement reached had one chance to pre-order. Refunds and the fall-off in buyers come later.
+        readings: { conversion: { kind: "binomial", n: "audience * reach" }, reach: { kind: "noisy", relSd: 0.1 }, price: { kind: "noisy", relSd: 0.1 }, fee: { kind: "noisy", relSd: 0.05 } },
       }],
       experiments: [
         { id: "pre-order", name: "Offer a pre-order to two hundred followers", description: "Show the offer to two hundred people and count orders.", measures: "conversion", kind: "binomial", n: 200, cost: 0, days: 7, hours: 4 },
@@ -308,6 +314,8 @@ const resaleArbitrage: Template = {
       stages: [{
         id: "trial-batch", name: "One small batch", description: "Buy a handful, sell them, and count what is left after every cost.",
         from: 0, months: 2, passIf: "unit_margin > minutes_per_unit / 60 * hourly_value", resolves: ["sell_through", "sell_price", "buy_price"], reversible: true,
+        // One batch is `units` chances to sell within the month. Returns are too rare to show in one batch.
+        readings: { sell_through: { kind: "binomial", n: "units" }, sell_price: { kind: "noisy", relSd: 0.1 }, buy_price: { kind: "noisy", relSd: 0.05 }, fee: { kind: "noisy", relSd: 0.05 }, shipping: { kind: "noisy", relSd: 0.1 }, minutes_per_unit: { kind: "noisy", relSd: 0.2 } },
       }],
       experiments: [
         { id: "sold-listings", name: "Check ten completed sales", description: `Look up ten completed sales of ${good} on ${sell}.`, measures: "sell_price", kind: "noisy", relSd: 0.1, cost: 0, days: 1, hours: 1 },
@@ -370,6 +378,7 @@ const requirementService: Template = {
       stages: [{
         id: "first-five", name: "Five paying clients", description: "Learn the rule, do it for five clients and time the work.",
         from: 0, months: 2, passIf: "price * 0.95 > hours_per_client * hourly_value * 1.2", resolves: ["price", "hours_per_client"], reversible: true,
+        readings: { price: { kind: "noisy", relSd: 0.15 } },
       }],
       experiments: [
         { id: "ask-twenty", name: "Ask twenty affected businesses", description: `Ask twenty of ${who} whether they would pay to have it handled.`, measures: "share", kind: "binomial", n: 20, cost: 0, days: 7, hours: 4 },
@@ -429,6 +438,8 @@ const costCollapseService: Template = {
       stages: [{
         id: "ten-jobs", name: "Ten paid jobs", description: "Deliver ten paid jobs and measure the real cost and time of each.",
         from: 0, months: 2, passIf: "conversion * (old_price * (discount - delivery) - hours_per_job * hourly_value) > minutes_per_contact / 60 * hourly_value", resolves: ["conversion", "delivery", "hours_per_job"], reversible: true,
+        // By the end of the stage one month's contacts have had time to answer.
+        readings: { conversion: { kind: "binomial", n: "outreach" }, delivery: { kind: "noisy", relSd: 0.15 }, minutes_per_contact: { kind: "noisy", relSd: 0.15 } },
       }],
       experiments: [
         { id: "forty-offers", name: "Make the offer to forty buyers", description: `Offer ${job} at the new price to forty of ${buyer}.`, measures: "conversion", kind: "binomial", n: 40, cost: 0, days: 10, hours: 5 },

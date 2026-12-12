@@ -83,10 +83,25 @@ test("what the person answers is used, never asked again, and changes what is wo
   assert.ok(gpu.sim!.summary.meanNpv < 0);
   assert.ok(!r.questions.some((q) => q.id.includes("running_cost")));
   assert.equal(r.nothing, false);
+});
 
-  // A question that is still asked is one whose answer could change the plan.
+test("a question about an assumed figure is asked when its answer could change the plan, and the answer does change it", async () => {
+  // Someone whose hour is worth a little less, so that fixed-price work is a closer call than at 35 an hour.
+  const message = BOOKKEEPER.replace("£35", "£28");
+  const before = await run({ message });
+  const costs = { [key(before, "RTX 4090", "running_cost")]: 0.11, [key(before, "camera", "running_cost")]: 4 };
+  const r = await run({ message, answers: costs });
+  assert.equal(titled(r, "bookkeeping").verdict, "reject");
   const hours = r.questions.find((q) => q.target.kind === "input" && q.target.quantity === "hours_per_job");
   assert.ok(hours && hours.worth! > 0, "how long a job takes decides whether fixed-price work beats the hourly rate");
+  assert.deepEqual(hours.bearsOn, [titled(r, "bookkeeping").genome.title]);
+
+  const hoursKey = key(r, "bookkeeping", "hours_per_job");
+  const quick = await run({ message, answers: { ...costs, [hoursKey]: 4 } });
+  assert.equal(titled(quick, "bookkeeping").verdict, "pursue-staged", "four hours a job makes it worth a first stage");
+  assert.ok(!quick.questions.some((q) => q.id.includes("hours_per_job")), "and it is not asked twice");
+  const slow = await run({ message, answers: { ...costs, [hoursKey]: 12 } });
+  assert.equal(titled(slow, "bookkeeping").verdict, "reject", "twelve hours a job does not");
 });
 
 test("a page that sells is not taken at its word", async () => {

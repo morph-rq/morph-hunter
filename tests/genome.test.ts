@@ -195,6 +195,32 @@ test("recombine: one opportunity supplies what the next one needs, and the joine
   const ab = simulate(filled(joined, 400), ctx, { n: 2000 }).summary.meanNpv;
   assert.ok(ab > a + b, `the joined plan (${ab.toFixed(0)}) beats the two run apart (${(a + b).toFixed(0)}) because the second starts with clients`);
   assert.equal(recombine(first, first, 0), null);
+  // What the first step's trial reads comes along under the new names, the number of tries included.
+  const trial = joined.stages[0];
+  assert.deepEqual(Object.keys(trial.readings!).sort(), ["a.conversion", "a.delivery", "a.minutes_per_contact"]);
+  assert.deepEqual(trial.readings!["a.conversion"], { kind: "binomial", n: "a.outreach" });
+});
+
+test("a stage says how well its trial reads what the gate rests on, and a bad reading is refused", () => {
+  for (const [id] of Object.entries(TEMPLATES)) {
+    const g = instantiate(id, BINDINGS[id], "USD", "test");
+    const gated = g.stages.filter((s) => s.passIf !== undefined);
+    assert.ok(gated.length > 0 && gated.every((s) => s.readings && Object.keys(s.readings).length > 0), `${id}: each gate has readings`);
+    for (const s of gated) for (const name of Object.keys(s.readings!)) {
+      assert.ok(g.quantities[name] && g.quantities[name].formula === undefined, `${id}: ${name} is an input`);
+      assert.ok(!g.quantities[name].userKnows, `${id}: ${name} is the person's own figure, which no trial has to tell them`);
+    }
+  }
+  const g = instantiate("skill-service", BINDINGS["skill-service"], "USD", "test");
+  const withReading = (name: string, reading: unknown): Genome => ({ ...g, stages: [{ ...g.stages[0], readings: { [name]: reading as never } }] });
+  assert.deepEqual(validate(withReading("conversion", { kind: "binomial", n: 30 })), []);
+  assert.deepEqual(validate(withReading("price", { kind: "noisy", relSd: 0 })), []);
+  assert.match(validate(withReading("nothing", { kind: "noisy", relSd: 0.1 })).join("; "), /reading of "nothing", which is not an input/);
+  assert.match(validate(withReading("jobs", { kind: "noisy", relSd: 0.1 })).join("; "), /reading of "jobs", which is not an input/);
+  assert.match(validate(withReading("price", { kind: "noisy", relSd: -0.1 })).join("; "), /relative error between 0 and 5/);
+  assert.match(validate(withReading("price", { kind: "noisy", relSd: 6 })).join("; "), /relative error between 0 and 5/);
+  assert.match(validate(withReading("conversion", { kind: "binomial", n: 0 })).join("; "), /at least one trial/);
+  assert.ok(validate(withReading("conversion", { kind: "binomial", n: "outreach * nobody" })).length > 0, "the number of tries must be something the genome can work out");
 });
 
 test("claimKeys lists every fact a genome rests on", () => {

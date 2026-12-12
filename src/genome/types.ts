@@ -128,6 +128,12 @@ export type Condition = {
   question?: ResearchQuestion;
 };
 
+/**
+ * How well a stage shows a quantity. binomial: a rate seen in n yes-or-no trials over the stage (n is a number or
+ * an expression over quantities, such as "outreach * 2"). noisy: one reading with relative error relSd.
+ */
+export type Reading = { kind: "binomial"; n: number | string } | { kind: "noisy"; relSd: number };
+
 export type Stage = {
   id: string;
   name: string;
@@ -135,12 +141,21 @@ export type Stage = {
   /** Month the stage starts and how long it runs. The gate is at from + months. */
   from: number;
   months: number;
-  /** Expression over quantities: the stage reveals the truth, and the path continues only where this holds. */
+  /**
+   * Expression over quantities: the path continues only where this holds. It is judged on what the stage has
+   * shown by then, which is a small sample and not the truth (`readings`), and judged again as more comes in.
+   */
   passIf?: string;
   /** Expression for the chance of an outside event going well, independent of the quantities. */
   pSuccess?: string;
-  /** Quantities whose values are known after the stage. */
+  /** Quantities the stage gives a first real reading of. */
   resolves: string[];
+  /**
+   * How good that reading is, by quantity. A quantity the gate reads that has no reading here is taken at the
+   * person's own value where it is theirs to know, and otherwise at what was believed before the stage. Left
+   * out altogether, each quantity in `resolves` gets a reading with a relative error of 30%.
+   */
+  readings?: Record<string, Reading>;
   /** Whether money and commitments made in the stage can be undone. */
   reversible: boolean;
 };

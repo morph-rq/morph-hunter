@@ -82,6 +82,12 @@ export function validate(genome: Genome): string[] {
     if (s.passIf !== undefined) expr(`stage "${s.id}" passIf`, s.passIf, false);
     if (s.pSuccess !== undefined) expr(`stage "${s.id}" pSuccess`, s.pSuccess, false);
     for (const r of s.resolves) if (!names.has(r)) problems.push(`stage "${s.id}" resolves unknown quantity "${r}"`);
+    for (const [r, reading] of Object.entries(s.readings ?? {})) {
+      if (!names.has(r) || genome.quantities[r].formula !== undefined) problems.push(`stage "${s.id}" has a reading of "${r}", which is not an input`);
+      if (reading.kind === "noisy" && !(reading.relSd >= 0 && reading.relSd <= 5)) problems.push(`stage "${s.id}": the reading of "${r}" needs a relative error between 0 and 5`);
+      if (reading.kind === "binomial" && typeof reading.n === "number" && !(reading.n >= 1)) problems.push(`stage "${s.id}": the reading of "${r}" needs at least one trial`);
+      if (reading.kind === "binomial" && typeof reading.n === "string") expr(`stage "${s.id}" reading of "${r}"`, reading.n, false);
+    }
     if (s.from < 0 || s.months < 0) problems.push(`stage "${s.id}" has a bad month range`);
   }
   for (const x of genome.experiments) {
@@ -316,7 +322,7 @@ export function recombine(first: Genome, second: Genome, delay: number): Genome 
     enablers: [...first.enablers, ...second.enablers],
     killConditions: [...first.killConditions, ...second.killConditions],
     stages: [
-      ...first.stages.map((s) => ({ ...s, id: `1.${s.id}`, passIf: s.passIf && rename(s.passIf, pa, na), pSuccess: s.pSuccess && rename(s.pSuccess, pa, na), resolves: s.resolves.map((r) => pa + r) })),
+      ...first.stages.map((s) => ({ ...s, id: `1.${s.id}`, passIf: s.passIf && rename(s.passIf, pa, na), pSuccess: s.pSuccess && rename(s.pSuccess, pa, na), resolves: s.resolves.map((r) => pa + r), readings: s.readings && Object.fromEntries(Object.entries(s.readings).map(([k, r]) => [pa + k, r.kind === "binomial" && typeof r.n === "string" ? { ...r, n: rename(r.n, pa, na) } : r])) })),
       // A failed gate in the second step would stop the whole plan in this model, so its gates are left to the
       // first step: the second begins only if the first is still running.
     ],

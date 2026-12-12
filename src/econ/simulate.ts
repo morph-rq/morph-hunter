@@ -5,8 +5,8 @@
 // discounted at what their capital would earn elsewhere. Net present value is therefore measured against the
 // baseline "do nothing new": a value of zero means exactly as good as the alternative.
 
-import type { Genome } from "../genome/types.ts";
-import { type Dist, sampleColumn, validateDist } from "./dist.ts";
+import type { Genome, Reading, Stage } from "../genome/types.ts";
+import { type Dist, distQuantile, sampleColumn, validateDist } from "./dist.ts";
 import { compile, dependencies, type Evaluator } from "./expr.ts";
 import { hashSeed, stratifiedUniforms } from "../core/rng.ts";
 import { mean, quantileSorted, sd, sortedCopy } from "../core/util.ts";
@@ -34,7 +34,88 @@ export type SimOptions = {
   seed?: number;
   /** Replace leaf quantities, for scenarios and what-ifs. A number fixes the value. */
   overrides?: Record<string, Dist | number>;
+  /**
+   * Judge every stage gate on the true value of each input, as if a trial showed everything. This was the only
+   * model until 11 December 2026; it is kept to show what the assumption was worth.
+   */
+  exactGates?: boolean;
+  /** Stop every path at this month whatever the gates say. For a caller that decides the stopping itself. */
+  stopAt?: number;
 };
+
+/** The reading a stage is taken to give of a quantity it resolves when it does not say how good the reading is. */
+export const DEFAULT_READING: Reading = { kind: "noisy", relSd: 0.3 };
+
+/** The months a stage's gate is judged: when the stage ends, then each time as much again has been seen. */
+export function reviewMonths(stage: Stage, horizon: number): { month: number; seen: number }[] {
+  const out: { month: number; seen: number }[] = [];
+  if (!(stage.months > 0)) return [{ month: stage.from + stage.months, seen: 1 }];
+  for (let seen = 1; stage.from + stage.months * seen < horizon && out.length < 8; seen *= 2) out.push({ month: stage.from + stage.months * seen, seen });
+  return out.length > 0 ? out : [{ month: stage.from + stage.months, seen: 1 }];
+}
+
+/** Every quantity an expression rests on, inputs and formulas, each formula after what it reads. */
+function restsOn(genome: Genome, src: string, order: string[]): string[] {
+  const need = new Set<string>();
+  const visit = (name: string): void => {
+    const q = genome.quantities[name];
+    if (!q || need.has(name)) return;
+    need.add(name);
+    if (q.formula !== undefined) for (const d of dependencies(q.formula)) visit(d);
+  };
+  for (const d of dependencies(src)) visit(d);
+  return order.filter((name) => need.has(name));
+}
+
+/** How a stage reads an input: by its own reading, or by the default for anything it is said to resolve. */
+export function readingOf(stage: Stage, name: string): Reading | undefined {
+  if (stage.readings) return stage.readings[name];
+  return stage.resolves.includes(name) ? DEFAULT_READING : undefined;
+}
+
+/** The number of successes in `trials` tries at rate `p`, from one uniform. */
+function binomialFrom(u: number, trials: number, p: number): number {
+  if (trials <= 0 || p <= 0) return 0;
+  if (p >= 1) return trials;
+  if (trials > 400) {
+    // Too many to count one by one: the normal curve is close enough here.
+    const z = distQuantile({ kind: "normal", mean: 0, sd: 1 }, u);
+    return Math.min(trials, Math.max(0, Math.round(trials * p + z * Math.sqrt(trials * p * (1 - p)))));
+  }
+  let k = 0, pmf = Math.pow(1 - p, trials), cdf = pmf;
+  const odds = p / (1 - p);
+  while (cdf < u && k < trials) { pmf *= ((trials - k) / (k + 1)) * odds; k++; cdf += pmf; }
+  return k;
+}
+
+/**
+ * A function that says whether a stage's gate holds for given values of the inputs. For a caller, such as a
+ * benchmark, that runs the trial its own way. Inputs left out take `fallback`.
+ */
+export function gateCheck(genome: Genome, stage: Stage, ctx: EconContext, fallback: Record<string, number>): (values: Record<string, number>) => boolean {
+  if (stage.passIf === undefined) return () => true;
+  const order = restsOn(genome, stage.passIf, quantityOrder(genome));
+  const builtin: Record<string, number> = { hourly_value: ctx.hourlyValue, weekly_hours: ctx.weeklyHours ?? 40, liquid_capital: ctx.liquidCapital ?? 0 };
+  const now: Record<string, number> = {};
+  const resolve = (name: string): Evaluator => {
+    if (genome.quantities[name]) return () => now[name];
+    if (name in builtin) { const v = builtin[name]; return () => v; }
+    throw new GenomeError(`stage ${stage.id} reads unknown quantity "${name}"`);
+  };
+  const formulas = order.filter((name) => genome.quantities[name].formula !== undefined).map((name) => ({ name, fn: compile(genome.quantities[name].formula!, resolve) }));
+  const leaves = order.filter((name) => genome.quantities[name].formula === undefined);
+  const pass = compile(stage.passIf, resolve);
+  const gate = stage.from + stage.months;
+  return (values) => {
+    for (const name of leaves) {
+      const v = values[name] ?? fallback[name];
+      if (v === undefined) throw new GenomeError(`stage ${stage.id}: no value for "${name}"`);
+      now[name] = v;
+    }
+    for (const f of formulas) now[f.name] = f.fn(0, 0);
+    return pass(0, gate) !== 0;
+  };
+}
 
 export type SimSummary = {
   n: number;
@@ -133,7 +214,8 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
     if (!col) throw new GenomeError(`"${owner}" reads unknown quantity "${name}"`);
     return (i) => col[i];
   };
-  for (const name of quantityOrder(genome)) {
+  const order = quantityOrder(genome);
+  for (const name of order) {
     const q = genome.quantities[name];
     const override = options.overrides?.[name];
     if (q.formula !== undefined && override === undefined) {
@@ -152,18 +234,91 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
 
   // 2. Stage gates: the month each draw stops, if it stops.
   const abandonedAt = new Float64Array(n).fill(Infinity);
+  const stream = genome.lineage.template ?? genome.id;
   for (const stage of genome.stages) {
     const gate = stage.from + stage.months;
-    if (stage.passIf !== undefined) {
+    if (options.stopAt !== undefined) continue;
+    if (stage.passIf !== undefined && (options.exactGates || n === 1)) {
+      // With one draw nothing is in doubt, so what the stage shows and the truth are the same thing.
       const fn = compile(stage.passIf, resolve(`stage ${stage.id}`));
       for (let i = 0; i < n; i++) if (fn(i, gate) === 0 && gate < abandonedAt[i]) abandonedAt[i] = gate;
+    } else if (stage.passIf !== undefined) {
+      // What the person can know at the gate is not the truth of each input but a reading of it: a count of
+      // successes in so many tries, or a figure with an error. They weigh the reading against what was believed
+      // before (the more the reading can be trusted, the further they move towards it), judge the gate on that,
+      // and judge it again each time as much has been seen again. A good thing can be dropped after a poor
+      // start and a bad one kept after a lucky one, and both are counted.
+      const need = restsOn(genome, stage.passIf, order);
+      const seen: Record<string, Float64Array> = {};
+      const see = (owner: string) => (name: string): Evaluator => {
+        const col = seen[name];
+        if (col) return (i) => col[i];
+        return resolve(owner)(name);
+      };
+      type Watched = { name: string; truth: Float64Array; est: Float64Array; mu: number; v: number; reading: Reading; trials?: Evaluator; got: Float64Array; zbar: Float64Array };
+      const watched: Watched[] = [];
+      for (const name of need) {
+        const q = genome.quantities[name];
+        if (q.formula !== undefined && options.overrides?.[name] === undefined) { seen[name] = new Float64Array(n); continue; }
+        const truth = columns[name];
+        const mu = mean(truth);
+        let v = 0;
+        for (let i = 0; i < n; i++) v += (truth[i] - mu) ** 2;
+        v /= n;
+        const reading = readingOf(stage, name);
+        if (v <= 1e-18 * (1 + mu * mu) || (!reading && q.userKnows)) { seen[name] = truth; continue; }
+        if (!reading) { seen[name] = new Float64Array(n).fill(mu); continue; }
+        const est = new Float64Array(n);
+        seen[name] = est;
+        const trials = reading.kind === "binomial" ? (typeof reading.n === "number" ? ((k: number): Evaluator => () => k)(reading.n) : compile(reading.n, resolve(`stage ${stage.id} reading of ${name}`))) : undefined;
+        watched.push({ name, truth, est, mu, v, reading, trials, got: new Float64Array(n), zbar: new Float64Array(n) });
+      }
+      const formulas = need.filter((name) => genome.quantities[name].formula !== undefined && options.overrides?.[name] === undefined)
+        .map((name) => ({ col: seen[name], fn: compile(genome.quantities[name].formula!, see(name)) }));
+      const pass = compile(stage.passIf, see(`stage ${stage.id}`));
+      let before = 0;
+      for (const [k, review] of reviewMonths(stage, H).entries()) {
+        const fresh = review.seen - before;
+        for (const w of watched) {
+          const label = `${stream}:trial:${stage.id}:${w.name}:${k}`;
+          let noise = 0;
+          if (w.reading.kind === "binomial") {
+            const u = stratifiedUniforms(n, seed, label);
+            for (let i = 0; i < n; i++) {
+              const each = Math.max(1, Math.round(w.trials!(i, 0)));
+              const p = Math.min(1, Math.max(0, w.truth[i]));
+              w.got[i] += binomialFrom(u[i], each * fresh, p);
+              w.est[i] = w.got[i] / (each * review.seen);
+              noise += (p * (1 - p)) / (each * review.seen);
+            }
+          } else {
+            const z = sampleColumn({ kind: "normal", mean: 0, sd: 1 }, n, seed, label);
+            const sd = w.reading.relSd;
+            for (let i = 0; i < n; i++) {
+              // The average error over everything seen so far: the earlier part and the new part, by their sizes.
+              w.zbar[i] = (w.zbar[i] * before + z[i] * Math.sqrt(fresh)) / review.seen;
+              const shown = w.truth[i] * (1 + sd * w.zbar[i]);
+              w.est[i] = w.truth[i] >= 0 && shown < 0 ? 0 : shown;
+              noise += (sd * w.truth[i]) ** 2 / review.seen;
+            }
+          }
+          noise /= n;
+          const weight = w.v / (w.v + noise);
+          for (let i = 0; i < n; i++) w.est[i] = w.mu + weight * (w.est[i] - w.mu);
+        }
+        for (const f of formulas) for (let i = 0; i < n; i++) f.col[i] = f.fn(i, 0);
+        for (let i = 0; i < n; i++) if (review.month < abandonedAt[i] && pass(i, review.month) === 0) abandonedAt[i] = review.month;
+        before = review.seen;
+      }
     }
     if (stage.pSuccess !== undefined) {
       const fn = compile(stage.pSuccess, resolve(`stage ${stage.id}`));
-      const u = stratifiedUniforms(n, seed, (genome.lineage.template ?? genome.id) + ":gate:" + stage.id);
+      const u = stratifiedUniforms(n, seed, stream + ":gate:" + stage.id);
       for (let i = 0; i < n; i++) if (u[i] >= fn(i, gate) && gate < abandonedAt[i]) abandonedAt[i] = gate;
     }
   }
+
+  if (options.stopAt !== undefined) abandonedAt.fill(options.stopAt);
 
   // 3. Cash flows.
   const lines = genome.cashflow.map((line) => {
