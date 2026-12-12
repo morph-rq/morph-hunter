@@ -1846,3 +1846,47 @@ learning stays off by default until it is understood.
 on. Real usual ranges are wrong in messier ways, and I wrote both the generator and the learner. A result here
 says the mechanism does what it was built to do in the case it was built for, and whether it does damage where
 nothing is wrong. It says nothing about real ventures.
+
+### E13, on the practice seeds, written before the fresh run (12 December 2026)
+
+Seeds 1 to 140, seven careers of twenty worlds a setting, 1,000 draws, the arm as committed just before this note.
+
+| Setting | Results kept a career (rented time, clients) | Careers with a lesson in force (of 7) | Worlds where learning changed the money | Difference a world |
+| --- | --- | --- | --- | --- |
+| usual | 2.4, 1.0 | 3, 0 | 0 of 133 | £0 |
+| person differs | 2.6, 1.7 | 3, 1 | 1 of 133 | £0 (£0 to £1) |
+| harsh | 1.3, 0.9 | 1, 0 | 0 of 133 | £0 |
+
+**Learning changed almost nothing, because the system keeps almost nothing to learn from.** A lesson needs three
+results of one kind. Twenty worlds, forty opportunities, leave one to three. I had not counted this before writing
+the predictions, and should have. Three causes, each found by looking at what was kept:
+
+1. *A result is kept only for what the system tries.* It went ahead with 44, 53 and 35 of 266 opportunities. Where
+   the usual ranges are most wrong it goes ahead least, so it learns least where there is most to learn.
+2. *Every test it advised was of a price* (look up comparable listings, ask a client). Prices have no usual range,
+   so a test of one teaches nothing here. No world's advice was to test rented time or take-up itself.
+3. *About two services in three belong to someone with an audience.* The template then swaps the usual share of
+   contacts who buy (about 2%) for a declared one for people whose contacts know their work (about 9%), and marks
+   that figure as **the person's own**. The learner leaves the person's own figures alone, rightly, so this range
+   is neither moved by a lesson nor counted as a result. It is also the range that misses the harsh truth most: in
+   60 harsh practice worlds the truth lay under it in 23 of 39 cases.
+
+The third is a fault in the system, not in the experiment, and it is worse than a missed lesson. The person said
+they have an audience. They never said nine in a hundred of them buy. The report shows that figure as theirs, and
+the audits count it as a measured input. It is fixed next, as a change of its own, measured before and after
+(`docs/NEXT_ACTIONS.md`). It is left as it is for this run, which is of the learner as planned.
+
+**A fault in the arm's own measure, fixed before the fresh run reported.** Measure (c) counted every range no page
+had settled as "resting on what is usual", which swept in the audience figure above. Counted properly, only 14 to
+18 ranges a setting rest on what is usual alone in worlds 8 to 20, and in the harsh setting they hold the truth 12
+times in 14. The usual ranges are wide: a truth 0.8 lower on the log-odds scale is mostly still inside. The 52% I
+would otherwise have reported for the harsh setting was the audience figure's failure, not the usual ranges'.
+
+The run on seeds 30,001 to 30,300 was started once with the miscounted measure and stopped before any setting had
+finished or a record was written. Nothing of it was read. It is run below with the measure corrected and the
+system as it was.
+
+**What I now expect of the fresh run, said before it.** Predictions 1, 2, 5 and 6 fail: lessons will seldom be in
+force, the money will not differ, and the usual ranges already hold the harsh truth more than 70% of the time.
+Predictions 3, 4 and 7 hold, but only because nothing moves. It is run as written all the same: the plan said so,
+and "nothing happens" should be a number.
