@@ -67,6 +67,19 @@ const hoursWords = (h: number): string => `about ${plain(h)} ${Math.abs(sig(h, 2
  * "GBP 400 of your money at stake (5% of your capital) and about 30 hours of your time (7% of a year of your spare
  * hours)". Money and hours are said apart: savings can be lost, and an evening can only be spent.
  */
+/**
+ * A setting that looked better still and was not advised: what it would add, why it is not the advice, and what
+ * would have to be in hand first. Said in the report so that a larger plan is never dropped without a word.
+ */
+export function passedOverWords(p: NonNullable<Assessed["passedOver"]>, cur: string): string {
+  const more: string[] = [];
+  if (p.hours && p.hours[0] > p.hours[1] + 0.5) more.push(`${hoursWords(p.hours[0])} of your time against ${hoursWords(p.hours[1])}`);
+  if (p.stake && p.stake[0] > p.stake[1] + 0.5) more.push(`${money(p.stake[0], cur)} that could be lost against ${money(p.stake[1], cur)}`);
+  const size = more.length ? ` At that size more goes in before the first chance to stop (${more.join(", and ")}).` : "";
+  const needs = p.needs.length ? ` It would first need this: ${p.needs.join("; ")}.` : "";
+  return `Setting "${p.setting}" to ${plain(p.to)} looks worth about ${est(p.gain, cur)} more than the figures here, and is not what is advised yet.${size}${needs}`;
+}
+
 export function stakeWords(bar: { stake: number | null; atRiskShare: number | null; hours: number | null; timeShare: number | null }, cur: string): string | null {
   if (bar.stake === null) return null;
   const cash = bar.stake > 0 ? `${est(bar.stake, cur)} of your money at stake${bar.atRiskShare !== null ? ` (${pct(bar.atRiskShare)} of your capital)` : ""}` : "no money of yours at stake";
@@ -120,6 +133,7 @@ function opportunity(a: Assessed, inputs: DecisionInputs, compact: boolean): Opp
     stages: g.stages.map((st) => ({ name: st.name, description: st.description, when: st.months > 0 ? `month ${st.from + 1}${st.months > 1 ? ` to ${st.from + st.months}` : ""}` : `month ${st.from + 1}`, reversible: st.reversible })),
     persistence: g.persistence.map((b) => b.text),
     ...(a.improved ? { improved: `Changing "${a.improved.setting}" to ${plain(a.improved.to)} makes it worth about ${est(a.improved.gain, cur)} more; the figures here use that.` } : {}),
+    ...(a.passedOver ? { passedOver: passedOverWords(a.passedOver, cur) } : {}),
     ...(g.timing ? { timing: [g.timing.note, g.timing.opens ? `Opens ${day(g.timing.opens)}.` : "", g.timing.closes ? `Closes ${day(g.timing.closes)}.` : ""].filter(Boolean).join(" ") } : {}),
     compact,
   };
@@ -455,6 +469,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         push(...b.reasons.map((x) => `- ${x}`), "");
         if (b.figures.length) push(...b.figures.map(figureLine), "");
         if (b.improved) push(b.improved, "");
+        if (b.passedOver) push(b.passedOver, "");
         if (b.timing) push(`**Timing.** ${b.timing}`, "");
         const warnings = b.findings.filter((f) => f.severity !== "note");
         if (warnings.length) push("**What the checks found**", ...warnings.map((f) => `- ${f.severity === "block" ? "Stops it: " : ""}${f.text}`), "");

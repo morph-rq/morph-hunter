@@ -37,6 +37,8 @@ export type OpportunityBlock = {
   /** Why the gap exists and has not closed. */
   persistence: string[];
   improved?: string;
+  /** A setting that looked better still and is not the advice, with what it would need first. */
+  passedOver?: string;
   timing?: string;
   /** Short form: only the title, the verdict and the reasons are meant to be shown. */
   compact: boolean;

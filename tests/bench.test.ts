@@ -4,13 +4,14 @@ import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
 import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
 import { reviewMonths, simulate } from "../src/econ/simulate.ts";
 import { instantiate } from "../src/genome/templates.ts";
-import { bench, comparePayoffs, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, renderComparison, runWorld, summarise, SPLITS, worldPayoffs } from "../bench/run.ts";
+import { bench, comparePayoffs, converse, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, renderComparison, runWorld, summarise, SPLITS, worldPayoffs } from "../bench/run.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProfileStore } from "../src/profile/profile.ts";
 import { TEMPLATES } from "../src/genome/templates.ts";
 import { close } from "./helpers.ts";
+import { buildReport, passedOverWords, toMarkdown } from "../src/report/report.ts";
 
 test("a world is the same every time for the same seed and regime, and differs across seeds", () => {
   for (const regime of REGIMES) assert.deepEqual(makeWorld(7, regime), makeWorld(7, regime));
@@ -397,6 +398,45 @@ test("a service that cannot lose money in any draw is not turned down as too ris
   assert.notEqual(service.cause, "not-worth-the-risk");
   assert.ok(service.advice.ce! > 0);
   assert.equal(service.verdict, "pursue-staged");
+});
+
+test("a larger setting that would need more evidence first is named with what it needs, not dropped without a word (development world 127, person differs)", async () => {
+  // Contacting 150 people a month looks worth more than contacting 60, and puts about 50 hours in before the first
+  // chance to stop: more than a twentieth of a year of this person's spare hours, so one input wants a second
+  // source first. The smaller setting stays the advice; before, the report did not say the larger was looked at.
+  const w = makeWorld(127, "dispersed");
+  const run = await converse(w, w.docs, 1000);
+  const a = run.result.assessments.find((x) => /design/i.test(x.genome.title) && x.sim)!;
+  assert.equal(a.verdict, "pursue-staged");
+  assert.deepEqual(a.genome.quantities.outreach.dist, { kind: "fixed", value: 60 });
+  assert.equal(a.improved, undefined);
+  const p = a.passedOver!;
+  assert.ok(p, "the larger setting is recorded");
+  assert.equal(p.setting, "contacts a month");
+  assert.equal(p.to, 150);
+  assert.ok(p.gain > 1000, "what it would add over the figures shown");
+  assert.match(p.needs.join(" "), /price per job.*second independent source or a test of your own/);
+  assert.ok(p.hours![0] > 45 && p.hours![1] < 30);
+  close(p.hours![1], a.bar!.hours!, 1e-9);
+  const words = passedOverWords(p, "GBP");
+  assert.match(words, /^Setting "contacts a month" to 150 looks worth about GBP [\d,]+ more than the figures here, and is not what is advised yet\./);
+  assert.match(words, /more goes in before the first chance to stop \(about 50 hours of your time against about 27 hours\)/);
+  assert.ok(!/about about/.test(words));
+  const store = new ProfileStore(null);
+  store.ingest(w.message);
+  const text = toMarkdown(buildReport(run.result, { world: run.world, profile: store.profile }).blocks, run.result);
+  assert.ok(text.includes(words), "the report says it");
+  // What is advised is unchanged by saying so: the figures shown are still those of the smaller setting.
+  assert.ok(a.bar!.tier === 0 && a.bar!.met);
+});
+
+test("the words for a setting that was passed over leave out what does not differ", () => {
+  const base = { setting: "units a month", to: 30, gain: 420, needs: [] as string[], hours: null, stake: null };
+  assert.equal(passedOverWords(base, "GBP"), 'Setting "units a month" to 30 looks worth about GBP 420 more than the figures here, and is not what is advised yet.');
+  const full = passedOverWords({ ...base, needs: ["demand has to be tested with real buyers first"], hours: [12, 12], stake: [900, 300] }, "GBP");
+  assert.ok(full.includes("At that size more goes in before the first chance to stop (GBP 900 that could be lost against GBP 300)."));
+  assert.ok(full.endsWith("It would first need this: demand has to be tested with real buyers first."));
+  assert.ok(!full.includes("of your time"));
 });
 
 test("the benchmark's person is asked what a spare hour is worth and answers with the rate they charge, so no verdict is left waiting on it", async () => {

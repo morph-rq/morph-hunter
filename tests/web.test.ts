@@ -635,6 +635,10 @@ test("each card shows the facts that matter for its kind", async () => {
   for (const figure of opportunity.figures) assert.ok(o.words.includes(figure.label) && o.words.includes(figure.value), `the figure "${figure.label}" is missing`);
   for (const stage of opportunity.stages) assert.ok(o.words.includes(stage.name));
   assert.ok(o.words.includes("can be undone"));
+  // A setting that was looked at and not advised is said on the card, in the server's words.
+  const passed = 'Setting "contacts a month" to 150 looks worth about GBP 1,700 more than the figures here, and is not what is advised yet.';
+  assert.ok(!o.words.includes("is not what is advised yet"));
+  assert.ok(draw({ ...opportunity, passedOver: passed }).words.includes(passed));
 
   // Distribution: a drawing with its numbers beside it as text, money in the block's currency.
   const distribution = first("distribution");

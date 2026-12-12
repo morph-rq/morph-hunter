@@ -67,6 +67,12 @@ export type Assessed = Assessment & {
   why: string;
   /** A change to one of its own settings that made it clearly better, if one was found. */
   improved?: { setting: string; to: number; gain: number };
+  /**
+   * A setting that looked clearly better still and was not taken, because at that size the verdict would be a lower
+   * one: what it would add over the figures shown, what it would need first, and what it puts in before the first
+   * chance to stop beside what the advised setting does.
+   */
+  passedOver?: { setting: string; to: number; gain: number; needs: string[]; hours: [number, number] | null; stake: [number, number] | null };
   /** Inputs fixed from the person's own answers. */
   answered: string[];
   /** Inputs moved by results of the person's own tests. */
@@ -467,19 +473,31 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   assessed = assessed.map((a) => {
     if (!a.sim || RANK[a.verdict] < RANK["test-first"] || !(a.genome.levers?.length)) return a;
     const ctx = econContext(inputs);
-    let best: { g: Genome; ce: number } | null = null;
-    for (const variant of leverVariants(a.genome)) {
-      const ce = value(simulate(variant, ctx, sim), inputs).certaintyEquivalent;
-      if (!best || ce > best.ce) best = { g: variant, ce };
-    }
     const current = a.valuation!.certaintyEquivalent;
-    if (!best || best.ce <= current + Math.max(2 * a.sim.summary.stderr, Math.abs(current) * 0.02)) return a;
-    const better = assess({ genome: best.g, fit: a.fit, grounded: a.grounded, setAside: a.setAside, world, inputs, now, sim });
-    if (RANK[better.verdict] < RANK[a.verdict]) return a;
-    const lever = a.genome.levers!.find((l) => best!.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(best!.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
-    improvedCount++;
-    const to = (best.g.quantities[lever.quantity].dist as { value: number }).value;
-    return { ...better, genome: { ...best.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current } };
+    const clear = current + Math.max(2 * a.sim.summary.stderr, Math.abs(current) * 0.02);
+    // Every setting clearly better than the present one, best first. The best whose verdict is no lower is taken.
+    // One whose verdict would be lower is not taken, and is not dropped in silence either: the best of those is
+    // named with what it would need, so the person knows a larger plan was looked at and why it is not the advice.
+    const ranked = leverVariants(a.genome)
+      .map((g) => ({ g, ce: value(simulate(g, ctx, sim), inputs).certaintyEquivalent }))
+      .filter((v) => v.ce > clear).sort((x, y) => y.ce - x.ce);
+    let over: { setting: string; to: number; ce: number; needs: string[]; hours: number | null; stake: number | null } | null = null;
+    const pair = (x: number | null, y: number | null | undefined): [number, number] | null => (x !== null && y !== null && y !== undefined ? [x, y] : null);
+    const passed = (shown: Assessment): Pick<Assessed, "passedOver"> => (over && over.ce > shown.valuation!.certaintyEquivalent
+      ? { passedOver: { setting: over.setting, to: over.to, gain: over.ce - shown.valuation!.certaintyEquivalent, needs: over.needs, hours: pair(over.hours, shown.bar?.hours), stake: pair(over.stake, shown.bar?.stake) } }
+      : {});
+    for (const v of ranked) {
+      const better = assess({ genome: v.g, fit: a.fit, grounded: a.grounded, setAside: a.setAside, world, inputs, now, sim });
+      const lever = a.genome.levers!.find((l) => v.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(v.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
+      const to = (v.g.quantities[lever.quantity].dist as { value: number }).value;
+      if (RANK[better.verdict] < RANK[a.verdict]) {
+        over ??= { setting: lever.label, to, ce: better.valuation?.certaintyEquivalent ?? v.ce, needs: better.bar && !better.bar.met ? better.bar.gaps : better.reasons.slice(0, 1), hours: better.bar?.hours ?? null, stake: better.bar?.stake ?? null };
+        continue;
+      }
+      improvedCount++;
+      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current }, ...passed(better) };
+    }
+    return over ? { ...a, ...passed(a) } : a;
   });
   if (improvedCount > 0) step("improve", "Tried each survivor's own settings", `${plural(improvedCount, "candidate")} improved by changing one setting.`);
 
