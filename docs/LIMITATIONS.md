@@ -4,19 +4,91 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 
 ## Fundamental
 
-- **No evidence of real-world value yet.** Nothing in this repository has been tested against real outcomes. The
-  benchmark is synthetic (ADR 0012) and written by the same author as the system.
+- **No evidence of real-world value.** Nothing in this repository has been tested against a real outcome. The
+  benchmark is generated (ADR 0012), written by the same author as the system, and its truth follows the system's own
+  formulas.
 - **Models may know the future of a "past" question.** Point-in-time replay controls what the system's store held at a
   date, not what a language model absorbed in training.
 - **The decision model only values what is in it.** An option or a risk nobody wrote down has no measured value.
 - **Utility and discounting are simplifications.** CRRA on wealth with one discount rate; taxes as a flat rate.
 - **Origin detection is heuristic.** Two pages that copy a third without saying so can look independent.
 
-## Current version
+## What the first benchmark showed (E1 and E2 in `docs/EXPERIMENTS.md`)
 
-See `docs/PROGRESS.md` for what is built. Until that file says otherwise:
+- **The system's rule for going ahead loses to a plain one in two settings of three.** On held-out generated worlds
+  it earned £229 a world less than "go ahead when the simulated average is positive" where the usual ranges describe
+  the world, £847 less where people differ from the market's average, and £95 more where the world is harsher than
+  the ranges. It halves the number of money-losing go-aheads; the score, a plain sum of pounds, gives that no credit,
+  and no score that prices risk as the person would has been built.
+- **Telling sources apart has not been shown to earn anything.** The system with every page trusted earned the same
+  in every setting. It does stay off opportunities whose only price is on a sales page (8 of 96, against 73 of 96 for
+  a spreadsheet that takes figures as printed).
+- **A test cannot be followed through.** The product can recommend a small test and value it, and has no way to take
+  the result back in. `test-first` and `insufficient-evidence` are dead ends today.
+- **The market's average stands in for the person's own figure.** Ranges for inputs taken from pages are too narrow
+  when people differ from the average.
+- **Payoff forecasts are too high when the world is worse than the usual ranges.**
 
-- Without a model, discovery is limited to built-in mechanism templates and claim extraction to pattern rules.
-- Browser use, computer use, scheduling, multi-agent work, document artifacts and the plugin system are not built.
-- No real model endpoint has been exercised; the provider adapters are tested against local stand-in servers only.
-- No real web search has been exercised in tests.
+## Never exercised outside tests
+
+- No real language model. The providers were tested against local stand-in servers. Unknown: how real servers shape
+  tool calls, thinking text and errors. A lone `</think>` is not stripped; DSML-style tool markup is not read.
+- No real web search. The response formats of SearXNG and Brave are taken from their documentation.
+- No outside MCP server and no outside MCP client.
+- **The workspace page has not been opened in a real browser.** It is tested with a fake DOM in Node, which knows no
+  CSS and no layout.
+- The agent loop has run only against a scripted model.
+
+## The harness is thin
+
+Against the brief's list of a general-purpose harness, these are not built: browser and computer use, sandboxed code
+execution, autonomous software development, GitHub management, skills and plugins, multi-agent work, parallel tasks,
+scheduled and event-driven monitoring, documents, spreadsheets and presentations as outputs, model routing, context
+management for long tasks, checkpoint and rollback of work (the event log gives audit and replay only). Execution of an
+opportunity stops at a staged plan; nothing carries a plan out.
+
+## Reading people and pages without a model
+
+- English only.
+- Assets and skills are recognised from fixed word lists. "Video editor" is read as two skills; something outside the
+  lists is not seen.
+- "I have £2,000 more in savings" replaces the amount instead of adding to it.
+- A bare number in reply to two open questions goes to the first.
+- A message shaped like a question can still be read for facts about the person.
+- "Freelance" infers past clients, which changes how the take-up rate is set.
+- The answer reader misses: a subject named in the previous sentence, numbers written as words, another currency or
+  basis, synonyms, comparisons, answers in FAQ form, table rows, ranges written as "$20-30".
+- Discovery is limited to six templates and four strategies.
+- Joined plans are proposed but were never produced in the benchmark, so they are unmeasured.
+
+## Web source
+
+- A search "as of" a past date is a filter over today's web, not the web of that date.
+- No public-suffix list, so two sites under one shared domain can count as one origin, and the reverse.
+- Pages built by scripts are skipped; PDFs are not read; compressed responses are not decompressed.
+- A hunt can send up to 16 scan queries plus one per question, each followed by up to 20 page requests. Queries are
+  made from what the person said and leave the machine; the person is told so.
+- `htmlToText` hides only elements hidden by an inline style or attribute.
+- The guarded fetch connects to the first address it checked and does not use a system proxy.
+
+## Conversation and server
+
+- Model text is not streamed token by token to the page.
+- The blocks of a turn in a memory-only workspace are not kept.
+- `answer`, `confirm` and `remove` on something that is not there record a reply with no user message; a failed turn
+  keeps the user's message with no reply.
+- A figure that came from outside text in an earlier reply counts as the system's own in a later one.
+- What an MCP client sends is treated as the person's words (marked with where it came from).
+
+## MCP
+
+- Tool lists are read once at start; stdio only; no resources, prompts or sampling.
+- A connected tool that moves money is classed `external` (asks every time), because Morph Hunter cannot know what it
+  does; it is not refused as `financial`.
+- `.cmd` and `.bat` launchers cannot be started on Windows, because programs are never started through a shell.
+- The approval line shows the first 600 characters of a request's arguments.
+- `hunter mcp` never searches the web.
+
+## Security
+
+See "Not yet covered" in `docs/SECURITY.md`.

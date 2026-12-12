@@ -1,0 +1,501 @@
+// One person's conversation with the system, with no model in it. A message may tell us about the person, answer a
+// question we asked, ask to see what we hold, ask us to forget something, or ask about one opportunity. Whatever it
+// is, the reply is built from the kernel's own results. A language model, when one is configured, sits in front of
+// this and chooses among the same operations (see src/harness); it never gets to write a figure.
+
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { EventLog, systemClock, type Clock } from "../store/log.ts";
+import { ProfileStore, decisionInputs } from "../profile/profile.ts";
+import { extract, findMoney, parseNumber, sentences, type Found } from "../profile/extract.ts";
+import type { Resource } from "../profile/types.ts";
+import { World } from "../world/world.ts";
+import type { SearchSource } from "../research/types.ts";
+import type { SimOptions } from "../econ/simulate.ts";
+import { Answers } from "../pipeline/answers.ts";
+import { hunt, type HuntResult, type Question, type Step } from "../pipeline/hunt.ts";
+import { Forecasts } from "../learn/forecasts.ts";
+import { buildReport, profileBlock, toMarkdown } from "../report/report.ts";
+import type { Block } from "../report/blocks.ts";
+import { capital, count, list, money, pct, plain, showRange } from "../report/format.ts";
+
+export type SessionOptions = {
+  /** Folder that holds this workspace's event log. Null keeps everything in memory. */
+  dir: string | null;
+  sources: SearchSource[];
+  clock?: Clock;
+  /** Said at the top of every report when the sources are not real ones. */
+  caution?: string;
+  sim?: Pick<SimOptions, "n" | "seed">;
+  maxQuestions?: number;
+  /** Set when messages reach this workspace through something other than the person typing, such as "mcp". Kept with each. */
+  via?: string;
+};
+
+export type TurnKind = "welcome" | "hunt" | "profile" | "forgot" | "detail" | "help" | "noted" | "forecasts" | "chat";
+
+/** One earlier message. An assistant message brings back the blocks it showed, when they are still on disk. */
+export type Said = { role: "user" | "assistant"; text: string; at: string; kind?: TurnKind; blocks: Block[] };
+
+export type Turn = {
+  kind: TurnKind;
+  /** The reply, in a few lines. Everything with a figure in it is in the blocks. */
+  text: string;
+  blocks: Block[];
+  /** The whole turn as Markdown, for a terminal or a file. */
+  markdown: string;
+  /** What this message added to or changed in what we know about the person. */
+  learned: Resource[];
+  /** Answers taken from the message, as sentences the person can check. */
+  took: string[];
+  questions: Question[];
+};
+
+export type SayHooks = {
+  /** More about the person from the same message, beyond what the fixed rules found. */
+  read?: (text: string, found: Resource[]) => Promise<Found[]>;
+  /** Called with a message the fixed reading can do nothing with. Its turn is the reply; null falls back. */
+  otherwise?: (text: string) => Promise<Turn | null>;
+};
+
+export type Reading = { value: number; percent: boolean; money: boolean; at: number; /** "hour" in "4 an hour". */ per?: string };
+
+const HELP = [
+  "Tell me what you have to work with: money you could put to work, hours a week, skills, equipment, where you are, what you will not do. I look for ways it could earn, check each against sources, try to knock each one down, and tell you what survives, including when nothing does.",
+  "",
+  "You can also say:",
+  "- \"what do you know about me\" to see what I hold, and what I only assumed",
+  "- \"forget the camera\" to remove something",
+  "- \"more about 2\" or \"why not the camera\" to see one idea in full",
+  "- \"look again\" to run the search again",
+  "- \"skip\" to leave a question unanswered",
+  "- \"what did you predict\" to see the forecasts I wrote down and how they turned out",
+].join("\n");
+
+const WELCOME = "Tell me what you have to work with: money you could put to work, hours a week, skills, equipment, where you are, and anything you will not do. A few sentences are enough. I will ask only for what would change the answer.";
+
+const PER = /^\s*(?:a|an|per|each|every|\/)\s*(hour|hr|h|day|week|wk|month|mo|year|yr|job|unit|client|customer|sale|order)\b/i;
+const PER_NAME: Record<string, string> = { hr: "hour", h: "hour", wk: "week", mo: "month", yr: "year" };
+const perOf = (after: string): string | undefined => { const m = PER.exec(after); return m ? PER_NAME[m[1].toLowerCase()] ?? m[1].toLowerCase() : undefined; };
+
+/** Numbers in a message, with what kind each looks like. Dates and list markers are left out. */
+export function readNumbers(message: string): Reading[] {
+  // The digits in a web or mail address are not figures about anything. Blanked in place, so positions hold.
+  const text = message.replace(/\bhttps?:\/\/\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi, (m) => " ".repeat(m.length));
+  const out: Reading[] = [];
+  const taken: [number, number][] = [];
+  for (const m of findMoney(text)) {
+    const end = m.index + m.text.length;
+    out.push({ value: m.value, percent: false, money: true, at: m.index, per: perOf(text.slice(end, end + 16)) });
+    taken.push([m.index, end]);
+  }
+  const re = /(?<![\w.,/-])(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|thousand|million)\b)?\s?(%|percent\b|per cent\b)?/gi;
+  for (const m of text.matchAll(re)) {
+    const at = m.index, end = at + m[0].length;
+    if (taken.some(([a, b]) => at >= a && at < b)) continue;
+    const after = text.slice(end, end + 16);
+    if (/^[.):]\s/.test(after) && /^\d$/.test(m[1]) && (at === 0 || /[\n;]\s*$/.test(text.slice(0, at)))) continue; // "1. " list marker
+    if (/^[-/]\d/.test(after)) continue; // a date or a range written with a slash
+    const value = parseNumber(m[1], m[2]);
+    const hours = /^\s*(hours?|hrs?)\b/i.test(after);
+    if (Number.isFinite(value)) out.push({ value, percent: m[3] !== undefined, money: false, at, per: perOf(hours ? after.replace(/^\s*(hours?|hrs?)/i, "") : after) });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+const SMALL: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const SCALE_WORD: Record<string, number> = { hundred: 100, thousand: 1000, grand: 1000, million: 1e6 };
+
+/**
+ * Numbers written as words ("thirty-five", "two thousand five hundred", "a hundred"). Used only where something
+ * else has already said the phrase is an answer: read loosely, "one" and "a hundred" turn up in ordinary talk.
+ */
+export function spokenNumbers(text: string): Reading[] {
+  const toks = [...text.matchAll(/[a-z]+/gi)].map((m) => ({ w: m[0].toLowerCase(), at: m.index, end: m.index + m[0].length }));
+  const isNum = (w: string | undefined): boolean => w !== undefined && (w in SMALL || w in SCALE_WORD);
+  const out: Reading[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const article = (toks[i].w === "a" || toks[i].w === "an") && toks[i + 1] !== undefined && toks[i + 1].w in SCALE_WORD;
+    if (!(toks[i].w in SMALL) && !article) continue;
+    let total = 0, current = article ? 1 : 0, j = article ? i + 1 : i, money = false;
+    for (; j < toks.length; j++) {
+      const w = toks[j].w;
+      if (w in SMALL) current += SMALL[w];
+      else if (w === "hundred") current = (current || 1) * 100;
+      else if (w in SCALE_WORD) { total += (current || 1) * SCALE_WORD[w]; current = 0; if (w === "grand") money = true; }
+      else if (w === "and" && isNum(toks[j + 1]?.w)) continue;
+      else break;
+    }
+    const end = toks[j - 1].end;
+    const after = text.slice(end, end + 24);
+    const coin = /^\s*(pounds?|quid|dollars?|bucks?|euros?|tenge|roubles?|rubles?)\b/i.exec(after);
+    const rest = coin ? after.slice(coin[0].length) : after;
+    const hours = /^\s*(hours?|hrs?)\b/i.exec(rest);
+    out.push({ value: total + current, percent: /^\s*(percent|per cent)\b/i.test(after), money: money || coin !== null, at: toks[i].at, per: perOf(hours ? rest.slice(hours[0].length) : rest) });
+    i = j - 1;
+  }
+  return out;
+}
+
+/** A sentence in which the person is plainly describing themselves, so its figures are about them. */
+const SELF = /\b(i (have|own|charge|earn|make|bill|can|could|saved?|got)|i['’]ve (got|saved)|my (savings|rate|salary|income|budget)|i['’]m paid|i am paid)\b/i;
+
+const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) ?? [];
+/** A message that asks something is not also an answer, whatever numbers are in it. */
+const ASKS = /^(why|what|how|when|where|who|which|can|could|do|does|did|is|are|should|would|tell|show|more|explain|open)\b|\?\s*$/i;
+const STOP = new Set(["the", "your", "you", "can", "tell", "what", "how", "many", "much", "per", "for", "and", "that", "are", "with", "could", "this", "give", "worth", "about", "more", "not", "why", "did", "reject", "rejected", "idea", "show", "full", "out", "rent"]);
+
+export class Session {
+  readonly log: EventLog | null;
+  readonly store: ProfileStore;
+  readonly world: World;
+  readonly answers: Answers;
+  readonly forecasts: Forecasts;
+  last: HuntResult | null = null;
+  private pending: Question[] = [];
+  private declined: string[] = [];
+  private muted = 0;
+  private readonly options: SessionOptions;
+  private readonly clock: Clock;
+
+  constructor(options: SessionOptions) {
+    this.options = options;
+    this.clock = options.clock ?? systemClock;
+    this.log = options.dir === null ? null : new EventLog(path.join(options.dir, "events.jsonl"), this.clock);
+    this.store = new ProfileStore(this.log);
+    this.world = new World(this.log);
+    this.answers = new Answers(this.log);
+    this.forecasts = new Forecasts(this.log);
+    // What was asked and what was declined survive a restart; the rest is recomputed.
+    for (const e of this.log?.replay({ prefix: "session." }) ?? []) {
+      const d = e.data as { questions?: Question[]; id?: string };
+      if (e.type === "session.asked") this.pending = d.questions ?? [];
+      else if (e.type === "session.declined" && d.id) this.declined.push(d.id);
+    }
+  }
+
+  close(): void { this.log?.close(); }
+
+  /** The folder this workspace lives in, or null when it is kept in memory only. */
+  get dir(): string | null { return this.options.dir; }
+
+  /**
+   * Run operations without their replies being recorded as messages. The harness uses it when a model calls
+   * several operations in one turn and one reply, composed at the end, is what the person is shown.
+   */
+  async quietly<T>(fn: () => Promise<T> | T): Promise<T> {
+    this.muted++;
+    try { return await fn(); } finally { this.muted--; }
+  }
+
+  /** Earlier messages, oldest first, for a client that opens the conversation again. */
+  history(): Said[] {
+    return (this.log?.replay({ types: ["session.message"] }) ?? []).map((e) => {
+      const d = e.data as { role: "user" | "assistant"; text: string; kind?: TurnKind; blocks?: string };
+      return { role: d.role, text: d.text, at: e.at, ...(d.kind ? { kind: d.kind } : {}), blocks: d.blocks ? this.kept(d.blocks) : [] };
+    });
+  }
+
+  /** The questions that are open, in the order they were asked. */
+  get questions(): Question[] { return this.pending; }
+
+  private record(type: string, data: unknown, actor: string): void { this.log?.append(type, data, actor); }
+
+  /**
+   * What a reply showed is kept beside the log, under the hash of its content, and the log holds the hash. So the
+   * log stays small, and what was shown on a given day can be read again and cannot be changed unnoticed.
+   */
+  private keep(blocks: Block[]): string | undefined {
+    if (this.options.dir === null || blocks.length === 0) return undefined;
+    const body = JSON.stringify(blocks);
+    const hash = createHash("sha256").update(body).digest("hex");
+    const dir = path.join(this.options.dir, "turns");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${hash}.json`);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, body);
+    return hash;
+  }
+
+  private kept(hash: string): Block[] {
+    if (this.options.dir === null || !/^[0-9a-f]{64}$/.test(hash)) return [];
+    try {
+      const body = fs.readFileSync(path.join(this.options.dir, "turns", `${hash}.json`), "utf8");
+      return createHash("sha256").update(body).digest("hex") === hash ? JSON.parse(body) as Block[] : [];
+    } catch { return []; }
+  }
+
+  private said(t: Turn): Turn {
+    if (this.muted) return t;
+    const blocks = this.keep(t.blocks);
+    this.record("session.message", { role: "assistant", text: t.text, kind: t.kind, ...(blocks ? { blocks } : {}) }, "system");
+    return t;
+  }
+
+  /** A reply, recorded. The harness uses it for replies it composes itself. */
+  reply(kind: TurnKind, text: string, blocks: Block[] = [], extra: Partial<Turn> = {}): Turn {
+    const body = blocks.length ? toMarkdown(blocks, { now: this.last?.now ?? this.clock() }) : "";
+    return this.said({ kind, text, blocks, markdown: [text, body].filter(Boolean).join("\n\n").trim() + "\n", learned: [], took: [], questions: this.pending, ...extra });
+  }
+
+  private turn(kind: TurnKind, text: string, blocks: Block[] = [], extra: Partial<Turn> = {}): Turn { return this.reply(kind, text, blocks, extra); }
+
+  /** Read one message from the person and answer it. */
+  async say(message: string, onStep?: (step: Step) => void, hooks: SayHooks = {}): Promise<Turn> {
+    const otherwise = hooks.otherwise;
+    const text = message.trim();
+    this.record("session.message", { role: "user", text, ...(this.options.via ? { via: this.options.via } : {}) }, "user");
+    const lowered = text.toLowerCase();
+
+    if (text === "" || /^(help|\?|what can you do\??|how does this work\??)$/i.test(text)) return this.turn("help", HELP);
+    if (/\bwhat (do|did) you (know|have|hold|assume)\b.*\b(me|my)\b|^(show )?(me )?(my )?profile$/i.test(text)) return this.showProfile();
+    if (/\b(forecasts?|predict(ed|ions?)?)\b/i.test(text) && /\b(what|show|list|how)\b/i.test(text)) return this.showForecasts();
+
+    const forget = /^(?:please )?(?:forget|remove|delete|drop)\b(?: about| that)?(.*)$/i.exec(text) ?? /\b(?:i (?:no longer|don['’]t|do not) (?:have|own)|i(?:['’]ve| have)? sold)\b(.*)$/i.exec(text);
+    if (forget) return this.forget(forget[1], onStep);
+
+    const detail = /^(?:tell me )?more (?:about|on) (.+)$/i.exec(text) ?? /^why (?:not|did you (?:reject|drop|rule out)|is|isn['’]t)\b(.*)$/i.exec(text) ?? /^(?:show|open|explain) (?:me )?(.+?)(?: in full)?$/i.exec(text);
+    if (detail && this.last) {
+      const found = this.find(detail[1]);
+      if (found) return this.detail(found);
+      if (this.last.assessments.length) {
+        return this.turn("noted", ["I could not tell which idea you mean. They are:", ...this.last.assessments.map((a, i) => `${i + 1}. ${a.genome.title}`), "Say \"more about 2\", for instance."].join("\n"));
+      }
+    }
+
+    // Skipping a question is an answer too: it is not asked again.
+    if (this.pending.length > 0 && /^(skip|pass|no idea|not sure|i don['’]t know|don['’]t know|dunno|next)\b/i.test(lowered)) return this.skip(onStep);
+
+    // Figures that answer an open question are taken first, so that "£0.11 an hour" in reply to a question about a
+    // running cost is not read as what the person earns.
+    const { took, rest } = ASKS.test(text) ? { took: [], rest: text } : this.readAnswers(text);
+    const learned = rest.trim() ? this.store.ingest(rest) : [];
+    // A second reader, when there is one, for what the fixed rules cannot read. It adds; it never replaces.
+    if (hooks.read && rest.trim()) {
+      for (const found of await hooks.read(rest, learned)) {
+        const r = this.store.put(found, "model");
+        if (r) learned.push(r);
+      }
+    }
+    this.pending = this.pending.filter((q) => !(q.target.kind === "profile" && learned.some((r) => r.tag === (q.target as { tag: string }).tag)));
+    const again = /^(look again|again|rerun|re-run|run it again|search again|hunt|go|start|what (?:should|can) i do\??|find (?:me )?(?:something|opportunities).*)$/i.test(text);
+
+    if (this.store.profile.resources.length === 0) {
+      const other = otherwise && text !== "" && !/^(hi|hello|hey)\b/i.test(text) ? await otherwise(text) : null;
+      return other ?? this.turn("welcome", WELCOME);
+    }
+    if (learned.length === 0 && took.length === 0 && !again && (this.last || otherwise)) {
+      // Nothing here that the fixed reading understands. With a model connected, it gets the message.
+      const other = otherwise ? await otherwise(text) : null;
+      if (other) return other;
+      if (!this.last) return this.hunt(onStep);
+      return this.turn("noted", "I did not find anything in that to change the picture. Tell me what has changed, answer a question above, ask for \"more about\" one of the ideas, or say \"look again\".");
+    }
+    return this.hunt(onStep, { learned, took });
+  }
+
+  /** Run the whole search again with what is known now. */
+  async hunt(onStep?: (step: Step) => void, extra: { learned?: Resource[]; took?: string[] } = {}): Promise<Turn> {
+    const now = this.clock();
+    const result = await hunt(
+      { profile: this.store.profile, world: this.world, sources: this.options.sources, log: this.log, answers: this.answers, forecasts: this.forecasts, onStep },
+      { now, sim: this.options.sim, maxQuestions: this.options.maxQuestions, declined: this.declined },
+    );
+    this.last = result;
+    this.pending = result.questions;
+    this.record("session.asked", { questions: result.questions }, "system");
+    // A search that could not be made is not a search that found nothing, and the person is told which it was.
+    const trouble = result.research.problems.length
+      ? `Not everything could be looked up, so less was checked than could have been (${result.research.problems.map((p) => `${p.part}: ${p.problem}`).join("; ")}).`
+      : "";
+    const caution = this.options.sources.length === 0
+      ? "No sources are connected, so nothing here could be checked against the world. Every figure is a typical value or an assumption."
+      : [trouble, this.options.caution].filter(Boolean).join(" ") || undefined;
+    const report = buildReport(result, { world: this.world, profile: this.store.profile, ...(caution ? { caution } : {}) });
+
+    const learned = extra.learned ?? [], took = extra.took ?? [];
+    const lines: string[] = [];
+    if (learned.length) lines.push(`New from what you said: ${list(learned.map((r) => `${r.label}${r.status === "inferred" ? " (my inference)" : ""}`))}.`);
+    lines.push(...took);
+    lines.push(report.headline);
+    if (result.questions.length) {
+      lines.push(result.questions.length === 1 ? "One thing only you can tell me:" : `${capital(result.questions.length === 2 ? "two" : String(result.questions.length))} things only you can tell me:`);
+      result.questions.forEach((q, i) => lines.push(`${i + 1}. ${q.text}${q.unit ? ` (${q.unit.replace("/", " per ")})` : ""}`));
+    }
+    const text = lines.join("\n");
+    const head = [learned.length ? lines[0] : "", ...took].filter(Boolean).join("\n");
+    return this.said({ kind: "hunt", text, blocks: report.blocks, markdown: [head, report.markdown].filter(Boolean).join("\n\n"), learned, took, questions: result.questions });
+  }
+
+  showProfile(): Turn {
+    const p = this.store.profile;
+    if (p.resources.length === 0) return this.turn("profile", "Nothing yet. " + WELCOME);
+    const block = profileBlock(p, decisionInputs(p));
+    const inferred = p.resources.filter((r) => r.status === "inferred");
+    const text = [
+      `This is everything I hold about you: ${list(p.resources.map((r) => r.label))}.`,
+      inferred.length ? `Inferred, not confirmed: ${list(inferred.map((r) => `${r.label} (${r.source.reason ?? "from what you said"})`))}. Say "forget ${inferred[0].label}" if it is wrong.` : "",
+      "Anything marked assumed below is my assumption, not something you said.",
+    ].filter(Boolean).join("\n");
+    return this.turn("profile", text, [block]);
+  }
+
+  showForecasts(): Turn {
+    const all = this.forecasts.all();
+    if (all.length === 0) return this.turn("forecasts", "I have not written down any forecast yet. I do that when something is worth starting.");
+    const score = this.forecasts.score();
+    const cur = decisionInputs(this.store.profile).currency;
+    const lines = all.map((f) => {
+      const unit = f.unit === cur ? "money" : f.unit ?? "";
+      const said = f.kind === "binary" ? `${pct(f.p ?? 0)} likely` : `${showRange(f.lo ?? 0, f.hi ?? 0, unit, cur)}, ${count(Math.round((f.level ?? 0.8) * 5))} times in five`;
+      const came = f.resolution ? ` Outcome: ${typeof f.resolution.outcome === "boolean" ? (f.resolution.outcome ? "yes" : "no") : plain(f.resolution.outcome)}.` : f.due ? ` Known by ${f.due}.` : "";
+      return `- [${f.id}] ${f.subject}. ${f.question}: ${said}.${came}`;
+    });
+    const scored = score.binary.n + score.interval.n;
+    const summary = scored === 0
+      ? "None has an outcome yet, so there is no track record to report."
+      : `${scored} resolved.${score.binary.brier !== null ? ` Brier score ${score.binary.brier.toFixed(3)} against ${score.binary.baseline!.toFixed(3)} for always saying the base rate.` : ""}${score.interval.coverage !== null ? ` Ranges held ${Math.round(score.interval.coverage * 100)}% of the time against a stated ${Math.round(score.interval.nominal! * 100)}%.` : ""}`;
+    return this.turn("forecasts", [summary, ...lines].join("\n"));
+  }
+
+  async forget(what: string, onStep?: (step: Step) => void): Promise<Turn> {
+    const wanted = words(what).filter((w) => !STOP.has(w) && w !== "my" && w !== "any" && w !== "longer");
+    const hit = this.store.profile.resources.filter((r) => {
+      const hay = new Set([...words(r.label), ...r.tag.toLowerCase().split(/[.\-]/)]);
+      return wanted.some((w) => hay.has(w) || hay.has(w.replace(/s$/, "")));
+    });
+    if (hit.length === 0) {
+      return this.turn("forgot", `I hold nothing that matches "${what.trim()}". What I hold: ${list(this.store.profile.resources.map((r) => r.label)) || "nothing"}.`);
+    }
+    for (const r of hit) this.store.retract(r.tag);
+    const took = [`Removed: ${list(hit.map((r) => r.label))}. I will not bring ${hit.length === 1 ? "it" : "them"} back from what you said earlier.`];
+    if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
+    return this.hunt(onStep, { took });
+  }
+
+  /** The candidate a phrase points at: its number in the last report, or the title sharing the most words. */
+  find(phrase: string): string | null {
+    const r = this.last!;
+    const n = /^\s*#?(\d{1,2})\b/.exec(phrase);
+    if (n && r.assessments[Number(n[1]) - 1]) return r.assessments[Number(n[1]) - 1].candidate;
+    const wanted = words(phrase).filter((w) => !STOP.has(w));
+    let best: string | null = null, top = 0;
+    for (const a of r.assessments) {
+      const hay = new Set(words(`${a.genome.title} ${a.genome.summary}`));
+      const score = wanted.filter((w) => hay.has(w) || hay.has(w.replace(/s$/, ""))).length;
+      if (score > top) { top = score; best = a.candidate; }
+    }
+    return best;
+  }
+
+  detail(candidate: string): Turn {
+    const r = this.last!;
+    const a = r.assessments.find((x) => x.candidate === candidate)!;
+    const report = buildReport(r, { world: this.world, profile: this.store.profile, expand: [candidate] });
+    const blocks = report.blocks.filter((b) => "id" in b && b.id === candidate && !(b.type === "opportunity" && b.compact));
+    return this.turn("detail", `"${a.genome.title}": ${a.reasons[0] ?? ""}`, blocks);
+  }
+
+  /**
+   * Take figures in the message as answers to the questions that are open, and hand back the rest of the message.
+   * A figure in a sentence where the person is plainly describing themselves ("I have £2,000 more") is left alone.
+   */
+  private readAnswers(text: string): { took: string[]; rest: string } {
+    if (this.pending.length === 0) return { took: [], rest: text };
+    const parts = sentences(text);
+    const free: (Reading & { part: number })[] = [];
+    parts.forEach((s, i) => {
+      const claimed = SELF.test(s) ? new Set(extract(s).filter((f) => f.value !== undefined).map((f) => f.value)) : new Set<number | undefined>();
+      const hourly = this.pending.some((q) => q.target.kind === "profile" && q.target.tag === "income.hourly");
+      for (const n of readNumbers(s)) if (!claimed.has(n.value) || (hourly && n.per === "hour")) free.push({ ...n, part: i });
+    });
+    if (free.length === 0) return { took: [], rest: text };
+
+    const want = (q: Question): { money: boolean; percent: boolean; per?: string } => {
+      if (q.target.kind === "profile") return { money: q.target.tag !== "time.weekly", percent: false, per: q.target.tag === "income.hourly" ? "hour" : q.target.tag === "time.weekly" ? "week" : undefined };
+      const m = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
+      return { money: m !== null, percent: /percent|share/i.test(q.unit), per: m?.[2] ?? /\/(\w+)$/.exec(q.unit)?.[1] };
+    };
+    const fit = (q: Question, n: Reading): number => {
+      const w = want(q);
+      let score = 0;
+      if (w.per && n.per) score += w.per === n.per ? 2 : -2;
+      if (n.money) score += w.money ? 1 : -2;
+      if (n.percent) score += w.percent ? 1 : -2;
+      return score;
+    };
+    const said = new Set(words(text));
+    const about = (q: Question): number => words(`${q.text} ${q.bearsOn.join(" ")}`).filter((w) => !STOP.has(w) && said.has(w)).length;
+    const pairs = this.pending.flatMap((q, qi) => free.map((n, ni) => ({ q, n, qi, ni, score: fit(q, n) }))).filter((p) => p.score >= 0);
+    // Best match first; between equals, the question's own words in the message, then the order things were said in.
+    pairs.sort((a, b) => b.score - a.score || about(b.q) - about(a.q) || Math.abs(a.qi - a.ni) - Math.abs(b.qi - b.ni) || a.qi - b.qi);
+    const took: string[] = [], doneQ = new Set<string>(), doneN = new Set<number>(), usedParts = new Set<number>();
+    const unsure = this.pending.length > 1 && free.length === 1 && pairs.length > 1 && pairs[0].score === pairs[1].score && about(pairs[0].q) === about(pairs[1].q);
+    for (const p of pairs) {
+      if (doneQ.has(p.q.id) || doneN.has(p.ni)) continue;
+      doneQ.add(p.q.id); doneN.add(p.ni); usedParts.add(p.n.part);
+      took.push(this.take(p.q, p.n, text));
+    }
+    if (unsure && took.length) took.push("I took that as the answer to the first question. If it was for the other one, say so.");
+    this.pending = this.pending.filter((q) => !doneQ.has(q.id));
+    return { took, rest: parts.filter((_, i) => !usedParts.has(i)).join(" ") };
+  }
+
+  /** Record one figure as the answer to one open question, and say so in a sentence the person can check. */
+  private take(q: Question, n: { value: number; percent: boolean }, quote: string): string {
+    const cur = decisionInputs(this.store.profile).currency;
+    const share = /percent|share/i.test(q.unit);
+    const value = share && (n.percent || n.value > 1) ? n.value / 100 : n.value;
+    if (q.target.kind === "input") {
+      this.answers.set(q.target.key, value, `you said so on ${this.clock().slice(0, 10)}`);
+      const label = q.text.replace(/^Can you tell me /, "").replace(/\?$/, "");
+      const unit = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
+      const shown = share ? `${plain(value * 100)}%` : unit ? `${money(value, cur)}${unit[2] ? ` per ${unit[2]}` : ""}` : `${plain(value)}${q.unit ? ` ${q.unit.replace("/", " a ")}` : ""}`;
+      return `I took ${shown} as ${label}.`;
+    }
+    const tag = q.target.tag;
+    const label = tag === "income.hourly" ? `${money(value, cur)} an hour` : tag === "time.weekly" ? `${plain(value)} hours a week` : tag === "capital.liquid" ? `${money(value, cur)} to deploy` : `${plain(value)} (${q.text})`;
+    this.store.put({ kind: q.target.resource, tag, label, value, unit: tag === "time.weekly" ? "hours/week" : cur, status: "confirmed", source: { kind: "message", quote } }, "user");
+    return `Noted: ${label}.`;
+  }
+
+  /** Answer one open question by its id or its number in the list, then look again. For a form or a tool. */
+  async answer(which: string | number, value: number, onStep?: (step: Step) => void): Promise<Turn> {
+    const q = typeof which === "number" ? this.pending[which - 1] : this.pending.find((x) => x.id === which);
+    if (!q) return this.turn("noted", "That question is not open any more.");
+    if (!Number.isFinite(value) || value < 0) return this.turn("noted", "I need a number that is zero or more for that.");
+    if (!this.muted) this.record("session.message", { role: "user", text: `${q.text} ${value}` }, "user");
+    const took = [this.take(q, { value, percent: false }, `${q.text} ${value}`)];
+    this.pending = this.pending.filter((x) => x.id !== q.id);
+    return this.hunt(onStep, { took });
+  }
+
+  /** The person confirms one thing that was inferred, from a button, and the ideas are looked at again. */
+  async confirm(tag: string, onStep?: (step: Step) => void): Promise<Turn> {
+    const r = this.store.profile.resources.find((x) => x.tag === tag);
+    if (!r) return this.turn("noted", "I do not hold that any more.");
+    if (r.status === "confirmed") return this.turn("noted", `"${r.label}" was already confirmed.`);
+    if (!this.muted) this.record("session.message", { role: "user", text: `Yes: ${r.label}.` }, "user");
+    this.store.confirm(tag);
+    return this.hunt(onStep, { took: [`Confirmed: ${r.label}.`] });
+  }
+
+  /** The person removes one thing by name, from a button. It is not brought back from what they said earlier. */
+  async remove(tag: string, onStep?: (step: Step) => void): Promise<Turn> {
+    const r = this.store.profile.resources.find((x) => x.tag === tag);
+    if (!r) return this.turn("noted", "I do not hold that any more.");
+    if (!this.muted) this.record("session.message", { role: "user", text: `Forget ${r.label}.` }, "user");
+    this.store.retract(tag);
+    const took = [`Removed: ${r.label}. I will not bring it back from what you said earlier.`];
+    if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
+    return this.hunt(onStep, { took });
+  }
+
+  /** Leave the open questions unanswered. They are not asked again. */
+  async skip(onStep?: (step: Step) => void): Promise<Turn> {
+    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, "user"); }
+    const n = this.pending.length;
+    this.pending = [];
+    return this.hunt(onStep, { took: n === 0 ? [] : [n === 1 ? "I will not ask that again." : "I will not ask those again."] });
+  }
+}

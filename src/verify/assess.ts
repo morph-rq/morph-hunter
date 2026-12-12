@@ -1,0 +1,198 @@
+// Putting an opportunity on trial: simulate, value it for this person, attack it, price the tests that could
+// settle it, and reach a verdict. "Not worth it" and "not enough evidence" are ordinary outcomes.
+
+import type { Genome } from "../genome/types.ts";
+import { openQuantities, type Fit, type Grounding } from "../genome/ops.ts";
+import { simulate, type EconContext, type SimOptions, type SimResult, type SimSummary } from "../econ/simulate.ts";
+import { tornado, type Swing } from "../econ/sensitivity.ts";
+import { distQuantile, type Dist } from "../econ/dist.ts";
+import { certaintyEquivalent, expectedShortfall } from "../decision/utility.ts";
+import { evsi } from "../decision/voi.ts";
+import { mean } from "../core/util.ts";
+import type { World } from "../world/world.ts";
+import type { DecisionInputs } from "../profile/types.ts";
+import { audit, evidenceBar, money, type AuditInput } from "./audit.ts";
+import type { Assessment, ExperimentValue, Valuation, Verdict } from "./types.ts";
+
+export function econContext(inputs: DecisionInputs): EconContext {
+  return {
+    hourlyValue: inputs.hourlyValue.value, discountRate: inputs.discountRate.value, taxRate: inputs.taxRate.value,
+    weeklyHours: inputs.weeklyHours.value, liquidCapital: inputs.liquidCapital.value,
+  };
+}
+
+/** What an uncertain result is worth to this person. Without known wealth there is no basis for a risk allowance. */
+export function value(npv: Float64Array, inputs: DecisionInputs): Valuation {
+  const shortfall10 = expectedShortfall(npv, 0.1);
+  if (inputs.liquidCapital.status === "unknown" || !(inputs.liquidCapital.value > 0)) {
+    return { certaintyEquivalent: mean(npv), riskNeutral: true, pRuin: 0, shortfall10 };
+  }
+  const { ce, pRuin } = certaintyEquivalent(inputs.liquidCapital.value, npv, inputs.riskAversion.value);
+  return { certaintyEquivalent: ce, riskNeutral: false, pRuin, shortfall10 };
+}
+
+/**
+ * The pessimist's version: every input that matters and that nobody has measured is set to the unfavourable
+ * end of its range (its 20th or 80th percentile, whichever hurts). Measured inputs keep their evidence.
+ */
+export function stressOverrides(genome: Genome, swings: Swing[]): Record<string, Dist | number> {
+  const overrides: Record<string, number> = {};
+  for (const s of swings) {
+    const q = genome.quantities[s.quantity];
+    if (!q?.dist || q.dist.kind === "fixed") continue;
+    if (q.basis === "evidence" || q.basis === "user") continue;
+    if (Math.abs(s.rank) < 0.05) continue;
+    overrides[s.quantity] = distQuantile(q.dist, s.rank > 0 ? 0.2 : 0.8);
+  }
+  return overrides;
+}
+
+function experimentValues(genome: Genome, sim: SimResult, ctx: EconContext, seed: number): ExperimentValue[] {
+  const zero = new Float64Array(sim.n);
+  const out: ExperimentValue[] = [];
+  for (const e of genome.experiments) {
+    const x = sim.inputs[e.measures];
+    if (!x) continue;
+    const spec = e.kind === "binomial" ? { kind: "binomial" as const, n: e.n ?? 30 } : { kind: "noisy" as const, relSd: e.relSd ?? 0.2 };
+    const worth = evsi([sim.npv, zero], x, spec, seed, `evsi:${e.id}`);
+    const cost = e.cost + e.hours * ctx.hourlyValue;
+    out.push({ id: e.id, name: e.name, measures: e.measures, value: worth, cost, net: worth - cost, days: e.days });
+  }
+  return out.sort((a, b) => b.net - a.net);
+}
+
+/**
+ * What a bad outcome costs before the first chance to stop: the worst tenth of results of the first stage alone
+ * when that stage can be undone, of the whole plan otherwise. The person's time is counted at its outside value.
+ */
+export function stake(genome: Genome, ctx: EconContext, sim: SimResult, options?: SimOptions): number {
+  const first = genome.stages[0];
+  if (first?.reversible && first.from + first.months < genome.horizonMonths) {
+    const trial: Genome = { ...genome, horizonMonths: Math.max(1, first.from + first.months), stages: [] };
+    return Math.max(0, -expectedShortfall(simulate(trial, ctx, options).npv, 0.1));
+  }
+  return Math.max(0, -expectedShortfall(sim.npv, 0.1));
+}
+
+export type AssessInput = {
+  genome: Genome;
+  fit: Fit;
+  grounded: Grounding[];
+  world: World;
+  inputs: DecisionInputs;
+  now: string;
+  sim?: SimOptions;
+};
+
+export function assess(a: AssessInput): Assessment {
+  const { genome, fit, grounded, world, inputs, now } = a;
+  const ctx = econContext(inputs);
+  const open = openQuantities(genome);
+  let sim: SimResult | null = null, swings: Swing[] = [], valuation: Valuation | null = null, stress: SimSummary | null = null;
+  let experiments: ExperimentValue[] = [];
+  if (open.length === 0) {
+    sim = simulate(genome, ctx, a.sim);
+    swings = tornado(sim);
+    valuation = value(sim.npv, inputs);
+    const overrides = stressOverrides(genome, swings);
+    stress = Object.keys(overrides).length > 0 ? simulate(genome, ctx, { ...a.sim, overrides: { ...a.sim?.overrides, ...overrides } }).summary : sim.summary;
+    experiments = experimentValues(genome, sim, ctx, a.sim?.seed ?? 1);
+  }
+  const auditInput: AuditInput = { genome, fit, grounded, open, sim, swings, world, inputs, now };
+  const findings = audit(auditInput);
+  const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
+  const { verdict, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
+  return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, reasons };
+}
+
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & {
+  now: string;
+  material?: number;
+  /** Things about the person that are not known and that this opportunity's value turns on. */
+  personGaps?: string[];
+};
+
+/** An opportunity that takes real time or cash is judged on the person's time and cash. Below this, time is noise. */
+export const TIME_MATTERS_HOURS = 20;
+
+/**
+ * What is not known about the person and decides this opportunity. Time is counted as free when its value is
+ * unknown, and risk is not allowed for when capital is unknown, so a result that leans on either is not a result.
+ */
+export function personGaps(genome: Genome, inputs: DecisionInputs, sim: SimResult | null): string[] {
+  if (!sim) return [];
+  const s = sim.summary, gaps: string[] = [];
+  if (inputs.hourlyValue.status === "unknown" && s.meanHours >= TIME_MATTERS_HOURS) {
+    const perHour = s.meanNpv / (s.meanHours * (1 - inputs.taxRate.value));
+    const limit = perHour > 0 ? ` It beats doing nothing only if that is under about ${money(Number(perHour.toPrecision(2)), genome.currency)}.` : "";
+    gaps.push(`It takes about ${Number(s.meanHours.toPrecision(2))} hours of your time over ${genome.horizonMonths} months, and I do not know what an hour of your time is worth.${limit} The figures count your time as free.`);
+  }
+  if (inputs.liquidCapital.status === "unknown" && s.peakCapitalP90 > 0) {
+    gaps.push(`It ties up about ${money(Number(s.peakCapitalP90.toPrecision(2)), genome.currency)} in a bad case before it pays back, and I do not know how much you could put to work, so I cannot allow for the risk to you.`);
+  }
+  return gaps;
+}
+
+/**
+ * A gain smaller than this is not told apart from nothing by a model of this kind, and is not worth a person's
+ * attention: five hours of their time, or a hundredth of the money they could put to work, whichever is more.
+ */
+export function materiality(inputs: DecisionInputs): number {
+  const time = inputs.hourlyValue.status === "unknown" ? 0 : 5 * inputs.hourlyValue.value;
+  const capital = inputs.liquidCapital.status === "unknown" ? 0 : 0.01 * inputs.liquidCapital.value;
+  return Math.max(time, capital);
+}
+
+/** The verdict and the reasons for it, in the order a person would want them. */
+export function decide(d: DecideInput): { verdict: Verdict; reasons: string[]; test?: ExperimentValue } {
+  const blocks = d.findings.filter((f) => f.severity === "block");
+  const hard = blocks.filter((f) => f.audit !== "promotional-only");
+  if (hard.length > 0) return { verdict: "reject", reasons: hard.map((b) => b.text) };
+  // An attractive figure that only a seller vouches for is not evidence that the opportunity is bad or good.
+  if (blocks.length > 0) return { verdict: "insufficient-evidence", reasons: [...blocks.map((b) => b.text), "Until someone with nothing to sell says the same, the figures cannot be relied on."] };
+
+  if (d.open.length > 0) {
+    const labels = d.open.map((n) => `"${d.genome.quantities[n].label}"`);
+    return { verdict: "insufficient-evidence", reasons: [`No value could be found for ${labels.join(", ")}, so nothing was simulated. No figure was invented.`] };
+  }
+  const v = d.valuation!, s = d.sim!.summary;
+  const unconfirmed = d.findings.filter((f) => f.audit === "enabler");
+  const notYet = d.genome.timing?.opens !== undefined && d.genome.timing.opens.slice(0, 10) > d.now.slice(0, 10);
+  const best = d.experiments[0];
+  const worthTesting = best !== undefined && best.net > 0;
+  const stressed = d.stress !== null && d.stress.meanNpv < 0;
+
+  if (v.certaintyEquivalent <= 0 && !worthTesting) {
+    return { verdict: "reject", reasons: [v.riskNeutral || s.meanNpv <= 0
+      ? "After your time and the costs are counted, it is not expected to beat doing nothing."
+      : "The average is positive, but not by enough to be worth the risk at your level of capital and caution."] };
+  }
+  const material = d.material ?? 0;
+  if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
+    return { verdict: "reject", reasons: [`It comes out ahead, but only by about ${money(Number(v.certaintyEquivalent.toPrecision(2)), d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
+  }
+  if (d.personGaps && d.personGaps.length > 0) return { verdict: "insufficient-evidence", reasons: d.personGaps };
+  if (unconfirmed.length > 0) return { verdict: "monitor", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
+  if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
+    const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
+    return { verdict: "test-first", test: best, reasons: [`A small test is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
+  }
+  if (!d.bar.met) {
+    // The simulation takes each source at its stated reliability. The bar is the guard against a source that is
+    // simply wrong: with enough at stake, one voice is not enough however confident the arithmetic looks.
+    const gaps = d.bar.gaps.map((g) => `Not enough evidence for what is at stake: ${g}.`);
+    const closing = d.experiments.filter((e) => d.bar.gapQuantities.includes(e.measures)).sort((a, b) => a.cost - b.cost)[0];
+    const stake = d.bar.stake ?? Infinity;
+    if (closing && closing.cost < stake) return { verdict: "test-first", test: closing, reasons: [...gaps, `The cheapest way to settle it yourself: ${closing.name}.`] };
+    return { verdict: "insufficient-evidence", reasons: [...gaps, "No test on offer settles it for less than what is at stake; more sources are needed first."] };
+  }
+  if (stressed) {
+    const first = d.genome.stages[0];
+    if (first?.reversible) return { verdict: "pursue-staged", reasons: [`It holds up on the evidence, though it turns negative if the unmeasured inputs come out badly. The first stage ("${first.name}") can be undone, so it is the test.`] };
+    return { verdict: "reject", reasons: ["It turns negative if the unmeasured inputs come out on the unfavourable side, and there is no cheap way to find out first."] };
+  }
+  const reasons = ["It is expected to beat doing nothing after your time, costs and risk are counted, and it survived the checks."];
+  if (notYet) reasons.push(`Nothing can be earned before ${d.genome.timing!.opens}; preparation can start now.`);
+  if (d.genome.stages[0]) reasons.push(`Start with the first stage only: ${d.genome.stages[0].name}.`);
+  return { verdict: "pursue-staged", reasons };
+}

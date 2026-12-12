@@ -1,0 +1,21 @@
+# A robots file of the usual kind: a group for everyone, one for a named
+# program, and one that shuts two programs out.
+
+User-agent: *
+Disallow: /private/
+Allow: /private/open/
+Disallow: /search
+Allow: /search/about
+Disallow: /*.pdf$
+Disallow: /*/drafts/
+Crawl-delay: 2
+
+User-agent: MorphHunter
+Disallow: /only-for-people/
+Crawl-delay: 7
+
+User-agent: otherbot
+User-agent: thirdbot
+Disallow: /
+
+Sitemap: https://site.example/sitemap.xml

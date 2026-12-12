@@ -1,6 +1,76 @@
 # Current progress
 
-Newest first. One entry per milestone, with what was verified and how.
+Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
+recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
+
+## 2026-12-11. First run: the vertical slice, end to end
+
+Branch `claude/vertical-slice`, pull request #1. 349 tests pass (`npm test`), the type check is clean
+(`npm run check`), and CI runs both on Node 22 and 24, on Linux and Windows.
+
+**The path that runs.** A person's own words → what they have (profile) → candidate opportunities → evidence from
+pages → adversarial checks → seeded simulation → a verdict for each, a staged portfolio or the plain statement that
+nothing clears the bar → the questions worth asking → forecasts on record.
+Try it: `npm run hunter -- demo`. Nothing to configure, no model, no network.
+
+**Kernel (no model, no network; everything numeric is seeded).**
+
+| Module | What is there |
+| --- | --- |
+| `src/core` | seeded random numbers, hashing, stable JSON, special functions |
+| `src/store` | append-only, hash-chained event log; replay as of any time; `hunter verify-log` |
+| `src/econ` | a small safe expression language, distributions, staged Monte Carlo over a genome's cash flows, net present value with the person's own hours priced in, sensitivity |
+| `src/decision` | certainty equivalent under CRRA utility, CVaR, dominance, the value of information (EVPI, per-input EVPPI, the value of a concrete test) |
+| `src/world` | claims with time and status, sources with origins, pooling by independent origin, contradictions |
+| `src/genome` | the Opportunity Genome: six templates, validate, compare, fit to a person, ground in evidence, vary a lever, join two plans |
+| `src/profile` | resources read from the person's own words, each confirmed or inferred; decision inputs with their status |
+| `src/research` | questions from what a genome needs, retrieval over a folder of documents, answer extraction, a host-side check that each quote and number is on the page |
+| `src/verify` | the audit battery, an evidence bar that rises with the stake, typed verdicts |
+| `src/discover` | candidates from resources, signals, price gaps and combinations |
+| `src/learn` | forecast registry, Brier and log scores, calibration |
+| `src/pipeline` | `hunt()`: the whole path, with answers the person gave carried from turn to turn |
+| `src/report` | 14 typed blocks and a Markdown report |
+| `src/session` | the conversation: turns, questions and answers, confirmations, corrections |
+
+**Harness.**
+
+| Part | What is there |
+| --- | --- |
+| `src/harness` | a tool-calling loop; 15 tools, each with a declared effect class; permissions with a floor that can only be tightened; approvals bound to the hash of the exact request; a check that every figure in a reply came from a tool |
+| `src/model` | providers for OpenAI-compatible servers (local ones included) and Anthropic, streamed, with retries; a text fallback for servers without tool calls; a scripted provider for tests. No model is required |
+| `src/server` | the workspace on this machine only, with a token made at each start, a JSON API and server-sent events |
+| `web/` | the browser workspace: conversation, live steps, a card for each of the 14 block types, approvals, forecasts. No build step |
+| `src/mcp` | Morph Hunter as a tool server for other agents (stdio, 11 tools), and a client for tool servers the person lists in `mcp.json` |
+| `src/net` | a guarded fetch, a live web source that searches through a service the person set up, robots rules, politeness, a page cache |
+| `src/cli` | `hunter demo`, `chat`, `hunt`, `forecasts`, `resolve`, `verify-log`, `serve`, `mcp`, `bench` |
+
+**Benchmark.** Track A (`bench/`): generated worlds with a known truth, six rivals, three settings. The results are in
+`docs/EXPERIMENTS.md` (E1 on 150 development worlds, E2 on 300 held-out worlds, each in three settings). In short, on
+generated worlds: the system halves the number of money-losing go-aheads and is hard to fool with a sales page, but
+its rule for going ahead earns less than "go ahead when the simulated average is positive" in two settings of three
+(£229 and £847 a world less on held-out seeds) and more only where the world is harsher than the usual ranges (£95
+more). Weighting sources showed no gain in payoff. The opportunities it gives up sit in the two verdicts that end in
+"test this first" and "not enough evidence", which nothing can yet follow through. That is the first thing to fix
+(`docs/NEXT_ACTIONS.md`).
+
+**Checked, and how.**
+
+- Every module above has tests. `tests/protected.test.ts` holds the rules that must not drift: the permission floor,
+  that the kernel imports nothing of models, permissions or the network, which environment variables the product may
+  read, where the network may be reached from, and that another program is started from one place only.
+- The server, the MCP server and client, the providers and the web source are tested against local stand-ins started
+  inside the tests.
+- The browser page is tested with a fake DOM in Node.
+
+**Not checked.** `docs/LIMITATIONS.md` has the full list. The four that matter most:
+
+- No real language model, no real web search and no outside MCP server has been used with it. Everything was tested
+  against stand-ins.
+- The page has not been opened in a real browser.
+- Nothing has been compared with a real outcome. The benchmark is generated, and its truth follows the system's own
+  formulas.
+- The general-purpose harness is thin: no browser or computer use, no code execution, no scheduled or parallel work,
+  no documents or spreadsheets as outputs, no plugin or skill system, no multi-agent work.
 
 ## 2026-12-11. Foundations
 - Private repository created by the owner; first push.

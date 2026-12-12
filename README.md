@@ -1,31 +1,116 @@
 # Morph Hunter
 
-An autonomous agent for finding, checking and acting on economic opportunities, built on a small general-purpose
-harness. It starts from what a person actually has, treats every opportunity as an executable model, does its
-arithmetic and belief updating in code, and is allowed to conclude that nothing clears the bar.
+An agent for finding, checking and acting on economic opportunities, built on a small general-purpose harness. It
+starts from what a person actually has, treats every opportunity as a model that can be run, does its arithmetic and
+its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
-**Status (11 December 2026):** foundations. Research, vision, architecture and decisions are written; the first
-end-to-end slice is being built. `docs/PROGRESS.md` says what runs today.
+**Status (11 December 2026): first run.** The path from a person's words to a checked report runs end to end, with
+349 tests and a first benchmark. It has not yet met a real language model, a real web search or a real outcome, and
+the first benchmark found that its rule for going ahead earns less than a plain one in two settings of three. `docs/PROGRESS.md` says what runs;
+`docs/LIMITATIONS.md` says what is not true yet; `docs/NEXT_ACTIONS.md` says what comes next.
 
-## Read first
+## Try it
+
+Needs Node 22.18 or newer. There is nothing to build and nothing to configure.
+
+```
+npm ci
+npm run hunter -- demo
+```
+
+The demo plays a short conversation with an invented person over an invented set of pages and prints the report:
+what it understood, the ideas it looked at, the evidence for each figure with the sentence it came from, what it
+rejected and why, and the questions only the person can answer.
+
+Other commands (`npm run hunter -- help` lists them all):
+
+| Command | What it does |
+| --- | --- |
+| `hunter chat` | talk to it in the terminal |
+| `hunter hunt "<about you>"` | one message in, one report out (`--json` for the typed blocks) |
+| `hunter serve` | the workspace in a browser, on this machine only; the address and a token are printed at start |
+| `hunter forecasts`, `hunter resolve <id> <yes|no|number>` | what it predicted, and recording what happened |
+| `hunter verify-log` | check that the workspace's history has not been altered |
+| `hunter mcp` | serve its tools to another agent over stdio (Model Context Protocol) |
+| `hunter bench` | the benchmark on generated worlds |
+
+`--demo` uses the shipped invented pages, `--corpus <dir>` a folder of your own documents, `--memory` keeps nothing
+on disk. Workspaces are kept in `~/.morph-hunter` unless `--home` or `MORPH_HUNTER_HOME` says otherwise.
+
+## Optional: a language model
+
+Without a model it works by fixed rules. With one, the model reads language and chooses tools; it is never the source
+of a figure.
+
+```
+MORPH_HUNTER_PROVIDER=openai-compatible      # or anthropic
+MORPH_HUNTER_BASE_URL=http://127.0.0.1:11434/v1
+MORPH_HUNTER_MODEL=<name>
+MORPH_HUNTER_API_KEY_FILE=<a file that holds the key>   # or MORPH_HUNTER_API_KEY; never on the command line
+```
+
+Only `MORPH_HUNTER_*` variables are read. A key set for another program is never picked up.
+
+## Optional: the web
+
+Web search uses a service you set up yourself: `MORPH_HUNTER_SEARXNG_URL` (a SearXNG instance) or
+`MORPH_HUNTER_BRAVE_KEY_FILE` (a Brave Search key). Search queries are made from what you tell it (what you own, what
+you do, where you are) and go to that service. `MORPH_HUNTER_WEB_CONTACT` adds a way to reach you to the User-Agent
+that sites see. It keeps to each site's robots rules and never pretends to be a browser.
+
+## Optional: tool servers
+
+With a model set, tool servers listed in `mcp.json` in the home folder are started and their tools offered to it:
+
+```json
+{ "servers": { "files": { "command": "node", "args": ["/path/to/server.js"], "env": {}, "trustReadOnly": false } } }
+```
+
+Each call to such a tool asks you first, with the exact request, unless you marked the server `trustReadOnly` and
+the tool declares that it only reads. A tool server is given a short list of system variables and what you wrote in
+`env`, nothing else.
+
+## What has been measured
+
+One benchmark, on generated worlds whose truth follows the system's own formulas (`docs/EXPERIMENTS.md`). It shows
+how the decisions behave when the model's shape is right; it shows nothing about real markets. On 300 held-out
+worlds a setting (E2): the system goes ahead on fewer than half as many money-losing opportunities as a plain "go
+ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
+opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
+and where people differ from the market's average (£847 less), and more only where the world is harsher than the
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. No claim that Morph Hunter is better
+than anything is made here.
+
+## Development
+
+```
+npm run check     # type check
+npm test          # all tests (prints dots; the exit code is the result)
+npm run test:verbose
+```
+
+TypeScript run directly by Node, no build step, no runtime dependencies. CI runs the check and the tests on Node 22
+and 24, on Linux and Windows.
+
+## Read next
 
 | File | What it holds |
 | --- | --- |
 | `docs/VISION.md` | What this is for and what it will not do |
-| `docs/ARCHITECTURE.md` | Layers, modules and rules |
+| `docs/ARCHITECTURE.md` | Layers, modules and rules, with what is built and what is planned |
 | `docs/adr/` | Architecture decisions, one per file |
 | `docs/RESEARCH_LEDGER.md` | The frontier survey and what it changed |
 | `docs/ROADMAP.md` | Phases |
-| `docs/PROGRESS.md` | What is built and verified |
+| `docs/PROGRESS.md` | What is built and how it was checked |
 | `docs/LIMITATIONS.md` | What is not true yet |
-| `docs/EXPERIMENTS.md` | Every measured result |
-| `docs/SECURITY.md` | Invariants and threats |
+| `docs/EXPERIMENTS.md` | Every measured result, including the ones that went against the system |
+| `docs/SECURITY.md` | Invariants, the tests that hold them, and threats |
 | `docs/NEXT_ACTIONS.md` | Outstanding work, in order |
 
 ## Ground rules
 
-- Research, simulation and approval-based execution by default. No spending, trading, posting or signing without an
-  explicit approval of that exact action.
+- Research, simulation and approval-based execution by default. Nothing in this version spends, trades, posts, sends
+  or signs. Anything with an effect outside this machine asks first, for that exact request.
 - No claim of superiority without a recorded experiment.
 - No secrets in the repository.
 

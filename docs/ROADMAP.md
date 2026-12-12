@@ -5,14 +5,22 @@ Order is by what most reduces the risk that the system is not actually useful. D
 ## Phase 0. Foundations (11 Dec 2026) — done
 Repository, research ledger, vision, architecture, decision records.
 
-## Phase 1. Vertical slice
+## Phase 1. Vertical slice (11 Dec 2026) — first run done
 Conversation → resource discovery → opportunity discovery → evidence gathering → adversarial verification → economic
 simulation → actionable report, end to end, offline and deterministic, with tests and CI.
 
-- Kernel: core, store, econ, decision, world, genome, profile, verify, discover, research, learn, pipeline, report.
-- Harness: providers (heuristic, scripted, OpenAI-compatible, Anthropic), roles, permissions and approvals, sessions.
-- Surfaces: CLI, HTTP server with streaming, workspace UI with typed blocks, MCP server.
-- Benchmark Track A with baselines and ablations; first entry in `docs/EXPERIMENTS.md`.
+- Kernel: core, store, econ, decision, world, genome, profile, verify, discover, research, learn, pipeline, report,
+  session.
+- Harness: providers (none, scripted, OpenAI-compatible, Anthropic), roles, permissions and approvals, guarded web
+  access.
+- Surfaces: CLI, HTTP server with streaming, workspace UI with typed blocks, MCP server and client.
+- Benchmark Track A with rivals; first entries in `docs/EXPERIMENTS.md`.
+
+## Phase 1b. What the first benchmark says to fix
+The first run's own measurements come before new breadth (`docs/NEXT_ACTIONS.md`, "Now"):
+follow a test through (product and benchmark), tell a person's own figure from the market's, decide and measure what
+the verdict rule's caution buys, forecasts in a worse-than-usual world, the profile reader's vocabulary. Each change is
+confirmed on a range of seeds never run before.
 
 ## Phase 2. Make it true with a real model and the real web
 - Run the roles against a local model and a hosted one; measure schema validity, repair rate and benchmark results per

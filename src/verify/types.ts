@@ -1,0 +1,74 @@
+// What verification produces. See docs/adr/0008-adversarial-verification.md.
+
+import type { Genome } from "../genome/types.ts";
+import type { Fit, Grounding } from "../genome/ops.ts";
+import type { SimResult, SimSummary } from "../econ/simulate.ts";
+import type { Swing } from "../econ/sensitivity.ts";
+
+export type Severity = "block" | "warn" | "note";
+
+export type AuditFinding = {
+  /** Which attack found it. */
+  audit: string;
+  severity: Severity;
+  text: string;
+  quantity?: string;
+  claim?: string;
+};
+
+export type Valuation = {
+  /** The sure amount worth the same to this person as the uncertain result, given their wealth and caution. */
+  certaintyEquivalent: number;
+  /** True when wealth is unknown and the value is a plain average, with no allowance for risk. */
+  riskNeutral: boolean;
+  pRuin: number;
+  /** Mean of the worst tenth of outcomes. */
+  shortfall10: number;
+};
+
+export type ExperimentValue = {
+  id: string;
+  name: string;
+  measures: string;
+  /** What the result is expected to be worth, by letting the decision depend on it. */
+  value: number;
+  /** Money plus the person's hours at their outside value. */
+  cost: number;
+  net: number;
+  days: number;
+};
+
+export type EvidenceBar = {
+  /** 0: under a twentieth of the person's capital at stake. 1: up to a fifth. 2: more. */
+  tier: 0 | 1 | 2;
+  /** Loss in the worst tenth of outcomes of what is committed before the first exit, the person's time included. */
+  stake: number | null;
+  /** The stake as a share of the person's capital, when their capital is known. */
+  atRiskShare: number | null;
+  met: boolean;
+  gaps: string[];
+  /** The inputs the gaps are about, so a test that measures one of them can be offered. */
+  gapQuantities: string[];
+};
+
+export type Verdict = "pursue-staged" | "test-first" | "monitor" | "reject" | "insufficient-evidence";
+
+export type Assessment = {
+  genome: Genome;
+  fit: Fit;
+  grounded: Grounding[];
+  /** Inputs nobody has a value for yet. With any left, nothing is simulated. */
+  open: string[];
+  sim: SimResult | null;
+  swings: Swing[];
+  valuation: Valuation | null;
+  /** The same opportunity with every unmeasured input taken at an unfavourable value. */
+  stress: SimSummary | null;
+  bar: EvidenceBar;
+  findings: AuditFinding[];
+  experiments: ExperimentValue[];
+  /** The test to run first, when the verdict is to test. */
+  test: ExperimentValue | null;
+  verdict: Verdict;
+  reasons: string[];
+};

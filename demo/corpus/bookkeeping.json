@@ -1,0 +1,58 @@
+[
+  {
+    "id": "books-ledgerly-survey",
+    "title": "What freelance bookkeepers charge in 2026",
+    "url": "https://ledgerly.example/research/freelance-rates-2026",
+    "origin": "ledgerly.example",
+    "kind": "research",
+    "publishedAt": "2026-08-19",
+    "text": "We surveyed 640 freelancers. For a fixed-price job, such as a year-end tidy-up for a sole trader, bookkeeping is priced at £260 to £340 per project. Hourly work is priced separately."
+  },
+  {
+    "id": "books-tradesdesk-listings",
+    "title": "Bookkeeping packages listed on TradesDesk",
+    "url": "https://tradesdesk.example/services/bookkeeping",
+    "origin": "tradesdesk.example",
+    "kind": "market",
+    "publishedAt": "2026-11-11",
+    "text": "Current listings from providers in Yorkshire. The typical bookkeeping package has a price of £290 per project, with a few providers charging more for limited companies."
+  },
+  {
+    "id": "books-qdr-gazette",
+    "title": "Quarterly Digital Returns: the rule and its dates",
+    "url": "https://gazette.example/notices/qdr-2027",
+    "origin": "gazette.example",
+    "kind": "official",
+    "publishedAt": "2026-10-01",
+    "text": "The Quarterly Digital Returns rule takes effect on 6 April 2027. From that date sole traders with turnover above £30,000 must keep digital records and file a return every quarter. The first quarterly return is due by 5 August 2027. Penalties apply for late filing.",
+    "signals": [
+      {
+        "kind": "regulation",
+        "title": "Quarterly Digital Returns become mandatory for sole traders in April 2027",
+        "claim": "regulation.quarterly-digital-returns.in_force",
+        "slots": { "rule": "Quarterly Digital Returns", "who": "sole traders", "task": "set up digital records and file quarterly returns", "tag": "skill.bookkeeping" },
+        "opens": "2027-01-05",
+        "closes": "2027-08-05",
+        "quote": "The Quarterly Digital Returns rule takes effect on 6 April 2027."
+      }
+    ]
+  },
+  {
+    "id": "books-qdr-press",
+    "title": "Sole traders face new quarterly filing from April",
+    "url": "https://northern-business.example/news/quarterly-digital-returns",
+    "origin": "northern-business.example",
+    "kind": "press",
+    "publishedAt": "2026-11-18",
+    "text": "The Quarterly Digital Returns rule is mandatory from April and applies from the new tax year. Accountants say many sole traders have not started. Firms that help with Quarterly Digital Returns charge a price of £180 to £240 per client for the set-up, according to three practices we spoke to. Around 9% of sole traders contacted about Quarterly Digital Returns took up an offer of help in a pilot run by one practice."
+  },
+  {
+    "id": "books-qdr-practice",
+    "title": "Getting clients ready for Quarterly Digital Returns: our pilot",
+    "url": "https://hallam-accounts.example/blog/qdr-pilot",
+    "origin": "hallam-accounts.example",
+    "kind": "community",
+    "publishedAt": "2026-11-02",
+    "text": "We ran a small pilot. For Quarterly Digital Returns set-up we charge a price of £200 per client. Of the sole traders we wrote to about Quarterly Digital Returns, 7% became clients, a conversion we thought was good for cold letters."
+  }
+]
