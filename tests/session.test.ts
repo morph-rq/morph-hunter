@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Session, asksToForget, asksToWithdrawTest, readNumbers, readTestReport, reportIn, spokenNumbers } from "../src/session/session.ts";
+import { saidAs, Session, asksToForget, asksToWithdrawTest, readNumbers, readTestReport, reportIn, spokenNumbers } from "../src/session/session.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { fixedClock } from "../src/store/log.ts";
-import { decisionInputs } from "../src/profile/profile.ts";
+import { decisionInputs, ProfileStore } from "../src/profile/profile.ts";
 import { parseArgs, DEMO_CORPUS } from "../src/cli/main.ts";
 import { close } from "./helpers.ts";
 
@@ -552,4 +552,18 @@ test("a price only a sales page gives is not a dead end: the person is told how 
   await s.say("forget the test result");
   assert.deepEqual([camera().verdict, camera().cause], ["test-first", "sales-only:test"]);
   assert.equal(camera().genome.quantities.rate.dist, undefined);
+});
+
+test("a figure the person gives about themselves is written down in words they would use", () => {
+  assert.equal(saidAs("risk.affordable-loss", 500, "GBP"), "can afford to lose GBP 500");
+  assert.equal(saidAs("time.weekly", 12, "GBP"), "12 hours a week");
+  assert.equal(saidAs("income.hourly", 35, "GBP"), "GBP 35 an hour");
+  assert.equal(saidAs("capital.liquid", 6000, "GBP"), "GBP 6,000 to deploy");
+  assert.equal(saidAs("something.else", 1, "GBP"), null);
+  // Written down that way, it is read back as said and no longer assumed.
+  const store = new ProfileStore(null);
+  store.ingest("I have about £6,000 in savings.");
+  assert.equal(decisionInputs(store.profile).affordableLoss.status, "assumed");
+  store.put({ kind: "risk", tag: "risk.affordable-loss", label: saidAs("risk.affordable-loss", 500, "GBP")!, value: 500, unit: "GBP", status: "confirmed", source: { kind: "message", quote: "How much could you lose on something like this without it hurting? 500" } }, "user");
+  assert.deepEqual([decisionInputs(store.profile).affordableLoss.status, decisionInputs(store.profile).affordableLoss.value], ["confirmed", 500]);
 });

@@ -200,6 +200,17 @@ test("world: credence moves once per origin and cancels inside an origin", () =>
   close(world.credence("legal")!.p, two.p, 1e-9, "a source worse than a coin flip adds nothing");
 });
 
+test("world: an old report of a fast-moving value gives a wider range than the same report made last week", () => {
+  const range = (published: string): number => {
+    const { world } = setup();
+    world.assert({ key: "p", text: "Price", unit: "money", halfLifeDays: 90 });
+    report(world, "p", "one", "market", 100, "supports", published);
+    const est = world.estimate("p", "2026-01-01T00:00:00Z")!;
+    return est.p90 / est.p10;
+  };
+  assert.ok(range("2025-01-01T00:00:00Z") > 1.5 * range("2025-12-25T00:00:00Z"), "its age is in the range, which is why being old is a note and no warning");
+});
+
 test("world: old reports of a fast-moving value count for less and are flagged stale", () => {
   const { world } = setup();
   world.assert({ key: "p", text: "Price", unit: "money", halfLifeDays: 90 });

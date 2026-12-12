@@ -121,6 +121,11 @@ expiry, unconfirmed eligibility, unvalidated demand, capacity, liquidity), an ev
 wealth at risk and with irreversibility, and an attacker role with a clean context that proposes disconfirming checks.
 The verdict is typed: `pursue-staged`, `test-first`, `monitor`, `reject`, `insufficient-evidence`.
 
+A finding is one of three things. A `block` stops the opportunity. A `warn` is something the numbers cannot allow
+for, and with one standing the verdict is never a go-ahead without condition: the person has to say first, or it
+is watched, or only a first stage that can be undone is advised (the table `WARNING` in `src/verify/audit.ts`). A
+`note` is said and moves nothing, because the numbers already allow for it, and it says where.
+
 Built: the audit battery, the evidence bar, stress on the inputs that swing the result most, the verdict rule.
 Planned: the attacker role (it needs a model). The first benchmark found this layer too cautious for what it earns
 (`docs/EXPERIMENTS.md` E1); see `docs/NEXT_ACTIONS.md`.

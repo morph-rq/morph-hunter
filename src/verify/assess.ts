@@ -11,8 +11,8 @@ import { evsiEstimate } from "../decision/voi.ts";
 import { mean } from "../core/util.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
-import { audit, evidenceBar, money, type AuditInput } from "./audit.ts";
-import type { Assessment, Cause, ExperimentValue, Valuation, Verdict } from "./types.ts";
+import { audit, evidenceBar, money, WARNING, type AuditInput } from "./audit.ts";
+import type { Assessment, AuditFinding, Cause, ExperimentValue, Valuation, Verdict } from "./types.ts";
 
 export function econContext(inputs: DecisionInputs): EconContext {
   return {
@@ -179,9 +179,8 @@ export function personGaps(genome: Genome, inputs: DecisionInputs, sim: SimResul
     const limit = perHour > 0 ? ` It beats doing nothing only if that is under about ${money(Number(perHour.toPrecision(2)), genome.currency)}.` : "";
     gaps.push(`It takes about ${Number(s.meanHours.toPrecision(2))} hours of your time over ${genome.horizonMonths} months, and I do not know what an hour of your time is worth.${limit} The figures count your time as free.`);
   }
-  if (inputs.liquidCapital.status === "unknown" && s.peakCapitalP90 > 0) {
-    gaps.push(`It ties up about ${money(Number(s.peakCapitalP90.toPrecision(2)), genome.currency)} in a bad case before it pays back, and I do not know how much you could put to work, so I cannot allow for the risk to you.`);
-  }
+  // Capital nobody stated is the audit's warning ("liquidity"), which the verdict reads with the other things only
+  // the person can say.
   return gaps;
 }
 
@@ -199,6 +198,8 @@ export function materiality(inputs: DecisionInputs): number {
 export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reasons: string[]; test?: ExperimentValue } {
   const blocks = d.findings.filter((f) => f.severity === "block");
   if (blocks.length > 0) return { verdict: "reject", cause: "blocked", reasons: blocks.map((b) => b.text) };
+  // A warning is something the numbers cannot allow for. Each is read below, by what it is about.
+  const warned = (effect: "ask" | "watch" | "doubt"): AuditFinding[] => d.findings.filter((f) => f.severity === "warn" && WARNING[f.audit] === effect);
 
   if (d.open.length > 0) {
     const label = (n: string): string => `"${d.genome.quantities[n].label}"`, cur = d.genome.currency;
@@ -234,7 +235,9 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
     };
   }
   const v = d.valuation!, s = d.sim!.summary;
-  const unconfirmed = d.findings.filter((f) => f.audit === "enabler");
+  const unconfirmed = warned("watch"), doubts = warned("doubt");
+  // What only the person can say: the worth of their time, and whatever a check could not confirm about them.
+  const person = [...(d.personGaps ?? []), ...warned("ask").map((f) => f.text)];
   const notYet = d.genome.timing?.opens !== undefined && d.genome.timing.opens.slice(0, 10) > d.now.slice(0, 10);
   const best = d.experiments[0];
   // A test is worth running when what is left after its cost is more than the simulation could show by chance.
@@ -250,8 +253,8 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
     return { verdict: "reject", cause: "too-small", reasons: [`It comes out ahead, but only by about ${money(Number(v.certaintyEquivalent.toPrecision(2)), d.genome.currency)} over ${d.genome.horizonMonths} months. That is too little to tell apart from nothing, or to be worth your attention.`] };
   }
-  if (d.personGaps && d.personGaps.length > 0) return { verdict: "insufficient-evidence", cause: "person-unknown", reasons: d.personGaps };
-  if (unconfirmed.length > 0) return { verdict: "monitor", cause: "enabler-unconfirmed", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
+  if (person.length > 0) return { verdict: "insufficient-evidence", cause: "person-unknown", reasons: [...person, "That is yours to say, and it comes before anything else here."] };
+  if (unconfirmed.length > 0) return { verdict: "monitor", cause: "enabler-unconfirmed", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is settled; nothing to commit yet."] };
   if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
     const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
     return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : "test:value", test: best, reasons: [`${best.repeat ? "A further round of a test you have run" : "A small test"} is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
@@ -267,8 +270,16 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   }
   if (stressed) {
     const first = d.genome.stages[0];
-    if (first?.reversible) return { verdict: "pursue-staged", cause: "stressed-reversible", reasons: [`It holds up on the evidence, though it turns negative if the unmeasured inputs come out badly. The first stage ("${first.name}") can be undone, so it is the test.`] };
+    if (first?.reversible) return { verdict: "pursue-staged", cause: "stressed-reversible", reasons: [`It holds up on the evidence, though it turns negative if the unmeasured inputs come out badly. The first stage ("${first.name}") can be undone, so it is the test.`, ...doubts.map((f) => f.text)] };
     return { verdict: "reject", cause: "stressed-irreversible", reasons: ["It turns negative if the unmeasured inputs come out on the unfavourable side, and there is no cheap way to find out first."] };
+  }
+  if (doubts.length > 0) {
+    // The figures say yes and a check says the figures may not be the whole picture. No test on offer measures
+    // that, so what is advised is the step that can be taken back, and no more.
+    const first = d.genome.stages[0], texts = doubts.map((f) => f.text);
+    const lead = `On the figures it is expected to beat doing nothing, but the checks left ${doubts.length === 1 ? "a doubt" : `${doubts.length} doubts`} that the figures cannot settle.`;
+    if (first?.reversible) return { verdict: "pursue-staged", cause: "doubted-reversible", reasons: [lead, ...texts, `The first stage ("${first.name}") can be undone. Go that far and no further until ${doubts.length === 1 ? "it is" : "they are"} answered.`] };
+    return { verdict: "insufficient-evidence", cause: "doubted", reasons: [lead, ...texts, "Its first step cannot be undone, so nothing should be committed until that is answered."] };
   }
   const reasons = ["It is expected to beat doing nothing after your time, costs and risk are counted, and it survived the checks."];
   if (notYet) reasons.push(`Nothing can be earned before ${d.genome.timing!.opens}; preparation can start now.`);

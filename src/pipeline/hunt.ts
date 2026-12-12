@@ -231,7 +231,8 @@ function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions)
   return Math.max(0, informed - uninformed);
 }
 
-function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
+/** The questions worth putting to the person, the needed ones first. Exported so that a test can reach it. */
+export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
   const live = all.filter((a) => !a.findings.some((f) => f.severity === "block"));
   const valued = live.filter((a) => a.sim !== null);
   const needed: Question[] = [], optional: Question[] = [];
@@ -261,11 +262,30 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
       why: "Until I know, your time is counted as free, which flatters anything that takes many hours.", unit: `${inputs.currency} per hour`, worth: null, bearsOn: timeHeavy.map((a) => a.genome.title),
     });
   }
-  const cashHeavy = valued.filter((a) => a.sim!.summary.peakCapitalP90 > 0 && a.valuation!.certaintyEquivalent > 0);
+  // A verdict that waits on a figure about the person is never left without its question.
+  const held = (a: Assessed, audit: string): boolean => a.cause === "person-unknown" && a.findings.some((f) => f.audit === audit && f.severity === "warn");
+  const cashHeavy = valued.filter((a) => a.sim!.summary.peakCapitalP90 > 0 && (a.valuation!.certaintyEquivalent > 0 || held(a, "liquidity")));
   if (inputs.liquidCapital.status === "unknown" && cashHeavy.length > 0) {
     needed.push({
       id: "profile:capital.liquid", target: { kind: "profile", tag: "capital.liquid", resource: "capital" }, text: "How much money could you put to work without it hurting?",
       why: "Some of these tie up cash before they pay back, and without this I cannot allow for the risk to you.", unit: inputs.currency, worth: null, bearsOn: cashHeavy.map((a) => a.genome.title),
+    });
+  }
+
+  // A figure about the person that was assumed, where an opportunity that would otherwise go on does not fit the
+  // assumed figure: the verdict on it waits for their answer.
+  const waiting = (audit: string): string[] => valued.filter((a) => held(a, audit)).map((a) => a.genome.title);
+  const tight = waiting("capacity"), deep = waiting("affordable-loss");
+  if (tight.length > 0) {
+    needed.push({
+      id: "profile:time.weekly", target: { kind: "profile", tag: "time.weekly", resource: "time" }, text: "How many hours a week could you give this?",
+      why: `${inputs.weeklyHours.why} Something here needs more than that.`, unit: "hours a week", worth: null, bearsOn: tight,
+    });
+  }
+  if (deep.length > 0) {
+    needed.push({
+      id: "profile:risk.affordable-loss", target: { kind: "profile", tag: "risk.affordable-loss", resource: "risk" }, text: "How much could you lose on something like this without it hurting?",
+      why: `${inputs.affordableLoss.why} A bad outcome here loses more than that.`, unit: inputs.currency, worth: null, bearsOn: deep,
     });
   }
 
@@ -416,7 +436,10 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
         if (!g || g.origins < 2) thin.add(s.quantity);
       }
       deeper.push(...requestsFor(a.genome, (name) => thin.has(name)));
-      if (a.findings.some((f) => f.audit === "enabler")) deeper.push(...a.genome.enablers.filter((c) => c.question).map((c) => ({ claim: c.claim, text: c.text, question: c.question! })));
+      // What decides whether it still exists is looked for again where nothing settled it.
+      for (const [audit, conditions] of [["enabler", a.genome.enablers], ["kill-condition", a.genome.killConditions]] as const) {
+        if (a.findings.some((f) => f.audit === audit)) deeper.push(...conditions.filter((c) => c.question).map((c) => ({ claim: c.claim, text: c.text, question: c.question! })));
+      }
     }
     const again = unique(deeper);
     if (again.length > 0) {

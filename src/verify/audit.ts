@@ -1,5 +1,11 @@
 // The attacks. Each audit is one way an attractive-looking opportunity turns out to be wrong; each reads only
 // the genome, the simulation and the world model, and none can be argued with.
+//
+// A finding is one of three things, and each word is held to what it does (tests/verify.test.ts):
+// - "block" stops the opportunity.
+// - "warn" is something the numbers cannot allow for. With one standing the verdict is never a go-ahead without
+//   condition; `WARNING` says what each does instead.
+// - "note" is said and moves no verdict by itself, because the numbers already allow for it, and it says where.
 
 import type { Genome } from "../genome/types.ts";
 import type { Fit, Grounding, SetAside } from "../genome/ops.ts";
@@ -24,6 +30,17 @@ export type AuditInput = {
   now: string;
 };
 
+/**
+ * What a warning does to a verdict that would otherwise be a go-ahead. "ask": the person has to say first. "watch":
+ * nothing is committed until it is settled. "doubt": the picture may be incomplete, so the most that is advised is
+ * a first stage that can be undone. Every audit that can warn is listed; a warning from any other is an error.
+ */
+export const WARNING: Record<string, "ask" | "watch" | "doubt"> = {
+  eligibility: "ask", capacity: "ask", liquidity: "ask", "affordable-loss": "ask",
+  enabler: "watch", "kill-condition": "watch",
+  persistence: "doubt", "missing-cost": "doubt", "too-good": "doubt",
+};
+
 export const money = (v: number, currency: string): string => {
   const a = Math.abs(v);
   const digits = a >= 100 ? 0 : a >= 10 ? 1 : 2;
@@ -40,7 +57,10 @@ function kindsBehind(world: World, claim: string): string[] {
 export function audit(a: AuditInput): AuditFinding[] {
   const { genome: g, fit, grounded, sim, world, inputs, now } = a;
   const out: AuditFinding[] = [];
-  const add = (audit: string, severity: AuditFinding["severity"], text: string, extra: Partial<AuditFinding> = {}): void => { out.push({ audit, severity, text, ...extra }); };
+  const add = (audit: string, severity: AuditFinding["severity"], text: string, extra: Partial<AuditFinding> = {}): void => {
+    if (severity === "warn" && !(audit in WARNING)) throw new Error(`audit "${audit}" warns, and nothing says what its warning does`);
+    out.push({ audit, severity, text, ...extra });
+  };
   const cur = g.currency;
 
   // Can this person do it at all?
@@ -96,21 +116,23 @@ export function audit(a: AuditInput): AuditFinding[] {
     const gr = byQuantity.get(name), sa = aside.get(name);
     // A figure only a seller vouches for was kept out of the estimate. That is said, and it is no reason to stop:
     // what the estimate rests on instead (what is typical, the person's own test, or nothing yet) decides.
-    if (sa && q.basis !== "tested" && q.basis !== "user") add("promotional-only", q.critical ? "warn" : "note", `The only figure found for "${q.label}" comes from someone with something to sell, so it was set aside and is no part of the estimate.`, { quantity: name, claim: sa.claim });
+    if (sa && q.basis !== "tested" && q.basis !== "user") add("promotional-only", "note", `The only figure found for "${q.label}" comes from someone with something to sell, so it was set aside and is no part of the estimate.`, { quantity: name, claim: sa.claim });
     if (gr) {
       // The person's own test, done as far as the plan asks, is support of another kind: it comes from no seller and
       // from no single page.
       if (q.basis === "tested") { /* measured by the person */ }
-      else if (gr.origins < 2 && q.critical) add("single-origin", "warn", `"${q.label}" rests on a single independent source.`, { quantity: name, claim: gr.claim });
-      if (gr.stale) add("stale", "warn", `The evidence for "${q.label}" is old enough that it may no longer hold.`, { quantity: name, claim: gr.claim });
-      if (gr.conflictsWithPrior) add("base-rate", "warn", `What the sources say about "${q.label}" is far from what is typical for this kind of venture, and the two cannot both be right. The estimate weighs which is the likelier to be wrong, and its range allows for either.`, { quantity: name, claim: gr.claim });
+      // The four below are notes: each is already in the numbers, and says where.
+      else if (gr.origins < 2 && q.critical) add("single-origin", "note", `"${q.label}" rests on a single independent source. How much that matters goes by what is at stake: with enough at stake, a second source or a test of your own is asked for first.`, { quantity: name, claim: gr.claim });
+      if (gr.stale) add("stale", "note", `The evidence for "${q.label}" is old enough that it may no longer hold. Its range is wider for that.`, { quantity: name, claim: gr.claim });
+      if (gr.conflictsWithPrior) add("base-rate", "note", `What the sources say about "${q.label}" is far from what is typical for this kind of venture, and the two cannot both be right. The estimate weighs which is the likelier to be wrong, and its range allows for either.`, { quantity: name, claim: gr.claim });
     } else if (!sa && (q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
-      add("unmeasured", q.basis === "assumption" ? "warn" : "note",
-        q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured.` : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });
+      add("unmeasured", "note",
+        q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured. The unfavourable case takes it at a bad value, and the verdict has to hold there too.` : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });
     }
   }
   const keys = new Set(Object.values(g.quantities).map((q) => q.claim).concat(g.enablers.map((c) => c.claim), g.killConditions.map((c) => c.claim)).filter((k): k is string => !!k));
-  for (const c of world.contradictions(now)) if (keys.has(c.key)) add("contradiction", "warn", `Sources disagree: ${c.detail}`, { claim: c.key });
+  // Figures that are pooled and disagree widen the estimate's range; a figure that was left out moves nothing.
+  for (const c of world.contradictions(now)) if (keys.has(c.key)) add("contradiction", "note", `Sources disagree: ${c.detail}`, { claim: c.key });
 
   if (sim) {
     const s = sim.summary;
@@ -118,7 +140,7 @@ export function audit(a: AuditInput): AuditFinding[] {
     const weekly = s.meanHours / (g.horizonMonths * 4.345);
     if (weekly > inputs.weeklyHours.value * 1.1) add("capacity", inputs.weeklyHours.status === "confirmed" ? "block" : "warn", `It needs about ${Math.round(weekly)} hours a week on average; you have ${inputs.weeklyHours.status === "confirmed" ? "" : "an assumed "}${Math.round(inputs.weeklyHours.value)}.`);
     if (s.peakCapitalP90 > 0) {
-      if (inputs.liquidCapital.status === "unknown") add("liquidity", "warn", `It can tie up as much as ${money(s.peakCapitalP90, cur)} before money comes back, and I do not know how much you could put in.`);
+      if (inputs.liquidCapital.status === "unknown") add("liquidity", "warn", `It can tie up as much as ${money(Number(s.peakCapitalP90.toPrecision(2)), cur)} in a bad case before it pays back, and I do not know how much you could put to work, so I cannot allow for the risk to you.`);
       else if (s.peakCapitalP90 > inputs.liquidCapital.value) add("liquidity", "block", `It can tie up as much as ${money(s.peakCapitalP90, cur)}; you have ${money(inputs.liquidCapital.value, cur)}.`);
       if (inputs.affordableLoss.status !== "unknown" && -s.cvar10 > inputs.affordableLoss.value) add("affordable-loss", inputs.affordableLoss.status === "confirmed" ? "block" : "warn", `In the worst tenth of outcomes it loses about ${money(-s.cvar10, cur)}, more than the ${money(inputs.affordableLoss.value, cur)} you ${inputs.affordableLoss.status === "confirmed" ? "said you can afford to lose" : "are assumed to be able to lose"}.`);
     }

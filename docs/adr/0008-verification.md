@@ -45,3 +45,23 @@ settings of three, and repair 6 made a named test something a person can act on.
 A finding that blocks still rejects. What changed is that "only a seller says so" is no longer one of them.
 Tests: `tests/verify.test.ts`, `tests/tested.test.ts`, `tests/session.test.ts`, `tests/bench.test.ts`. Measured in
 E6 (`docs/EXPERIMENTS.md`).
+
+## Amended 12 December 2026: what a warning is
+
+Decision 1 gave findings three severities and decision 4 derived the verdict "by rule from findings". As built, the
+rule read a block and one warning; the rest were printed and changed nothing (critique 3.5). The severities now mean
+what they do:
+
+- `block`: the opportunity is rejected.
+- `warn`: something the numbers cannot allow for. There are nine kinds, each with one effect, in the table
+  `WARNING`. *Ask* (eligibility, hours, liquidity, affordable loss): the verdict is `insufficient-evidence`, the
+  person has to say first, and the question is put. *Watch* (an enabler, a condition that would end it):
+  `monitor`. *Doubt* (no reason the gap is open, a cost left out, too good): `pursue-staged` limited to a first
+  stage that can be undone, or `insufficient-evidence` where it cannot. A warning never rescues a reject.
+- `note`: said, and moves no verdict by itself, because another mechanism already counts it: the evidence bar (a
+  single source), a wider range (old evidence, sources that disagree), the unfavourable case (an unmeasured
+  input), the estimate (a figure far from what is typical), setting aside (a seller's only figure).
+
+An audit cannot raise a warning that the table does not list. Tests: `tests/verify.test.ts`,
+`tests/pipeline.test.ts`, `tests/world.test.ts`. Measured in E10: no verdict of the benchmark's moved, so the
+revisit condition above can say nothing about these rules yet.

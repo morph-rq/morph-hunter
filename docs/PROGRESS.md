@@ -3,6 +3,31 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A warning holds a go-ahead, or it is a note that says where it is counted (repair 10, experiment E10)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **What was measured first.** `bench/by-finding.ts` (new) sorts the benchmark's opportunities by the findings
+  that stood beside their verdicts. On development seeds 1 to 150, "leans on an input nobody measured" was a
+  warning on 262 of 300 opportunities and beside 38 of 38 go-aheads. The plan and its predictions were committed
+  before the change was run (`4adaf2b`).
+- **The fault.** The verdict rule read a finding that stops and an unconfirmed enabler, and nothing else. A
+  go-ahead could say "it survived the checks" above a list of checks it had not passed.
+- **The repair.** Nine kinds of warning, in one table, each with what it does: the person has to say first
+  (allowed or not, hours, a loss beyond an assumed limit, capital), watched (an enabler, a condition that may have
+  ended it), or a first stage that can be undone and no more (no reason the gap is open, a cost left out, too
+  good). Six findings became notes, each saying where the numbers allow for it. A warning the table does not list
+  cannot be raised. A question goes with every verdict that waits on a figure about the person.
+- **Verified.** Five new tests and two changed ones; the new ones fail on the commit before. The whole suite, 434
+  tests, passes; the type check is clean.
+- **Measured (E10, development seeds, no claim).** No go-ahead added or dropped in any setting and no payoff
+  moved, as predicted. One opportunity's reason changed. My prediction that three opportunities would stop at
+  "you have to say first" was wrong: they were rejected on the figures before and after.
+- **Not shown.** That holding a go-ahead on a doubt makes better decisions. The benchmark raises two of the nine
+  kinds of warning, on 5 of 900 opportunities.
+- **Not done.** Repair 9 (hours apart from money at risk); a pool that asks which of three or more sources can
+  all be right; sales pages written as forum posts; the confirmation run on seeds never used.
+
 ## 2026-12-12. A seller's figure no longer moves an estimate that anyone else gives (repair 10, experiment E9)
 
 Branch `claude/review-and-refine`, pull request #2.

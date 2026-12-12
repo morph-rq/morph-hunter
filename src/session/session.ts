@@ -233,6 +233,15 @@ export function asksToForget(message: string): string | null {
   return null;
 }
 
+/** How a figure the person gave about themselves is written down, in words they would use. */
+export function saidAs(tag: string, value: number, cur: string): string | null {
+  if (tag === "income.hourly") return `${money(value, cur)} an hour`;
+  if (tag === "time.weekly") return `${plain(value)} hours a week`;
+  if (tag === "capital.liquid") return `${money(value, cur)} to deploy`;
+  if (tag === "risk.affordable-loss") return `can afford to lose ${money(value, cur)}`;
+  return null;
+}
+
 export class Session {
   readonly log: EventLog | null;
   readonly store: ProfileStore;
@@ -574,7 +583,7 @@ export class Session {
       return `I took ${shown} as ${label}.`;
     }
     const tag = q.target.tag;
-    const label = tag === "income.hourly" ? `${money(value, cur)} an hour` : tag === "time.weekly" ? `${plain(value)} hours a week` : tag === "capital.liquid" ? `${money(value, cur)} to deploy` : `${plain(value)} (${q.text})`;
+    const label = saidAs(tag, value, cur) ?? `${plain(value)} (${q.text})`;
     this.store.put({ kind: q.target.resource, tag, label, value, unit: tag === "time.weekly" ? "hours/week" : cur, status: "confirmed", source: { kind: "message", quote } }, "user");
     return `Noted: ${label}.`;
   }

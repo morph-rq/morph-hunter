@@ -131,7 +131,19 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   the registries (mapped, translated, IPv4-compatible, 6to4, the NAT64 well-known prefix; Teredo and the other
   protocol assignments are refused whole). A network's own NAT64 prefix, or any other local way of wrapping an
   address, is not known to it. No test here could try whether such an address reaches anything.
-- **Most audit findings change no verdict.**
+- **A warning now holds a go-ahead, and nothing measured says that is better.** Each of nine kinds of warning
+  changes the verdict in a stated way (E10). The benchmark raises two of them, on 5 of 900 opportunities, so the
+  rules for the rest are covered by unit tests alone. A single source, old evidence, sources that disagree and an
+  unmeasured input are notes: the numbers allow for them through the evidence bar, a wider range and the
+  unfavourable case, and no further.
+- **Go-aheads that rest on a single source lost more often on the development seeds** (10 of 17 against 7 of 21 in
+  the usual setting). No rule was made of it: the evidence asked for goes by what is at stake, and a rule read off
+  worlds whose generator the author wrote is what this benchmark cannot support.
+- **Whether a person is allowed to do something has no question of its own.** An opportunity that needs a licence
+  nobody confirmed waits with "that is yours to say", and nothing asks. Without a model the reader recognises only
+  a registered business. No template shipped here declares such a requirement, so the case has not come up.
+- **The reason code `enabler-unconfirmed` now also covers a condition that may have ended the opportunity.** The
+  name was kept so that earlier records stay comparable.
 - **What a test is worth is an estimate with noise, and the rule for it is one standard error.** The estimate no
   longer finds worth in pure noise on average (E8), but one run in ten still puts an input nobody reads above its
   own error. The error is that of the simulation's draws; it says nothing of whether the model is right.

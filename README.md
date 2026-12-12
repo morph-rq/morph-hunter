@@ -103,7 +103,9 @@ opportunities) and no more in the other two. The sixth (E9) asked where the syst
 than it does (52 wins expected among 267 forecasts, 35 seen) and repaired the part it could: a seller's figure no
 longer moves an estimate that an ordinary page also gives. That took the 52 to 49.5, and earned £13 to £21 a world
 in two settings, which the benchmark's sales pages, written to overstate, make a foregone result. The largest
-remaining part is sales pages written as customers' posts, which nothing here recognises. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
+remaining part is sales pages written as customers' posts, which nothing here recognises. The seventh (E10) made
+every warning either hold a go-ahead or be marked as already counted in the numbers; no verdict of the benchmark's
+moved, so it rests on unit tests alone. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
 wrong start is always cheap (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything
 is made here.
 

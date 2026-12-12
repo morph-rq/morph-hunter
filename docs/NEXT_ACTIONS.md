@@ -34,7 +34,9 @@ Working rules for whoever picks this up:
 10. Partly done (E8): the estimate of what a test or a question is worth no longer rises out of noise, and a
     figure nobody gives gets its cheapest test and the figure to beat. Done (E9): a seller's figure is left out of
     an estimate that any better source gives; wins said against wins seen went from 52.5 to 49.5 against 35 in the
-    usual setting. **Next, in this order:** (a) findings that count or go. (b) Still open from "sources that
+    usual setting. Done (E10): every warning holds a go-ahead in a way named for its kind, and what the numbers
+    already count is a note; nothing in the benchmark moved, so it rests on unit tests. **Next, in this order:**
+    (a) repair 9 above. (b) Still open from "sources that
     disagree", and smaller than it looked before E9 measured it: with three or more sources where one stands
     apart (11 opportunities on the development seeds), `World.estimate` widens the pooled range evenly and never
     asks which source is wrong. A weighing over which origins can all be right (each right with the reliability

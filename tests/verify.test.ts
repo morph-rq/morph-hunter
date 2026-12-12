@@ -7,6 +7,7 @@ import { adapt, ground, setQuantity } from "../src/genome/ops.ts";
 import type { Genome } from "../src/genome/types.ts";
 import { ProfileStore, decisionInputs } from "../src/profile/profile.ts";
 import { assess, decide, econContext, stake, stressOverrides } from "../src/verify/assess.ts";
+import { WARNING } from "../src/verify/audit.ts";
 import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
 import { simulate } from "../src/econ/simulate.ts";
@@ -131,7 +132,7 @@ test("a figure only a seller vouches for is set aside: it is no part of the esti
   assert.equal(a.test!.value, 0, "no worth is made up for a result with nothing to weigh it against");
   assert.equal(a.test!.cost, 25, "an hour of the person's time");
   assert.deepEqual(audits(a, "block"), []);
-  assert.ok(audits(a, "warn").includes("promotional-only"));
+  assert.ok(audits(a, "note").includes("promotional-only"));
   assert.match(a.reasons[0], /^The only figure found for "rental price per day" comes from someone with something to sell\. It is not taken as an estimate\.$/);
   assert.match(a.reasons[1], /The cheapest way to get one: Collect ten comparable listings\.$/);
 });
@@ -199,7 +200,7 @@ test("a seller's figure for an input that has a usual range moves no number", ()
   assert.deepEqual([b.verdict, b.cause], [a.verdict, a.cause]);
   assert.ok(b.sellerCase!.meanNpv > 2 * b.sim!.summary.meanNpv, "booked nine days in ten, it would look far better");
   // It is said that a figure was found and not used, and that is all it does.
-  assert.ok(audits(b, "warn").includes("promotional-only") && !audits(a).includes("promotional-only"));
+  assert.ok(audits(b, "note").includes("promotional-only") && !audits(a).includes("promotional-only"));
   assert.deepEqual(audits(b, "block"), []);
   assert.ok(!audits(b).includes("unmeasured") || audits(a).includes("unmeasured"));
 });
@@ -277,11 +278,12 @@ test("stock that ties up more money than the person has is rejected", () => {
   assert.ok(audits(a, "block").includes("liquidity"));
 });
 
-function rule(price: number, confirmed: boolean): Assessment {
+function rule(price: number, confirmed: boolean, change: (g: Genome) => Genome = (g) => g, more: (w: World) => void = () => {}): Assessment {
   const store = person("I'm a bookkeeper and I charge $30 an hour. I have $20,000 saved. I can do 20 hours a week.");
   const w = new World(null);
+  more(w);
   const g0 = instantiate("requirement-service", { rule: "the e-invoicing rule", who: "small traders", task: "e-invoicing setup", tag: "skill.bookkeeping", windowMonths: 9 }, "USD", "test");
-  const adapted = adapt(g0, store.profile);
+  const adapted = adapt(change(g0), store.profile);
   // How many traders the person can reach is theirs to say; no source is asked.
   const genome = setQuantity(adapted.genome, "affected", 900, "the person said so"), fit = adapted.fit;
   for (const origin of ["a.example", "b.example"]) report(w, "regulation.the-e-invoicing-rule.price", origin, "market", price);
@@ -362,4 +364,59 @@ test("nothing is recommended on time counted as free, or on capital nobody state
   assert.ok(noCapital.sim!.summary.peakCapitalP90 > 0);
   assert.equal(noCapital.verdict, "insufficient-evidence");
   assert.match(noCapital.reasons.join(" "), /I do not know how much you could put to work/);
+});
+
+test("a warning never stands beside a go-ahead without condition, and a note moves nothing", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+  const a = camera(w).run(withCost);
+  assert.deepEqual(audits(a, "warn"), [], "a single source, an unmeasured input and the like are notes: the numbers already allow for them");
+  // The same opportunity with the unfavourable case left out, so that nothing but the findings stands in its way.
+  const base = { ...a, stress: null, now: NOW };
+  const clear = decide(base);
+  assert.equal(clear.cause, "clears");
+  assert.match(clear.reasons[0], /survived the checks/);
+  const firm = (g: Genome): Genome => ({ ...g, stages: g.stages.map((s, i) => (i === 0 ? { ...s, reversible: false } : s)) });
+  const found = (audit: string, severity: "warn" | "note", change: (g: Genome) => Genome = (g) => g): ReturnType<typeof decide> =>
+    decide({ ...base, genome: change(a.genome), findings: [...a.findings, { audit, severity, text: `finding: ${audit}` }] });
+  const expected = { ask: ["insufficient-evidence", "person-unknown"], watch: ["monitor", "enabler-unconfirmed"], doubt: ["pursue-staged", "doubted-reversible"] };
+  for (const [audit, effect] of Object.entries(WARNING)) {
+    const d = found(audit, "warn");
+    assert.deepEqual([d.verdict, d.cause], expected[effect], audit);
+    assert.ok(d.reasons.includes(`finding: ${audit}`), `${audit}: the warning is given as a reason`);
+    assert.ok(!d.reasons.some((r) => /survived the checks/.test(r)), `${audit}: nothing is said to have survived`);
+    assert.deepEqual(found(audit, "note"), clear, `${audit}: as a note it moves nothing`);
+    if (effect === "doubt") assert.deepEqual([found(audit, "warn", firm).verdict, found(audit, "warn", firm).cause], ["insufficient-evidence", "doubted"], `${audit}: a first step that cannot be undone is not advised under a doubt`);
+  }
+  // Where the unfavourable case already limits it to a first stage, the doubt is said with it.
+  const both = decide({ ...a, now: NOW, findings: [...a.findings, { audit: "persistence", severity: "warn", text: "finding: persistence" }] });
+  assert.equal(both.cause, "stressed-reversible");
+  assert.ok(both.reasons.includes("finding: persistence"));
+});
+
+test("what the figures cannot settle holds the go-ahead: a licence nobody confirmed, a cost left out, a condition that may have ended it", () => {
+  const plain = rule(900, true);
+  assert.deepEqual(audits(plain, "warn"), []);
+
+  // Whether the person is allowed is never assumed, so it is theirs to say before anything else.
+  const licence = rule(900, true, (g) => ({ ...g, requirements: [...g.requirements, { id: "licence", tag: "eligibility.tax-agent", description: "a tax agent's licence", critical: true, eligibility: true }] }));
+  assert.deepEqual([licence.verdict, licence.cause], ["insufficient-evidence", "person-unknown"]);
+  assert.match(licence.reasons[0], /Whether you are allowed is not confirmed: a tax agent's licence\./);
+
+  // With none of the person's time counted the figures look very good, and say less.
+  const free = rule(900, true, (g) => ({ ...g, effort: [] }));
+  assert.ok(free.valuation!.certaintyEquivalent > plain.valuation!.certaintyEquivalent);
+  assert.deepEqual([free.verdict, free.cause], ["pursue-staged", "doubted-reversible"]);
+  assert.match(free.reasons[0], /the checks left \d doubts that the figures cannot settle/);
+  assert.ok(free.reasons.includes("None of your own time is counted."));
+  assert.ok(free.reasons.some((r) => /more than three times everything put in/.test(r)));
+  assert.match(free.reasons.at(-1)!, /can be undone\. Go that far and no further/);
+  assert.ok(!free.reasons.some((r) => /survived the checks/.test(r)));
+
+  // One forum post says the rule was withdrawn. That is not enough to reject it, and too much to start on.
+  const maybe = rule(900, true, (g) => g, (w) => report(w, "regulation.the-e-invoicing-rule.delayed", "forum.example", "community", undefined, "boolean"));
+  assert.ok(maybe.findings.some((f) => f.audit === "kill-condition" && f.severity === "warn"), JSON.stringify(maybe.findings.map((f) => [f.audit, f.severity])));
+  assert.deepEqual([maybe.verdict, maybe.cause], ["monitor", "enabler-unconfirmed"]);
+  assert.match(maybe.reasons[0], /would end it may hold/);
 });

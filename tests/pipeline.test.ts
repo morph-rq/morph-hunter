@@ -7,7 +7,7 @@ import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { Answers, answerKey } from "../src/pipeline/answers.ts";
 import { Forecasts } from "../src/learn/forecasts.ts";
-import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { hunt, questionsFor, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
 import { instantiate } from "../src/genome/templates.ts";
 import { adapt, recombine } from "../src/genome/ops.ts";
 import { close } from "./helpers.ts";
@@ -107,6 +107,40 @@ test("a question about an assumed figure is asked when its answer could change t
   assert.ok(!quick.questions.some((q) => q.id.includes("hours_per_job")), "and it is not asked twice");
   const slow = await run({ message, answers: { ...costs, [hoursKey]: 12 } });
   assert.equal(titled(slow, "bookkeeping").verdict, "reject", "twelve hours a job does not");
+});
+
+test("where an opportunity does not fit a figure about the person that was only assumed, the verdict waits and the question is asked", async () => {
+  // Nothing is said about hours, so ten a week are assumed. Serving three thousand traders takes more than that.
+  const silent = BOOKKEEPER.replace(" and 10 hours a week spare", "");
+  const first = await run({ message: silent });
+  const given = { [key(first, "RTX 4090", "running_cost")]: 0.11, [key(first, "camera", "running_cost")]: 4, [key(first, "Quarterly", "affected")]: 3000, [key(first, "bookkeeping", "hours_per_job")]: 3 };
+  const r = await run({ message: silent, answers: given, maxQuestions: 6 });
+  const returns = titled(r, "Quarterly");
+  assert.deepEqual(returns.findings.filter((f) => f.severity === "warn").map((f) => f.audit), ["capacity"]);
+  assert.deepEqual([returns.verdict, returns.cause], ["insufficient-evidence", "person-unknown"]);
+  assert.match(returns.reasons.join(" "), /It needs about \d+ hours a week on average; you have an assumed 10\. That is yours to say/);
+  const asked = r.questions.find((q) => q.id === "profile:time.weekly");
+  assert.ok(asked, "a verdict that waits on the person is never left without its question");
+  assert.equal(asked.worth, null, "it is needed, not weighed against other questions");
+  assert.deepEqual(asked.bearsOn, [returns.genome.title]);
+  assert.match(asked.why, /Something here needs more than that\./);
+
+  // Said outright, the same hours settle it one way or the other and nothing waits.
+  for (const hours of [10, 25]) {
+    const told = await run({ message: silent.replace("I charge", `I have ${hours} hours a week spare. I charge`), answers: given, maxQuestions: 6 });
+    assert.notEqual(titled(told, "Quarterly").cause, "person-unknown", `${hours} hours`);
+    assert.ok(!told.questions.some((q) => q.id === "profile:time.weekly" && q.worth === null), `${hours} hours`);
+    assert.equal(titled(told, "Quarterly").findings.some((f) => f.audit === "capacity" && f.severity === "block"), hours === 10);
+  }
+
+  // The same for what they could afford to lose, shown on an assessment made to carry that warning.
+  const camera = titled(r, "camera");
+  const loss: Assessed = { ...camera, verdict: "insufficient-evidence", cause: "person-unknown", findings: [...camera.findings, { audit: "affordable-loss", severity: "warn", text: "In the worst tenth of outcomes it loses more than you are assumed to be able to lose." }] };
+  const questions = questionsFor([loss], r.inputs, SIM, 6);
+  const afford = questions.find((q) => q.id === "profile:risk.affordable-loss");
+  assert.ok(afford && afford.target.kind === "profile" && afford.target.tag === "risk.affordable-loss" && afford.target.resource === "risk");
+  assert.deepEqual(afford.bearsOn, [camera.genome.title]);
+  assert.ok(!questionsFor([camera], r.inputs, SIM, 6).some((q) => q.id === "profile:risk.affordable-loss"), "and it is not asked of an opportunity nothing waits on");
 });
 
 test("a page that sells is not taken at its word", async () => {

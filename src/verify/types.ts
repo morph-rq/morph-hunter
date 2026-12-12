@@ -101,4 +101,4 @@ export type Assessment = {
 export type Cause =
   | "blocked" | "sales-only" | "sales-only:test" | "open-input" | "open-input:test" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
   | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "bar:test" | "bar:no-test"
-  | "stressed-reversible" | "stressed-irreversible" | "clears";
+  | "stressed-reversible" | "stressed-irreversible" | "doubted-reversible" | "doubted" | "clears";

@@ -1055,3 +1055,48 @@ what the benchmark cannot support.
   moves has its cause found before the change is kept.
 - The repair is otherwise invisible to the benchmark. What it changes is covered by unit tests alone, and nothing
   measured says those rules make better decisions.
+
+### E10, result (12 December 2026)
+
+**What changed.** `src/verify/audit.ts`, `src/verify/assess.ts`, `src/pipeline/hunt.ts`.
+
+- The three words are held to what they do. `block` stops. `warn` is one of nine kinds listed in one table
+  (`WARNING` in `src/verify/audit.ts`), each with its effect; an audit that raises a warning the table does not
+  list throws, so a warning with no effect cannot be added by oversight. Everything else is a `note`, and its text
+  says where the numbers count it.
+- The verdict rule reads every warning. About the person: "that is yours to say", and the question that settles
+  it is asked (hours a week, how much could be lost, how much capital). About whether the opportunity still
+  exists: watched. About whether the picture is complete: a first stage that can be undone and no more, with the
+  doubts given as the reasons (`doubted-reversible`), or not enough to go on where the first stage cannot be
+  undone (`doubted`).
+- A warning holds a go-ahead or a test. It does not rescue what the figures already turn down: a reject stays a
+  reject.
+- The second look at the sources now asks again about a condition that would end the opportunity, as it did
+  about an enabler.
+- 434 tests (429 before). The new ones fail on the commit before (`4adaf2b`).
+
+**Against the predictions.** `node bench/by-finding.ts --against <rows before>`, development seeds 1 to 150;
+tables in `bench/records/track-a-v2-dev-seeds-1-150-findings-after.txt`. The full record is
+`track-a-v2-dev-seeds-1-150-warnings-count.json`, compared world by world with E9's in `…-compared.txt`.
+
+| Predicted | What happened |
+|---|---|
+| No go-ahead added or dropped in any setting | Held. 38, 45 and 36 at the first verdict and 53, 60 and 43 after tests, before and after. Money earned: no change in any world of any setting, for any arm. |
+| The two "too good" opportunities keep their go-ahead under another reason | Held. It is one opportunity, seed 137, met in the usual and the harsh setting. Its reason went from "it survived the checks" to a first stage with the doubt named. It really pays £3,318 in the usual setting and loses £470 in the harsh one. |
+| The three with a loss beyond the assumed limit stop at "you have to say first" | **Wrong.** All three (seed 39 in the usual and harsh settings, seed 52 where the person differs) were rejected on the figures before and are rejected after. I predicted this without looking at their verdicts. |
+| A new question is put in those three worlds, and a test is no longer paid for | Did not happen, for the same reason. |
+| Otherwise invisible to the benchmark | Held. One verdict's reason changed, in two settings. Nothing else moved. |
+
+**Found on the way, not predicted.** In the demonstration, with no hours stated and three thousand traders to
+serve, one opportunity needs eleven hours a week against an assumed ten, does not pay as it stands, and has a test
+worth running. The change as first written answered "that is yours to say" and asked nothing, because the question
+was put only for opportunities that came out ahead. The same hole was there before this change for capital nobody
+stated. A question now goes with every verdict that waits on a figure about the person
+(`tests/pipeline.test.ts`). A verdict that waits on a permission still has none (`docs/LIMITATIONS.md`).
+
+**What this supports.** No claim about decisions. The benchmark raises two of the nine kinds of warning, on 5 of
+900 opportunities, and the one go-ahead it touches won once and lost once. Whether holding a go-ahead on a doubt
+makes better decisions is not known, and this benchmark cannot say. What the tests do support: a go-ahead no
+longer says it survived checks it did not pass; each of the nine warnings changes the verdict in the way the table
+says; each note names the mechanism that counts it, and each of those mechanisms has a test that shows it acting.
+
