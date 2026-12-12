@@ -2092,3 +2092,85 @@ of the fix for the fix, and has to be read that way.
 
 **What this cannot show.** As planned: whether a real person with clients converts better than a stranger, or by
 how much. Generated worlds, by the system's author, in which the assumed range is the truth.
+
+### E15. Asking before a setting is changed on a figure the person knows: plan, written before the fresh run (12 December 2026)
+
+**The change** is ADR 0015 (commit `50e929f`). When changing one of a plan's settings looks clearly better, and
+whether it is better turns on a figure the person knows and has not given, the change is no longer made on the
+assumed figure. The setting stays, the figure is asked for, and the setting is decided on the answer. Before is the
+code on `main` at `3d9542b`; after is `50e929f`. Same worlds, 1,000 draws, all three settings. In these worlds the
+person answers what they are asked about their own things, truthfully, to two significant figures.
+
+**Practice** (worlds already used; run to learn what to expect, not as evidence). The "before" figures for both
+ranges are the E14 "after" records: the code is the same, and rerunning seeds 1 to 150 on `main` gave the same
+payoffs to the penny. Payoff per world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| **Seeds 1 to 150** | | | |
+| The system, no tests | £558, £558 | £609, £609 | £28, £28 |
+| The system, tests followed | £802, £802 | £1,284, £1,389 | £39, £39 |
+| Worlds where either changed | 0 | 1 | 0 |
+| **Seeds 40,001 to 40,150** | | | |
+| The system, no tests | £747, £748 | £1,444, £1,444 | £43, £45 |
+| The system, tests followed | £918, £911 | £2,099, £2,102 | £12, £13 |
+| The plain rule, tests followed | £899, £902 | £2,089, £2,092 | −£36, −£35 |
+| Worlds where the system changed, no tests | 1 up | 0 | 3 up |
+| Worlds where the system changed, tests followed | 1 up, 1 down | 2 up | 4 up, 1 down |
+| Paired difference, tests followed (95% interval) | −£7 (−£22 to £0) | £3 (£0 to £8) | £1 (−£1 to £4) |
+| Plans gone ahead with, tests followed (of which lost) | 77 (18), 75 (17) | 81 (18), 80 (17) | 62 (41), 59 (39) |
+| Tests run | 96, 97 | 109, 109 | 91, 91 |
+| Questions answered in the first conversation | 281, 287 | 286, 289 | 280, 288 |
+
+What happened, world by world:
+
+- **Seed 124, second setting** is the world the change was written for. The question is asked after the test
+  result, the person says 5.8 hours a job, the setting stays at 60 contacts, and the £15,766 comes back. Nothing
+  else in 450 world-settings of seeds 1 to 150 moves. One world is the whole of that £105.
+- **Most of the rest are small and up.** Asked how long a job takes, the person gives a figure at which the plan is
+  no longer worth going ahead with, and a plan that would have lost £50 to £170 is dropped (40,060, 40,071,
+  40,103), or a smaller loss is made (40,096).
+- **Seed 40,111 is the one that goes down, in two settings** (−£1,122 and −£106). Before, the system cut contacts to
+  20 on its assumed hours and went ahead; the plan truly paid £1,122. Now it asks, the person says 12 hours a job,
+  and at 12 hours and 60 contacts the plan is worth £58 by the system's figures, which it calls too small to
+  bother with. It is rejected, and a rejected plan's settings are not tried, so the 20-contact version that would
+  have cleared is never looked at. The truth was better than the system's figures because the price and repeat
+  custom were both well above what it had estimated. Two things are mixed here: an honest answer that made a
+  marginal plan look worse, and a gap of the system's own (it does not try a plan's settings before calling the
+  plan too small). The second is listed in `docs/NEXT_ACTIONS.md` and is not changed here.
+- **Seed 40,131, usual setting**, which E14 put down to hours per job: the person is now asked, says 5.7 hours, and
+  the cut to 20 contacts is still made and still loses £856. E14's reading was wrong on this world. The cut rests
+  on a price and repeat custom estimated too low, which no question to the person settles.
+
+So in practice the change moves one to five worlds in 150, mostly by small amounts in the right direction, with
+one large world each way in 900 world-settings. I am not adjusting anything on the strength of 40,111.
+
+**Fresh seeds 50,001 to 50,150**, run once, before and after, all three settings. What I expect:
+
+1. In each setting, what the system earns changes in at most 6 worlds of 150, with tests followed and without.
+2. Across the three settings together, with tests followed, more of the changed worlds go up than down.
+3. The paired difference with tests followed has a 95% interval that includes £0 in every setting. I do not expect
+   to show a gain on 150 worlds: one large world either way decides the mean, and I cannot say which will turn up.
+4. Tests run stay within 3 of before in each setting, and test spending within £2 a world.
+5. With tests followed, the system goes ahead on no more plans than before in any setting and on at most 4 fewer,
+   and on no more plans that lose.
+6. Questions answered in the first conversation rise by at most 12 in 150 worlds in each setting.
+7. The plain rule without tests changes in at most 2 worlds in each setting (it reads the system's simulation, and
+   the simulation changes only where the person was asked something new).
+8. If a single world changes by more than £500, it is one of the two kinds seen in practice: a setting kept
+   because the person's hours allow it (up), or a marginal plan dropped as too small once the person's figure is
+   in (down).
+
+**What would count against the change:** a paired difference with tests followed whose interval lies wholly below
+£0 in any setting, or more plans gone ahead with at a loss in any setting. If that happens the rule is kept off
+the settings step until the too-small gap is closed, and that is said here.
+
+**What this cannot show.** The person in these worlds knows how long a job takes and says so at once. A real person
+may guess, and a guess comes back marked as their word. The true hours per job are drawn from the same range the
+system assumes, so on average the assumption is right and the question can only help where one world happens to
+sit far from the middle. Generated worlds, by the system's author; the change was written after looking at one of
+them (seed 124).
+
+Records: `bench/records/e15-track-a-v2-dev-seeds-1-150-after-*.{json,txt}` and
+`bench/records/e15-track-a-v2-practice-seeds-40001-40150-after-*.{json,txt}`; their "before" is
+`bench/records/e14-track-a-v2-dev-seeds-1-150-after-*` and `bench/records/e14-track-a-v2-seeds-40001-40150-after-*`.
