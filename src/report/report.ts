@@ -6,6 +6,7 @@ import type { HuntResult, Assessed } from "../pipeline/hunt.ts";
 import type { Profile, DecisionInputs, Known } from "../profile/types.ts";
 import type { World } from "../world/world.ts";
 import type { Verdict } from "../verify/types.ts";
+import { TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import type { TestedSummary } from "../genome/types.ts";
 import type {
   ActivityBlock, Block, CashflowBlock, DistributionBlock, EvidenceBlock, EvidenceInput, ExperimentBlock, Figure,
@@ -60,6 +61,18 @@ function histogram(values: Float64Array, bins = 24): DistributionBlock["bins"] {
   return counts.map((c, i) => ({ from: lo + i * width, to: lo + (i + 1) * width, share: c / values.length }));
 }
 
+const hoursWords = (h: number): string => `about ${plain(h)} ${Math.abs(sig(h, 2)) === 1 ? "hour" : "hours"}`;
+
+/**
+ * "GBP 400 of your money at stake (5% of your capital) and about 30 hours of your time (7% of a year of your spare
+ * hours)". Money and hours are said apart: savings can be lost, and an evening can only be spent.
+ */
+export function stakeWords(bar: { stake: number | null; atRiskShare: number | null; hours: number | null; timeShare: number | null }, cur: string): string | null {
+  if (bar.stake === null) return null;
+  const cash = bar.stake > 0 ? `${est(bar.stake, cur)} of your money at stake${bar.atRiskShare !== null ? ` (${pct(bar.atRiskShare)} of your capital)` : ""}` : "no money of yours at stake";
+  return bar.hours !== null && bar.hours >= 1 ? `${cash} and ${hoursWords(bar.hours)} of your time${bar.timeShare !== null ? ` (${pct(bar.timeShare)} of a year of your spare hours)` : ""}` : cash;
+}
+
 function opportunity(a: Assessed, inputs: DecisionInputs, compact: boolean): OpportunityBlock {
   const g = a.genome, cur = g.currency, figures: Figure[] = [];
   if (a.sim && a.valuation) {
@@ -67,15 +80,31 @@ function opportunity(a: Assessed, inputs: DecisionInputs, compact: boolean): Opp
     const hourly = inputs.hourlyValue.status === "unknown" ? "your time not charged, because its value is not known" : `your time charged at ${money(inputs.hourlyValue.value, cur)} an hour`;
     figures.push({
       label: "Worth to you", value: est(v.certaintyEquivalent, cur),
-      note: `over ${months(g.horizonMonths)}, after tax, ${hourly}${v.riskNeutral ? "; a plain average, because without knowing your capital I cannot allow for risk" : ", with risk allowed for"}`,
+      note: `over ${months(g.horizonMonths)}, after tax, ${hourly}${v.riskNeutral ? "; a plain average, because without knowing your capital I cannot allow for risk" : ", with the risk to your money allowed for"}`,
     });
     figures.push({ label: "Average outcome", value: est(s.meanNpv, cur) });
     figures.push({ label: "Nine times in ten", value: `${est(s.p5, cur)} to ${est(s.p95, cur)}` });
     figures.push({ label: "Chance of ending behind", value: pct(s.pLoss) });
     if (a.bar.stake !== null) {
-      figures.push({ label: "At stake before the first exit", value: est(a.bar.stake, cur), note: a.bar.atRiskShare !== null ? `${pct(a.bar.atRiskShare)} of your capital` : "your time included" });
+      // Money that can be lost, and hours that can be spent, before the first chance to stop: two figures, because
+      // an evening is not a pound and cannot be lost the way savings can.
+      figures.push(a.bar.stake > 0
+        ? { label: "Money at stake before the first exit", value: est(a.bar.stake, cur), note: a.bar.atRiskShare !== null ? `${pct(a.bar.atRiskShare)} of your capital` : "in the worst tenth of outcomes" }
+        : { label: "Money at stake before the first exit", value: "none" });
+      if (a.bar.hours !== null && a.bar.hours >= 1) {
+        figures.push({ label: "Your time before the first exit", value: hoursWords(a.bar.hours), ...(a.bar.timeShare !== null ? { note: `${pct(a.bar.timeShare)} of a year of your spare hours` } : {}) });
+      }
     }
     figures.push({ label: "Your time", value: `about ${plain(s.meanHours)} hours`, note: `over ${months(g.horizonMonths)}` });
+    if (s.meanHours >= TIME_MATTERS_HOURS) {
+      // What the money comes to for each hour, before tax so that it reads against a rate: the simulation charges an
+      // hour at the price put on it less tax, and this is the price at which the average would come to nothing.
+      const perHour = s.meanCashNpv / (s.meanHours * (1 - inputs.taxRate.value));
+      const against = inputs.hourlyValue.status === "unknown" ? "no price is put on your hour yet" : `against ${money(inputs.hourlyValue.value, cur)} put on an hour of yours`;
+      figures.push(perHour > 0
+        ? { label: "What it pays for each hour", value: `about ${est(perHour, cur)}`, note: `on average, before tax; ${against}` }
+        : { label: "What it pays for each hour", value: "nothing", note: "on average the money alone comes out behind, before your time is counted" });
+    }
     if (s.peakCapitalP90 > 0) figures.push({ label: "Most cash tied up", value: est(s.peakCapitalP90, cur), note: "in a bad case" });
     if (s.peakCapitalP50 > 0) {
       figures.push({ label: "Cash back by", value: Number.isFinite(s.paybackMonthP50) ? `month ${Math.round(s.paybackMonthP50)}` : `not within ${months(g.horizonMonths)}`, note: "on the middle path" });
@@ -189,7 +218,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     type: "evidence", id: a.candidate, title: g.title, inputs,
     bar: {
       tier: a.bar.tier, met: a.bar.met, stake: a.bar.stake !== null ? est(a.bar.stake, cur) : null,
-      share: a.bar.atRiskShare !== null ? pct(a.bar.atRiskShare) : null, gaps: a.bar.gaps,
+      share: a.bar.atRiskShare !== null ? pct(a.bar.atRiskShare) : null, atStake: stakeWords(a.bar, cur), gaps: a.bar.gaps,
     },
     cautions, compact,
   };
@@ -226,8 +255,8 @@ function nextStep(a: Assessed): ExperimentBlock | null {
       type: "experiment", id: a.candidate, title: g.title, kind: "test", name: a.test.name, description: e?.description ?? "",
       measures: g.quantities[a.test.measures]?.label ?? a.test.measures,
       figures: [
-        { label: "Costs", value: est(a.test.cost, cur), note: e ? `${money(e.cost, cur)} and about ${plain(e.hours)} hours of your time` : undefined },
-        { label: "Takes", value: `${a.test.days} days` },
+        { label: "Costs", value: est(a.test.cost, cur), note: e ? `${money(e.cost, cur)} and ${hoursWords(e.hours)} of your time` : undefined },
+        { label: "Takes", value: `${a.test.days} ${a.test.days === 1 ? "day" : "days"}` },
         // With nothing believed about the input there is nothing to value the result against, and no figure is made up.
         ...(a.test.unvalued ? [] : [{ label: "Expected to be worth", value: est(a.test.value, cur), note: "by letting the decision depend on the result" }]),
       ].map((f) => (f.note === undefined ? { label: f.label, value: f.value } : f)),
@@ -241,7 +270,8 @@ function nextStep(a: Assessed): ExperimentBlock | null {
   if (a.verdict === "pursue-staged" && g.stages[0]) {
     const st = g.stages[0];
     const figures: Figure[] = [{ label: "Runs", value: months(Math.max(1, st.months)) }];
-    if (a.bar.stake !== null) figures.push({ label: "At stake in it", value: est(a.bar.stake, cur), note: "in the worst tenth of outcomes, your time included" });
+    if (a.bar.stake !== null) figures.push(a.bar.stake > 0 ? { label: "Money at stake in it", value: est(a.bar.stake, cur), note: "in the worst tenth of outcomes" } : { label: "Money at stake in it", value: "none" });
+    if (a.bar.hours !== null && a.bar.hours >= 1) figures.push({ label: "Your time in it", value: hoursWords(a.bar.hours) });
     return {
       type: "experiment", id: a.candidate, title: g.title, kind: "first-stage", name: st.name, description: st.description,
       ...(st.resolves.length ? { measures: list(st.resolves.map((n) => g.quantities[n]?.label ?? n)) } : {}),
@@ -285,7 +315,7 @@ function headline(r: HuntResult, by: Map<string, Assessed>): string {
   }
   if (t > 0) return `Nothing is ready to commit to, but ${count(t)} small ${t === 1 ? "test is" : "tests are"} worth running: ${titles(valued)}.${missing ? ` ${missing}` : ""}`;
   if (f > 0) return `Nothing can be recommended yet. ${missing}`;
-  const waiting = r.assessments.filter((a) => a.verdict === "insufficient-evidence" && (a.open.length > 0 || r.questions.some((q) => q.bearsOn.includes(a.genome.title)))).length;
+  const waiting = r.assessments.filter((a) => a.verdict === "insufficient-evidence" && (a.open.length > 0 || a.cause === "person-unknown" || r.questions.some((q) => q.bearsOn.includes(a.genome.title)))).length;
   if (r.assessments.length === 0) return "I found nothing to propose from what I know about you and the sources I could read.";
   if (waiting > 0 && r.questions.length > 0) return `Nothing I looked at can be recommended yet. ${waiting === r.assessments.length && waiting === 1 ? "It hinges" : `${capital(count(waiting))} of them ${waiting === 1 ? "hinges" : "hinge"}`} on something only you can tell me.`;
   return "Nothing I looked at is worth doing now. That is a result, not a failure to find one.";
@@ -461,7 +491,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         const rest = b.inputs.length - shown.length;
         if (rest > 0) push(`- Plus ${rest} ${rest === 1 ? "figure" : "figures"} taken as typical or assumed.`);
         push("");
-        if (b.bar.stake) push(`With ${b.bar.stake} at stake${b.bar.share ? ` (${b.bar.share} of your capital)` : ""}, the evidence ${b.bar.met ? "is enough" : "is not enough"}${b.bar.gaps.length ? `: ${b.bar.gaps.join("; ")}` : ""}.`, "");
+        if (b.bar.atStake) push(`With ${b.bar.atStake} before the first exit, the evidence ${b.bar.met ? "is enough" : "is not enough"}${b.bar.gaps.length ? `: ${b.bar.gaps.join("; ")}` : ""}.`, "");
         if (b.cautions.length) push(...b.cautions, "");
         break;
       }

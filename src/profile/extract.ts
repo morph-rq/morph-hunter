@@ -194,7 +194,12 @@ export function extract(message: string, ref?: string): Found[] {
       const regular = /\b(?:a|per|each|every)\s+(?:week|wk|fortnight|month|mo|year|yr|day)\b|\/ ?(?:wk|week|mo|month|yr|year)\b|\b(?:weekly|monthly|yearly|annual|annually)\b/.test(around);
       const earns = /\b(?:earn\w*|make|makes|making|made|salary|income|wages?|get paid|am paid|i['’]m paid|paid me|pays|take home|bring in|brings in|revenue|turnover|profit|work(?:s|ing|ed)?\s+(?:as|for|at)\b)/.test(around);
       const paysOut = /\b(?:i|we)\s+(?:now\s+|also\s+|still\s+|currently\s+)?(?:pay|spend|owe|repay)\b|\b(?:my|our)\s+(?:rent|mortgage|bills?|outgoings|expenses|repayments?|childcare|loan)\b|\bcosts?\s+(?:me|us)\b/.test(around);
+      // "A spare hour is worth £15 to me": the person's own price for their time, which is not the rate they charge.
+      // Only where the sentence prices an hour: "in my spare time I sell prints worth £200 a month" does not.
+      const perHour = /\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after);
+      const spareWorth = /\bworth\b/.test(around) && (/\b(?:spare|free)\s+hour\b/.test(around) || /\bhour\s+of\s+(?:my\s+|our\s+)?(?:spare|free|own)\s+time\b/.test(around) || (/\b(?:spare|free|own)\s+time\b/.test(around) && perHour));
       if (canLose) { if (!tooMuch) add("risk", "risk.affordable-loss", `can afford to lose ${m.text.trim()}`, s, { value: m.value, unit }); }
+      else if (spareWorth) add("time", "time.spare-value", `a spare hour is worth ${m.text.trim()}`, s, { value: m.value, unit });
       else if (/\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after) || /\bhourly\b/.test(before)) add("income", "income.hourly", `${m.text.trim()} an hour`, s, { value: m.value, unit });
       else if (/\b(a|per|each|every)\s+(month|mo)\b|\/ ?mo(?:nth)?\b|\bmonthly\b/.test(around) && earns && !paysOut) add("income", "income.monthly", `${m.text.trim()} a month`, s, { value: m.value, unit });
       else if (/\b(a|per|each|every)\s+(year|yr)\b|\/ ?(?:yr|year)\b|\b(annual|yearly|annually)\b/.test(around) && earns && !paysOut) add("income", "income.monthly", `${m.text.trim()} a year`, s, { value: m.value / 12, unit });

@@ -94,7 +94,8 @@ export type EvidenceBlock = {
   id: string;
   title: string;
   inputs: EvidenceInput[];
-  bar: { tier: 0 | 1 | 2; met: boolean; stake: string | null; share: string | null; gaps: string[] };
+  /** `stake` and `share` are money. `atStake` says the money and the person's hours before the first exit, apart, in words. */
+  bar: { tier: 0 | 1 | 2; met: boolean; stake: string | null; share: string | null; atStake: string | null; gaps: string[] };
   /** Figures that were found and not used, and why. */
   cautions: string[];
   /** Short form: shown for an opportunity that is not a lead, to say what is missing. */

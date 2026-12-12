@@ -21,9 +21,12 @@ export type Valuation = {
   certaintyEquivalent: number;
   /** True when wealth is unknown and the value is a plain average, with no allowance for risk. */
   riskNeutral: boolean;
+  /** How often the money runs out. Hours spent are not money lost, and are no part of this. */
   pRuin: number;
-  /** Mean of the worst tenth of outcomes. */
+  /** Mean of the worst tenth of outcomes, in money: what comes in and goes out, the person's hours not priced. */
   shortfall10: number;
+  /** What the person's hours come to on average at what an hour is worth to them. Charged after risk, not put at risk. */
+  timeCost: number;
 };
 
 export type ExperimentValue = {
@@ -48,12 +51,24 @@ export type ExperimentValue = {
 };
 
 export type EvidenceBar = {
-  /** 0: under a twentieth of the person's capital at stake. 1: up to a fifth. 2: more. */
+  /**
+   * 0: under a twentieth at stake. 1: up to a fifth. 2: more. The share is the larger of two: the money against the
+   * person's capital, and the hours against a year of the hours they have spare.
+   */
   tier: 0 | 1 | 2;
-  /** Loss in the worst tenth of outcomes of what is committed before the first exit, the person's time included. */
+  /** Money lost in the worst tenth of outcomes of what is committed before the first exit. Hours are not in it. */
   stake: number | null;
   /** The stake as a share of the person's capital, when their capital is known. */
   atRiskShare: number | null;
+  /** Hours the person puts in before the first exit, on average. */
+  hours: number | null;
+  /** Those hours as a share of a year of the hours the person has spare. */
+  timeShare: number | null;
+  /**
+   * What goes in before the first exit with the hours priced as a test's hours are priced. It is a cost, not a risk,
+   * and is used for one thing: to say whether a test costs less than simply starting.
+   */
+  outlay: number | null;
   met: boolean;
   gaps: string[];
   /** The inputs the gaps are about, so a test that measures one of them can be offered. */
@@ -86,6 +101,11 @@ export type Assessment = {
   valuation: Valuation | null;
   /** The same opportunity with every unmeasured input taken at an unfavourable value. */
   stress: SimSummary | null;
+  /**
+   * Set when the answer is "no" at the price put on the person's hours, a price they never gave, and would be "yes"
+   * at the least an hour could be worth to them: the worth of an hour under which it pays. Null otherwise.
+   */
+  turnsOnHour: { under: number } | null;
   bar: EvidenceBar;
   findings: AuditFinding[];
   experiments: ExperimentValue[];

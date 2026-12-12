@@ -142,7 +142,8 @@ export function audit(a: AuditInput): AuditFinding[] {
     if (s.peakCapitalP90 > 0) {
       if (inputs.liquidCapital.status === "unknown") add("liquidity", "warn", `It can tie up as much as ${money(Number(s.peakCapitalP90.toPrecision(2)), cur)} in a bad case before it pays back, and I do not know how much you could put to work, so I cannot allow for the risk to you.`);
       else if (s.peakCapitalP90 > inputs.liquidCapital.value) add("liquidity", "block", `It can tie up as much as ${money(s.peakCapitalP90, cur)}; you have ${money(inputs.liquidCapital.value, cur)}.`);
-      if (inputs.affordableLoss.status !== "unknown" && -s.cvar10 > inputs.affordableLoss.value) add("affordable-loss", inputs.affordableLoss.status === "confirmed" ? "block" : "warn", `In the worst tenth of outcomes it loses about ${money(-s.cvar10, cur)}, more than the ${money(inputs.affordableLoss.value, cur)} you ${inputs.affordableLoss.status === "confirmed" ? "said you can afford to lose" : "are assumed to be able to lose"}.`);
+      // A loss the person can or cannot afford is a loss of money. Their hours are counted elsewhere.
+      if (inputs.affordableLoss.status !== "unknown" && -s.cashCvar10 > inputs.affordableLoss.value) add("affordable-loss", inputs.affordableLoss.status === "confirmed" ? "block" : "warn", `In the worst tenth of outcomes it loses about ${money(-s.cashCvar10, cur)}, more than the ${money(inputs.affordableLoss.value, cur)} you ${inputs.affordableLoss.status === "confirmed" ? "said you can afford to lose" : "are assumed to be able to lose"}.`);
     }
     // Is it too good?
     const put = -Object.entries(sim.byCategory).filter(([, v]) => v < 0).reduce((t, [, v]) => t + v, 0);
@@ -154,17 +155,24 @@ export function audit(a: AuditInput): AuditFinding[] {
   return out;
 }
 
+/** A year of the hours the person has spare: what the hours an opportunity asks for are held against. */
+export const SPARE_WEEKS = 52;
+
 /**
- * How much evidence the stakes call for. The stake is what the person would lose in a bad outcome of what they
- * commit to before their first chance to stop, with their time counted. The larger it is against their capital,
- * the more independent confirmation the inputs that matter must have.
+ * How much evidence the stakes call for. What is at stake is what the person commits before their first chance to
+ * stop: the money they would lose in a bad outcome, held against their capital, and the hours they put in, held
+ * against a year of the hours they have spare. The larger of the two shares sets how much independent confirmation
+ * the inputs that matter must have. Hours are not priced: the share of a year is the same whatever an hour is worth.
  */
-export function evidenceBar(a: AuditInput, stake: number | null): EvidenceBar {
+export function evidenceBar(a: AuditInput, stake: { cash: number; hours: number } | null): EvidenceBar {
   const { genome: g, grounded, world, inputs } = a;
   const known = inputs.liquidCapital.status !== "unknown" && inputs.liquidCapital.value > 0;
-  const share = known && stake !== null ? stake / inputs.liquidCapital.value : null;
+  const share = known && stake !== null ? stake.cash / inputs.liquidCapital.value : null;
+  const timeShare = stake !== null && inputs.weeklyHours.value > 0 ? stake.hours / (inputs.weeklyHours.value * SPARE_WEEKS) : null;
   const cash = a.sim?.summary.peakCapitalP90 ?? 0;
-  const tier: EvidenceBar["tier"] = share === null ? (cash > 0 ? 1 : 0) : share > 0.2 ? 2 : share >= 0.05 ? 1 : 0;
+  const of = (x: number): EvidenceBar["tier"] => (x > 0.2 ? 2 : x >= 0.05 ? 1 : 0);
+  const byMoney: EvidenceBar["tier"] = share === null ? (cash > 0 ? 1 : 0) : of(share);
+  const tier = Math.max(byMoney, timeShare === null ? 0 : of(timeShare)) as EvidenceBar["tier"];
   const gaps: string[] = [], gapQuantities: string[] = [];
   const gap = (name: string, text: string): void => { gaps.push(text); gapQuantities.push(name); };
   const byQuantity = new Map(grounded.map((x) => [x.quantity, x]));
@@ -195,5 +203,6 @@ export function evidenceBar(a: AuditInput, stake: number | null): EvidenceBar {
     gaps.push("with this much at stake, demand has to be tested with real buyers first");
     for (const n of demandInputs) if (!gapQuantities.includes(n)) gapQuantities.push(n);
   }
-  return { tier, atRiskShare: share, stake, met: gaps.length === 0, gaps, gapQuantities };
+  return { tier, atRiskShare: share, stake: stake?.cash ?? null, hours: stake?.hours ?? null, timeShare,
+    outlay: stake ? stake.cash + stake.hours * (inputs.hourlyValue.status === "unknown" ? 0 : inputs.hourlyValue.value) : null, met: gaps.length === 0, gaps, gapQuantities };
 }

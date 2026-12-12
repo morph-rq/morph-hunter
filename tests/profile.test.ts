@@ -148,3 +148,29 @@ test("decision inputs say what is known, what is inferred and what is only assum
   assert.deepEqual([d.riskAversion.value, d.riskAversion.status], [3, "inferred"]);
   assert.deepEqual(d.region, { value: "Berlin", status: "confirmed" });
 });
+
+test("what a spare hour is worth is the person's to say, and a rate they charge is only the most it could be", () => {
+  assert.deepEqual(tags("A spare hour is worth £15 to me."), ["time.spare-value"]);
+  assert.equal(one("An hour of my free time is worth about $12.", "time.spare-value")!.value, 12);
+  assert.equal(one("My spare time is worth £20 an hour to me.", "time.spare-value")!.value, 20);
+  assert.deepEqual(tags("I charge £40 an hour but a spare hour is worth £10 to me."), ["income.hourly", "time.spare-value"]);
+  // Not a price on an hour: something sold in spare time, a rate charged, and time worth "a lot".
+  assert.deepEqual(tags("In my spare time I sell prints worth £200 a month."), []);
+  assert.deepEqual(tags("I charge £35 an hour."), ["income.hourly"]);
+  assert.deepEqual(tags("My free time is worth a lot; I have £4,000 saved."), ["capital.liquid"]);
+
+  // A rate is what a client pays for an hour that was sold. Before 12 December 2026 it was taken, as confirmed,
+  // for what any hour of the person's is worth (docs/CRITIQUE.md, fault 9).
+  const store = new ProfileStore(null);
+  store.ingest("I charge £35 an hour.");
+  const charged = decisionInputs(store.profile).hourlyValue;
+  assert.deepEqual([charged.value, charged.status, charged.range], [35, "inferred", { kind: "uniform", min: 0, max: 35 }]);
+  assert.match(charged.why!, /which is what a client pays for an hour\. An hour you would not have sold may be worth less to you\.$/);
+  // Said outright, it is theirs and replaces the guess, whichever was said first.
+  store.ingest("A spare hour is worth £12 to me.");
+  const said = decisionInputs(store.profile).hourlyValue;
+  assert.deepEqual([said.value, said.status, said.range], [12, "confirmed", undefined]);
+  const other = new ProfileStore(null);
+  other.ingest("A spare hour is worth £12 to me. I charge £35 an hour.");
+  assert.deepEqual([decisionInputs(other.profile).hourlyValue.value, decisionInputs(other.profile).hourlyValue.status], [12, "confirmed"]);
+});

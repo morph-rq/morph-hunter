@@ -11,8 +11,9 @@ import { WARNING } from "../src/verify/audit.ts";
 import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
 import { simulate } from "../src/econ/simulate.ts";
+import { certaintyEquivalent, expectedShortfall } from "../src/decision/utility.ts";
 import { tornado } from "../src/econ/sensitivity.ts";
-import { miniGenome } from "./helpers.ts";
+import { close, miniGenome } from "./helpers.ts";
 
 const NOW = "2026-06-01T00:00:00.000Z";
 const SIM = { n: 2000, seed: 7 };
@@ -96,7 +97,10 @@ test("a small, reversible opportunity with two independent price sources is wort
   assert.equal(a.cause, "stressed-reversible", "it does not hold under the pessimist's inputs, and the first stage can be undone");
   assert.equal(a.bar.tier, 0);
   assert.ok(a.bar.met);
-  assert.ok(a.bar.stake !== null && a.bar.stake > 0, "time put in before the first exit is a stake");
+  // Listing a kit one already owns puts hours in and no money. Before 12 December 2026 the hours were priced and
+  // called a stake; they are counted beside it now (docs/CRITIQUE.md, fault 9).
+  assert.equal(a.bar.stake, 0, "nothing can be lost that was not spent");
+  assert.ok(a.bar.hours! > 0 && a.bar.timeShare! > 0 && a.bar.timeShare! < 0.05);
   assert.ok(a.valuation!.certaintyEquivalent > 0);
   assert.ok(a.valuation!.certaintyEquivalent < a.sim!.summary.meanNpv, "risk is charged for");
   assert.deepEqual(audits(a, "block"), []);
@@ -278,8 +282,8 @@ test("stock that ties up more money than the person has is rejected", () => {
   assert.ok(audits(a, "block").includes("liquidity"));
 });
 
-function rule(price: number, confirmed: boolean, change: (g: Genome) => Genome = (g) => g, more: (w: World) => void = () => {}): Assessment {
-  const store = person("I'm a bookkeeper and I charge $30 an hour. I have $20,000 saved. I can do 20 hours a week.");
+function rule(price: number, confirmed: boolean, change: (g: Genome) => Genome = (g) => g, more: (w: World) => void = () => {}, also = ""): Assessment {
+  const store = person(`I'm a bookkeeper and I charge $30 an hour. I have $20,000 saved. I can do 20 hours a week.${also}`);
   const w = new World(null);
   more(w);
   const g0 = instantiate("requirement-service", { rule: "the e-invoicing rule", who: "small traders", task: "e-invoicing setup", tag: "skill.bookkeeping", windowMonths: 9 }, "USD", "test");
@@ -303,11 +307,39 @@ test("an opportunity that rests on a rule nobody has confirmed is watched, not s
 
 test("work that pays less than the person's time is rejected whatever the rule does", () => {
   for (const confirmed of [false, true]) {
-    const a = rule(150, confirmed);
+    const a = rule(150, confirmed, undefined, undefined, " A spare hour is worth $30 to me.");
     assert.ok(a.sim!.summary.meanNpv < 0);
     assert.equal(a.verdict, "reject");
     assert.equal(a.cause, "not-worth-it");
+    assert.equal(a.turnsOnHour, null);
   }
+});
+
+test("a rate charged is what a client pays, not what a spare hour is worth: a no that turns on it waits for the person", () => {
+  // Before 12 December 2026 this was a flat rejection: the hours were priced at the rate the person bills, as if
+  // every spare evening could have been sold at it (docs/CRITIQUE.md, fault 9).
+  const a = rule(150, true);
+  const said = decisionInputs(person("I charge $30 an hour.").profile).hourlyValue;
+  assert.deepEqual([said.value, said.status, said.range], [30, "inferred", { kind: "uniform", min: 0, max: 30 }]);
+  assert.ok(a.sim!.summary.meanNpv < 0, "with an hour at the rate, it does not pay");
+  assert.ok(a.sim!.summary.meanCashNpv > 0, "the money alone comes out ahead");
+  assert.deepEqual([a.verdict, a.cause], ["insufficient-evidence", "person-unknown"]);
+  assert.ok(a.turnsOnHour && a.turnsOnHour.under > 0 && a.turnsOnHour.under < 30);
+  assert.match(a.reasons[0], /^It takes about \d+ hours of your time over \d+ months\. With an hour charged at USD 30 it does not pay; it does if a spare hour is worth less than about USD \d+ to you\. That price is the rate you charge \("I'm a bookkeeper and I charge \$30 an hour\."\), which is what a client pays for an hour\./);
+  // The break-even it names is the real one: said just under it, the work is worth doing; said just over, it is
+  // not, and neither answer leaves anything waiting on the person.
+  const under = Math.floor(a.turnsOnHour.under) - 2, over = Math.ceil(a.turnsOnHour.under) + 2;
+  const cheap = rule(150, true, undefined, undefined, " A spare hour is worth $" + under + " to me.");
+  assert.equal(decisionInputs(person("I charge $30 an hour. A spare hour is worth $" + under + " to me.").profile).hourlyValue.status, "confirmed");
+  assert.notEqual(cheap.verdict, "reject");
+  assert.notEqual(cheap.cause, "person-unknown");
+  assert.ok(cheap.valuation!.certaintyEquivalent > 0);
+  const dear = rule(150, true, undefined, undefined, " A spare hour is worth $" + over + " to me.");
+  assert.ok(dear.valuation!.certaintyEquivalent <= 0 && dear.verdict !== "pursue-staged" && dear.cause !== "person-unknown" && dear.turnsOnHour === null);
+  // Work that loses money before a single hour is counted is not the person's to settle: it is dropped as before.
+  const hopeless = rule(20, true);
+  assert.ok(hopeless.sim!.summary.meanCashNpv <= 0 || hopeless.turnsOnHour === null);
+  assert.equal(hopeless.verdict, "reject");
 });
 
 test("a closed window and a plan with no costs are blocked", () => {
@@ -341,16 +373,77 @@ test("the stake is what can be lost before the first chance to stop", () => {
   const store = person(TRADER);
   const ctx = econContext(decisionInputs(store.profile));
   const g = miniGenome({
+    effort: [{ name: "running it", hoursPerMonth: "6", from: 0 }],
     stages: [{ id: "try", name: "Try it", description: "A month.", from: 0, months: 1, passIf: "price > 50", resolves: ["price"], reversible: true }],
     quantities: { ...miniGenome().quantities, price: { dist: { kind: "normal", mean: 100, sd: 60 }, label: "Price", basis: "assumption" } },
   });
   const sim = simulate(g, ctx, SIM);
   const early = stake(g, ctx, sim, SIM);
   const committed = stake({ ...g, stages: [{ ...g.stages[0], reversible: false }] }, ctx, sim, SIM);
-  assert.ok(early > 0);
-  assert.ok(early >= 1200 - 1e-6, "the setup cost is spent before the gate");
-  assert.ok(committed >= early);
+  assert.ok(early.cash >= 1200 - 1e-6, "the setup cost is spent before the gate");
+  assert.ok(committed.cash >= early.cash);
+  assert.ok(early.hours > 0 && committed.hours > early.hours, "hours are counted beside the money, not inside it");
   assert.ok(tornado(sim).length > 0);
+});
+
+test("hours cannot be lost the way savings can: an outcome that is poor only in hours is no ruin and breaks no limit on losses", () => {
+  // Forty hours a month for a year, at the $50 the person puts on an hour, comes to far more than their savings.
+  // Every draw still leaves them with more money than they began with. Before 12 December 2026 the hours were
+  // taken off each draw first, so most draws counted as losing everything (docs/CRITIQUE.md, fault 9).
+  const HOURS = "I have $6,000 in savings and I charge $50 an hour. I can spare 10 hours a week. I can afford to lose $300. A spare hour is worth $50 to me.";
+  const hoursOnly = (setup: number): { a: Assessment; cash: Float64Array; npv: Float64Array; gamma: number } => {
+    const store = person(HOURS);
+    const inputs = decisionInputs(store.profile);
+    const base = miniGenome().quantities;
+    const { genome, fit } = adapt(miniGenome({
+      quantities: { ...base, setup: { ...base.setup, dist: { kind: "fixed", value: setup } }, price: { ...base.price, dist: { kind: "normal", mean: 100, sd: 20 } } },
+      effort: [{ name: "doing it", hoursPerMonth: "40", from: 0 }],
+    }), store.profile);
+    const sim = simulate(genome, econContext(inputs), SIM);
+    return { a: assess({ genome, fit, grounded: [], world: new World(null), inputs, now: NOW, sim: SIM }), cash: sim.cashNpv, npv: sim.npv, gamma: inputs.riskAversion.value };
+  };
+  const { a, cash, npv, gamma } = hoursOnly(100);
+  const v = a.valuation!;
+  assert.ok(Math.min(...cash) > 0, "no draw loses money");
+  assert.ok(expectedShortfall(npv, 0.1) < -6000, "with the hours priced in, the worst tenth is below all their savings");
+  assert.equal(v.pRuin, 0);
+  assert.ok(v.shortfall10 > 0, "the worst tenth is counted in money");
+  close(v.timeCost, a.sim!.summary.meanCashNpv - a.sim!.summary.meanNpv, 1e-6);
+  close(v.certaintyEquivalent, certaintyEquivalent(6000, cash, gamma).ce - v.timeCost, 1e-6);
+  // The hours are still charged in full: it is turned down because it does not pay, not because it is dangerous.
+  assert.deepEqual([a.verdict, a.cause], ["reject", "not-worth-it"]);
+  assert.ok(!audits(a).includes("affordable-loss") && !audits(a).includes("liquidity"));
+  assert.deepEqual([a.bar.stake, a.bar.atRiskShare], [0, 0]);
+  assert.ok(a.bar.hours! > 400 && a.bar.timeShare! > 0.2 && a.bar.tier === 2, "most of a year of spare hours is a lot to put in on thin evidence, and the bar says so");
+
+  // Money that can be lost is still held against the limit the person gave.
+  const dear = hoursOnly(9000).a;
+  assert.ok(audits(dear, "block").includes("affordable-loss"));
+  assert.match(dear.reasons.join(" "), /In the worst tenth of outcomes it loses about USD 4,\d{3}, more than the USD 300 you said you can afford to lose\./);
+  assert.ok(dear.valuation!.pRuin > 0 && dear.bar.stake! > 4000);
+});
+
+test("the evidence asked for follows the larger of two shares: of the person's money, and of a year of their spare hours", () => {
+  const priced = (): World => {
+    const w = new World(null);
+    report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+    report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+    return w;
+  };
+  const some = camera(priced()).run(withCost);
+  const few = camera(priced(), OWNER.replace("8 hours a week", "1 hour a week")).run(withCost);
+  // The same listing: about ten hours before the first exit, and no money in it, either time.
+  assert.deepEqual([few.bar.stake, some.bar.stake], [0, 0]);
+  close(few.bar.hours!, some.bar.hours!, 1e-9);
+  assert.equal(some.bar.tier, 0);
+  // For someone with an hour a week to spare, those hours are a fifth of a year's worth, and that asks for more.
+  close(few.bar.timeShare!, few.bar.hours! / 52, 1e-9);
+  assert.ok(few.bar.timeShare! >= 0.05 && few.bar.timeShare! <= 0.2);
+  assert.equal(few.bar.tier, 1);
+  assert.ok(!few.bar.met);
+  assert.notEqual(few.verdict, "pursue-staged");
+  // What starting would cost, with the hours priced as a test's hours are, is what a test's cost is held against.
+  close(some.bar.outlay!, some.bar.hours! * 25, 1e-6);
 });
 
 test("nothing is recommended on time counted as free, or on capital nobody stated", () => {

@@ -315,8 +315,10 @@ function evidence(block, ctx) {
   const bar = record(b.bar);
   if (typeof bar.met === "boolean") {
     const stake = say(bar.stake, TITLE), share = say(bar.share, TITLE);
+    const atStake = say(bar.atStake, TITLE);
     const gaps = texts(bar.gaps);
-    const lead = stake ? `With ${stake} at stake${share ? ` (${share} of your capital)` : ""}. ` : "";
+    // A report saved before hours were told apart from money has no `atStake`, only the two older fields.
+    const lead = atStake ? `With ${atStake} before the first exit. ` : stake ? `With ${stake} at stake${share ? ` (${share} of your capital)` : ""}. ` : "";
     add(doc, node, standing(doc, mark(doc, bar.met ? "tick" : "alert"), bar.met ? "The evidence is enough." : "The evidence is not enough.", `${lead}${gaps.length ? sentence(capital(gaps.join("; "))) : ""}`.trim()));
   }
   const all = list(b.inputs);

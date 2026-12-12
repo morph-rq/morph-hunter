@@ -5,6 +5,9 @@ import type { DecisionInputs, Known, Profile, Resource } from "./types.ts";
 import { type Found, extract } from "./extract.ts";
 import { contentId } from "../core/util.ts";
 
+/** The tag under which a person's own word for what a spare hour is worth to them is kept. A rate they charge is another fact. */
+export const SPARE_HOUR = "time.spare-value";
+
 export class ProfileStore {
   readonly profile: Profile = { resources: [], retracted: [] };
   private readonly log: EventLog | null;
@@ -102,9 +105,13 @@ export function decisionInputs(profile: Profile): DecisionInputs {
     ? { value: capital.value, status: capital.status, why: capital.source.quote ?? capital.label }
     : { value: 0, status: "unknown", why: "You have not said how much money you could put to work." };
 
-  const hourly = find(profile, "income.hourly"), monthly = find(profile, "income.monthly");
-  const hourlyValue: Known = hourly?.value !== undefined
-    ? { value: hourly.value, status: "confirmed", why: hourly.source.quote ?? hourly.label }
+  // What a spare hour is worth to the person is theirs to say. The rate a client pays for an hour is the most it
+  // could be worth: an hour that would not have been sold costs them less than that, down to nothing.
+  const spare = find(profile, SPARE_HOUR), hourly = find(profile, "income.hourly"), monthly = find(profile, "income.monthly");
+  const hourlyValue: Known = spare?.value !== undefined
+    ? { value: spare.value, status: "confirmed", why: spare.source.quote ?? spare.label }
+    : hourly?.value !== undefined
+    ? { value: hourly.value, status: "inferred", range: { kind: "uniform", min: 0, max: hourly.value }, why: `That price is the rate you charge (${hourly.source.quote ? `"${hourly.source.quote}"` : hourly.label}), which is what a client pays for an hour. An hour you would not have sold may be worth less to you.` }
     : monthly?.value !== undefined
       ? { value: monthly.value / 160, status: "inferred", range: { kind: "pert", min: monthly.value / 320, mode: monthly.value / 160, max: monthly.value / 120 }, why: "Your monthly income spread over about 160 working hours. A spare hour may be worth less or more to you than a working one." }
       : { value: 0, status: "unknown", why: "You have not said what an hour of your time is worth, so your time is counted in hours, not in money." };

@@ -131,6 +131,8 @@ export type SimSummary = {
   pAbandon: number;
   /** Mean of the worst tenth of outcomes. */
   cvar10: number;
+  /** Mean of the worst tenth of outcomes in money alone, the person's hours not priced. */
+  cashCvar10: number;
   meanCashNpv: number;
   peakCapitalP50: number;
   peakCapitalP90: number;
@@ -396,6 +398,13 @@ export function simulate(genome: Genome, ctx: EconContext, options: SimOptions =
   };
 }
 
+function worstTenth(values: Float64Array): number {
+  const sorted = sortedCopy(values), k = Math.max(1, Math.ceil(0.1 * values.length));
+  let worst = 0;
+  for (let i = 0; i < k; i++) worst += sorted[i];
+  return worst / k;
+}
+
 export function summarise(
   npv: Float64Array, cashNpv: Float64Array, peakCapital: Float64Array, paybackMonth: Float64Array, hours: Float64Array, abandonedAt: Float64Array,
 ): SimSummary {
@@ -425,6 +434,7 @@ export function summarise(
     pLoss: losses / n,
     pAbandon: abandoned / n,
     cvar10: worst / k,
+    cashCvar10: worstTenth(cashNpv),
     meanCashNpv: mean(cashNpv),
     peakCapitalP50: quantileSorted(peak, 0.5),
     peakCapitalP90: quantileSorted(peak, 0.9),

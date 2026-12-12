@@ -6,7 +6,7 @@
 
 import type { Genome, Quantity } from "../genome/types.ts";
 import type { DecisionInputs, Known, Profile, ResourceKind } from "../profile/types.ts";
-import { decisionInputs } from "../profile/profile.ts";
+import { decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import type { World } from "../world/world.ts";
 import type { EventLog } from "../store/log.ts";
 import type { SearchSource } from "../research/types.ts";
@@ -14,6 +14,7 @@ import { Researcher, type DocNote, type Extractor, type Rejection, type Research
 import { discover, scanQueries, type Dropped } from "../discover/discover.ts";
 import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
 import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
+import { money } from "../verify/audit.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
 import { simulate, type SimOptions } from "../econ/simulate.ts";
 import { distQuantile } from "../econ/dist.ts";
@@ -89,7 +90,7 @@ export type Portfolio = {
   certaintyEquivalent: number;
   meanNpv: number;
   pLoss: number;
-  /** Mean of the worst tenth of joint outcomes. */
+  /** Mean of the worst tenth of joint outcomes, in money: the person's hours are not priced into it. */
   shortfall10: number;
   weeklyHours: number;
   peakCapital: number;
@@ -168,7 +169,7 @@ function overlaps(a: Assessed, b: Assessed, parents: Map<string, string[]>): boo
 function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, string[]>): { chosen: Assessed[]; portfolio: Portfolio | null } {
   const order = [...ready].sort((a, b) => b.valuation!.certaintyEquivalent - a.valuation!.certaintyEquivalent);
   const chosen: Assessed[] = [], leftOut: Portfolio["leftOut"] = [];
-  let joint: Float64Array | null = null, hours = 0, cash = 0, best = 0;
+  let joint: Float64Array | null = null, jointCash: Float64Array | null = null, hours = 0, cash = 0, best = 0;
   const capitalKnown = inputs.liquidCapital.status !== "unknown";
   for (const a of order) {
     const twin = chosen.find((c) => overlaps(a, c, parents));
@@ -177,11 +178,12 @@ function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, 
     if (chosen.length > 0 && hours + h > inputs.weeklyHours.value * 1.05) { leftOut.push({ title: a.genome.title, because: `together they would need about ${Math.round(hours + h)} hours a week` }); continue; }
     if (chosen.length > 0 && capitalKnown && cash + c > inputs.liquidCapital.value) { leftOut.push({ title: a.genome.title, because: "together they could tie up more cash than you have" }); continue; }
     const next: Float64Array = joint ? addInto(joint, a.sim!.npv) : a.sim!.npv;
-    const worth = value(next, inputs).certaintyEquivalent;
+    const nextCash: Float64Array = jointCash ? addInto(jointCash, a.sim!.cashNpv) : a.sim!.cashNpv;
+    const worth = value({ npv: next, cashNpv: nextCash }, inputs).certaintyEquivalent;
     if (worth <= best) { leftOut.push({ title: a.genome.title, because: "adding it makes the whole worth less once shared risk is counted" }); continue; }
-    chosen.push(a); joint = next; hours += h; cash += c; best = worth;
+    chosen.push(a); joint = next; jointCash = nextCash; hours += h; cash += c; best = worth;
   }
-  if (!joint) return { chosen, portfolio: null };
+  if (!joint || !jointCash) return { chosen, portfolio: null };
   let losses = 0;
   for (let i = 0; i < joint.length; i++) if (joint[i] < 0) losses++;
   const tags = new Map<string, string[]>();
@@ -189,7 +191,7 @@ function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, 
   return {
     chosen,
     portfolio: {
-      certaintyEquivalent: best, meanNpv: mean(joint), pLoss: losses / joint.length, shortfall10: expectedShortfall(joint, 0.1),
+      certaintyEquivalent: best, meanNpv: mean(joint), pLoss: losses / joint.length, shortfall10: expectedShortfall(jointCash, 0.1),
       weeklyHours: hours, peakCapital: cash,
       shared: [...tags].filter(([, titles]) => titles.length > 1).map(([tag, titles]) => ({ tag, titles })),
       leftOut,
@@ -213,7 +215,7 @@ function scenarios(inputs: DecisionInputs, key: "hourlyValue" | "weeklyHours"): 
  */
 function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions): number {
   if (states.length === 0 || valued.length === 0) return 0;
-  const ce = states.map((s) => valued.map((a) => value(simulate(a.genome, econContext(s.inputs), sim).npv, s.inputs).certaintyEquivalent));
+  const ce = states.map((s) => valued.map((a) => value(simulate(a.genome, econContext(s.inputs), sim), s.inputs).certaintyEquivalent));
   const hours = valued.map(weeklyHoursOf);
   // A plan is an ordered set; under a state it is carried out as far as the hours allow.
   const carriedOut = (plan: number[], s: number): number => {
@@ -258,8 +260,17 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
   const timeHeavy = valued.filter((a) => a.sim!.summary.meanHours >= TIME_MATTERS_HOURS);
   if (inputs.hourlyValue.status === "unknown" && timeHeavy.length > 0) {
     needed.push({
-      id: "profile:income.hourly", target: { kind: "profile", tag: "income.hourly", resource: "income" }, text: "What is an hour of your spare time worth to you?",
+      id: `profile:${SPARE_HOUR}`, target: { kind: "profile", tag: SPARE_HOUR, resource: "time" }, text: "What is an hour of your spare time worth to you?",
       why: "Until I know, your time is counted as free, which flatters anything that takes many hours.", unit: `${inputs.currency} per hour`, worth: null, bearsOn: timeHeavy.map((a) => a.genome.title),
+    });
+  }
+  // A "no" given at a price for the person's hours that they never stated, where it would be a "yes" at a lower
+  // one: only they can say what a spare hour is worth to them.
+  const hourTurns = valued.filter((a) => a.cause === "person-unknown" && a.turnsOnHour);
+  if (hourTurns.length > 0) {
+    needed.push({
+      id: `profile:${SPARE_HOUR}`, target: { kind: "profile", tag: SPARE_HOUR, resource: "time" }, text: "What is an hour of your spare time worth to you?",
+      why: `So far an hour of yours is priced at ${money(inputs.hourlyValue.value, inputs.currency)}, the rate you charge, which is what a client pays. An hour you would not have sold may be worth less to you. Whether ${hourTurns.length === 1 ? `"${hourTurns[0].genome.title}" is` : "some of these are"} worth doing turns on it.`, unit: `${inputs.currency} per hour`, worth: null, bearsOn: hourTurns.map((a) => a.genome.title),
     });
   }
   // A verdict that waits on a figure about the person is never left without its question.
@@ -297,7 +308,7 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
   const best = Math.max(0, ...valued.map((a) => a.valuation!.certaintyEquivalent));
   const bar = Math.max(inputs.hourlyValue.value * 0.05, best * 0.03);
   const profileQuestions: { key: "hourlyValue" | "weeklyHours"; tag: string; resource: ResourceKind; text: string; unit: string }[] = [
-    { key: "hourlyValue", tag: "income.hourly", resource: "income", text: "What is an hour of your spare time worth to you?", unit: `${inputs.currency} per hour` },
+    { key: "hourlyValue", tag: SPARE_HOUR, resource: "time", text: "What is an hour of your spare time worth to you?", unit: `${inputs.currency} per hour` },
     { key: "weeklyHours", tag: "time.weekly", resource: "time", text: "How many hours a week could you give this?", unit: "hours a week" },
   ];
   for (const p of profileQuestions) {
@@ -458,7 +469,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     const ctx = econContext(inputs);
     let best: { g: Genome; ce: number } | null = null;
     for (const variant of leverVariants(a.genome)) {
-      const ce = value(simulate(variant, ctx, sim).npv, inputs).certaintyEquivalent;
+      const ce = value(simulate(variant, ctx, sim), inputs).certaintyEquivalent;
       if (!best || ce > best.ce) best = { g: variant, ce };
     }
     const current = a.valuation!.certaintyEquivalent;

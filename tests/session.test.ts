@@ -193,13 +193,15 @@ test("a recommendation is not made on time that was counted as free", async () =
   const service = (): { verdict: string; reasons: string[] } => s.last!.assessments.find((a) => /^Offer bookkeeping/.test(a.genome.title))!;
   assert.equal(service().verdict, "insufficient-evidence");
   assert.match(service().reasons[0], /I do not know what an hour of your time is worth\. It beats doing nothing only if that is under about GBP \d+\. The figures count your time as free\./);
-  assert.ok(t.questions.some((q) => q.id === "profile:income.hourly"));
-  // The unit says which of the two open questions the figure answers.
+  assert.ok(t.questions.some((q) => q.id === "profile:time.spare-value"));
+  // The unit says which of the two open questions the figure answers. What was asked is what a spare hour is worth
+  // to them, so that is what the answer is kept as: not a rate they charge.
   const next = await s.say("£25 an hour");
-  assert.deepEqual(next.took, ["Noted: GBP 25 an hour."]);
+  assert.deepEqual(next.took, ["Noted: a spare hour is worth GBP 25."]);
   assert.equal(decisionInputs(s.store.profile).hourlyValue.value, 25);
   assert.equal(decisionInputs(s.store.profile).hourlyValue.status, "confirmed");
-  assert.ok(!next.questions.some((q) => q.id === "profile:income.hourly"));
+  assert.ok(s.store.profile.resources.some((r) => r.tag === "time.spare-value" && r.value === 25) && !s.store.profile.resources.some((r) => r.tag === "income.hourly"));
+  assert.ok(!next.questions.some((q) => q.id === "profile:time.spare-value"));
   assert.ok(next.questions.some((q) => q.id.startsWith("input:")), "the other question is still open");
   assert.doesNotMatch(service().reasons.join(" "), /your time as free/);
 });
@@ -558,6 +560,7 @@ test("a figure the person gives about themselves is written down in words they w
   assert.equal(saidAs("risk.affordable-loss", 500, "GBP"), "can afford to lose GBP 500");
   assert.equal(saidAs("time.weekly", 12, "GBP"), "12 hours a week");
   assert.equal(saidAs("income.hourly", 35, "GBP"), "GBP 35 an hour");
+  assert.equal(saidAs("time.spare-value", 25, "GBP"), "a spare hour is worth GBP 25");
   assert.equal(saidAs("capital.liquid", 6000, "GBP"), "GBP 6,000 to deploy");
   assert.equal(saidAs("something.else", 1, "GBP"), null);
   // Written down that way, it is read back as said and no longer assumed.

@@ -387,3 +387,13 @@ test("the plain rule reads the seller's case where there is one, and the estimat
   assert.equal(plainRule({ sellerCase: null, sim: sim(-1) } as never), false);
   assert.equal(plainRule({ sellerCase: null, sim: null } as never), false);
 });
+
+test("the benchmark's person is asked what a spare hour is worth and answers with the rate they charge, so no verdict is left waiting on it", async () => {
+  const row = await runWorld(7, "matched", 300);
+  assert.equal(row.asked.filter((x) => x === "spare_hour").length, 1, "asked once, and not again once answered");
+  for (const item of row.items) {
+    assert.notEqual(item.cause, "person-unknown");
+    // What the first verdict counted as at stake is kept with it: money, and hours beside it.
+    assert.ok(item.bar && (item.bar.stake === null || (item.bar.stake >= 0 && item.bar.hours! > 0)));
+  }
+});

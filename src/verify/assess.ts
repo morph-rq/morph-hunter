@@ -21,14 +21,20 @@ export function econContext(inputs: DecisionInputs): EconContext {
   };
 }
 
-/** What an uncertain result is worth to this person. Without known wealth there is no basis for a risk allowance. */
-export function value(npv: Float64Array, inputs: DecisionInputs): Valuation {
-  const shortfall10 = expectedShortfall(npv, 0.1);
+/**
+ * What an uncertain result is worth to this person. The risk is taken on money: the allowance for it is worked out
+ * on the cash results against their capital, and their hours are then charged at what an hour is worth to them, at
+ * the average. An hour spent is not money lost, so no number of hours is ruin. Without known wealth there is no
+ * basis for a risk allowance.
+ */
+export function value(sim: { npv: Float64Array; cashNpv: Float64Array }, inputs: DecisionInputs): Valuation {
+  const shortfall10 = expectedShortfall(sim.cashNpv, 0.1);
+  const timeCost = mean(sim.cashNpv) - mean(sim.npv);
   if (inputs.liquidCapital.status === "unknown" || !(inputs.liquidCapital.value > 0)) {
-    return { certaintyEquivalent: mean(npv), riskNeutral: true, pRuin: 0, shortfall10 };
+    return { certaintyEquivalent: mean(sim.npv), riskNeutral: true, pRuin: 0, shortfall10, timeCost };
   }
-  const { ce, pRuin } = certaintyEquivalent(inputs.liquidCapital.value, npv, inputs.riskAversion.value);
-  return { certaintyEquivalent: ce, riskNeutral: false, pRuin, shortfall10 };
+  const { ce, pRuin } = certaintyEquivalent(inputs.liquidCapital.value, sim.cashNpv, inputs.riskAversion.value);
+  return { certaintyEquivalent: ce - timeCost, riskNeutral: false, pRuin, shortfall10, timeCost };
 }
 
 /**
@@ -63,16 +69,46 @@ function experimentValues(genome: Genome, sim: SimResult, ctx: EconContext, seed
 }
 
 /**
- * What a bad outcome costs before the first chance to stop: the worst tenth of results of the first stage alone
- * when that stage can be undone, of the whole plan otherwise. The person's time is counted at its outside value.
+ * What is put in before the first chance to stop: of the first stage alone when that stage can be undone, of the
+ * whole plan otherwise. Money and hours are kept apart: the money is what is lost in the worst tenth of results,
+ * the hours are what the person puts in on average. Hours are not turned into money here.
  */
-export function stake(genome: Genome, ctx: EconContext, sim: SimResult, options?: SimOptions): number {
+export function stake(genome: Genome, ctx: EconContext, sim: SimResult, options?: SimOptions): { cash: number; hours: number } {
   const first = genome.stages[0];
-  if (first?.reversible && first.from + first.months < genome.horizonMonths) {
-    const trial: Genome = { ...genome, horizonMonths: Math.max(1, first.from + first.months), stages: [] };
-    return Math.max(0, -expectedShortfall(simulate(trial, ctx, options).npv, 0.1));
-  }
-  return Math.max(0, -expectedShortfall(sim.npv, 0.1));
+  const upTo = first?.reversible && first.from + first.months < genome.horizonMonths
+    ? simulate({ ...genome, horizonMonths: Math.max(1, first.from + first.months), stages: [] }, ctx, options)
+    : sim;
+  return { cash: Math.max(0, -expectedShortfall(upTo.cashNpv, 0.1)), hours: upTo.summary.meanHours };
+}
+
+/** The least an hour of the person's time could be worth to them, where what it is worth was not said. */
+function leastHour(inputs: DecisionInputs): number | null {
+  const h = inputs.hourlyValue;
+  if (h.status !== "inferred" || !h.range) return null;
+  const least = Math.max(0, "min" in h.range && h.range.min !== undefined ? h.range.min : distQuantile(h.range, 0.05));
+  return least < h.value ? least : null;
+}
+
+/**
+ * A "no" that rests on a price for the person's hours that they never gave. Where the opportunity does not pay at
+ * that price and would at the least an hour could be worth to them, and the chance of that is worth more than is
+ * too small to tell from nothing: the worth of an hour under which it pays. Null where the answer does not turn on it.
+ */
+function hourTurn(genome: Genome, inputs: DecisionInputs, ctx: EconContext, sim: SimResult, valuation: Valuation, options?: SimOptions): { under: number } | null {
+  const least = leastHour(inputs);
+  if (least === null || valuation.certaintyEquivalent > 0 || sim.summary.meanHours < TIME_MATTERS_HOURS) return null;
+  const cheap = simulate(genome, { ...ctx, hourlyValue: least }, options);
+  const atLeast = value(cheap, inputs);
+  if (!(atLeast.certaintyEquivalent > materiality(inputs))) return null;
+  // Worth = the money with risk allowed for, less hours times what is left of an hour after tax. Zero where:
+  const top = inputs.hourlyValue.value;
+  const under = Math.min(top, Math.max(least, (atLeast.certaintyEquivalent + atLeast.timeCost) / (cheap.summary.meanHours * (1 - inputs.taxRate.value))));
+  // The verdict waits on the person only where their answer could be worth the waiting: the chance, on the range an
+  // hour could be worth, that it is worth less than that, times about half of what the opportunity is worth with
+  // hours at their least (the worth falls away to nothing as the price of an hour rises to the break-even).
+  const chance = (under - least) / (top - least);
+  if (!(chance * atLeast.certaintyEquivalent / 2 > materiality(inputs))) return null;
+  return { under };
 }
 
 export type AssessInput = {
@@ -138,7 +174,7 @@ export function assess(a: AssessInput): Assessment {
   if (open.length === 0) {
     sim = simulate(genome, ctx, a.sim);
     swings = tornado(sim);
-    valuation = value(sim.npv, inputs);
+    valuation = value(sim, inputs);
     const overrides = stressOverrides(genome, swings);
     stress = Object.keys(overrides).length > 0 ? simulate(genome, ctx, { ...a.sim, overrides: { ...a.sim?.overrides, ...overrides } }).summary : sim.summary;
     experiments = experimentValues(genome, sim, ctx, a.sim?.seed ?? 1);
@@ -153,11 +189,12 @@ export function assess(a: AssessInput): Assessment {
   const auditInput: AuditInput = { genome, fit, grounded, setAside, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
-  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
+  const turnsOnHour = sim && valuation ? hourTurn(genome, inputs, ctx, sim, valuation, a.sim) : null;
+  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim, turnsOnHour), turnsOnHour });
+  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, turnsOnHour, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
 }
 
-type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase" | "breakEven">> & {
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase" | "breakEven" | "turnsOnHour">> & {
   now: string;
   material?: number;
   /** Things about the person that are not known and that this opportunity's value turns on. */
@@ -171,9 +208,13 @@ export const TIME_MATTERS_HOURS = 20;
  * What is not known about the person and decides this opportunity. Time is counted as free when its value is
  * unknown, and risk is not allowed for when capital is unknown, so a result that leans on either is not a result.
  */
-export function personGaps(genome: Genome, inputs: DecisionInputs, sim: SimResult | null): string[] {
+export function personGaps(genome: Genome, inputs: DecisionInputs, sim: SimResult | null, turnsOnHour: { under: number } | null = null): string[] {
   if (!sim) return [];
   const s = sim.summary, gaps: string[] = [];
+  if (turnsOnHour) {
+    const cur = genome.currency, under = Number(turnsOnHour.under.toPrecision(2));
+    gaps.push(`It takes about ${Number(s.meanHours.toPrecision(2))} hours of your time over ${genome.horizonMonths} months. With an hour charged at ${money(inputs.hourlyValue.value, cur)} it does not pay; it does if a spare hour is worth less than about ${money(under, cur)} to you. ${inputs.hourlyValue.why}`);
+  }
   if (inputs.hourlyValue.status === "unknown" && s.meanHours >= TIME_MATTERS_HOURS) {
     const perHour = s.meanNpv / (s.meanHours * (1 - inputs.taxRate.value));
     const limit = perHour > 0 ? ` It beats doing nothing only if that is under about ${money(Number(perHour.toPrecision(2)), genome.currency)}.` : "";
@@ -244,10 +285,11 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   const worthTesting = best !== undefined && best.net > (best.se ?? 0);
   const stressed = d.stress !== null && d.stress.meanNpv < 0;
 
-  if (v.certaintyEquivalent <= 0 && !worthTesting) {
+  // A "no" that would be a "yes" at another worth of the person's hours, which they have not given, is theirs to settle.
+  if (v.certaintyEquivalent <= 0 && !worthTesting && !d.turnsOnHour) {
     return { verdict: "reject", cause: v.riskNeutral || s.meanNpv <= 0 ? "not-worth-it" : "not-worth-the-risk", reasons: [v.riskNeutral || s.meanNpv <= 0
       ? "After your time and the costs are counted, it is not expected to beat doing nothing."
-      : "The average is positive, but not by enough to be worth the risk at your level of capital and caution."] };
+      : "The average is positive, but not by enough to be worth the risk to your money at your level of capital and caution."] };
   }
   const material = d.material ?? 0;
   if (v.certaintyEquivalent > 0 && v.certaintyEquivalent < material && !(worthTesting && best.net >= material)) {
@@ -264,9 +306,9 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
     // simply wrong: with enough at stake, one voice is not enough however confident the arithmetic looks.
     const gaps = d.bar.gaps.map((g) => `Not enough evidence for what is at stake: ${g}.`);
     const closing = d.experiments.filter((e) => d.bar.gapQuantities.includes(e.measures)).sort((a, b) => a.cost - b.cost)[0];
-    const stake = d.bar.stake ?? Infinity;
-    if (closing && closing.cost < stake) return { verdict: "test-first", cause: "bar:test", test: closing, reasons: [...gaps, `The cheapest way to settle it yourself: ${closing.name}.`] };
-    return { verdict: "insufficient-evidence", cause: "bar:no-test", reasons: [...gaps, "No test on offer settles it for less than what is at stake; more sources are needed first."] };
+    const outlay = d.bar.outlay ?? d.bar.stake ?? Infinity;
+    if (closing && closing.cost < outlay) return { verdict: "test-first", cause: "bar:test", test: closing, reasons: [...gaps, `The cheapest way to settle it yourself: ${closing.name}.`] };
+    return { verdict: "insufficient-evidence", cause: "bar:no-test", reasons: [...gaps, "No test on offer settles it for less than starting would cost; more sources are needed first."] };
   }
   if (stressed) {
     const first = d.genome.stages[0];

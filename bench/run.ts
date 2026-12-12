@@ -13,7 +13,7 @@
 // records can be compared with.
 
 import type { Args } from "../src/cli/main.ts";
-import { ProfileStore } from "../src/profile/profile.ts";
+import { ProfileStore, SPARE_HOUR } from "../src/profile/profile.ts";
 import { World } from "../src/world/world.ts";
 import { CorpusSource } from "../src/research/corpus.ts";
 import type { Doc } from "../src/research/types.ts";
@@ -99,6 +99,14 @@ async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Held): Pro
     rounds++;
     let told = 0;
     for (const q of result.questions) {
+      // What a spare hour is worth to them, the person can say: it is the rate they charge, which is the price the
+      // truth puts on their hours. Other questions about the person themselves go unanswered, as they always have.
+      if (q.target.kind === "profile" && q.target.tag === SPARE_HOUR && !store.profile.resources.some((r) => r.tag === SPARE_HOUR)) {
+        store.put({ kind: "time", tag: SPARE_HOUR, label: `a spare hour is worth £${w.hourly}`, value: w.hourly, unit: "GBP", status: "confirmed", source: { kind: "message", quote: `A spare hour is worth £${w.hourly} to me.` } }, "user");
+        asked.push("spare_hour");
+        told++;
+        continue;
+      }
       if (q.target.kind !== "input" || answers.get(q.target.key)) continue;
       const key = q.target.key, item = w.items.find((it) => key.startsWith(it.template + ":"));
       const value = item?.truth[q.target.quantity];
@@ -221,7 +229,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent", findings: standing(f) },
       advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null },
       findings: standing(a),
-      bar: a ? { tier: a.bar.tier, stake: a.bar.stake, hours: (a.bar as { hours?: number | null }).hours ?? null } : null,
+      bar: a ? { tier: a.bar.tier, stake: a.bar.stake, hours: a.bar.hours } : null,
     };
   });
 

@@ -670,6 +670,13 @@ test("each card shows the facts that matter for its kind", async () => {
   const measured = { ...evidence, inputs: [{ ...evidence.inputs[0], basis: "tested", basisLabel: "your own test (9 of 14)" }, { ...evidence.inputs[0], label: "another figure", basis: "tested", basisLabel: undefined }] };
   const m = draw(measured);
   assert.ok(m.words.includes("Your own test (9 of 14)") && m.words.includes("Your own test"));
+  // What is at stake before the first exit is the server's phrase, money and hours apart. A report saved before
+  // 12 December 2026 has no such phrase and keeps the sentence it had.
+  const AT_STAKE = "no money of yours at stake and about 28 hours of your time (5% of a year of your spare hours)";
+  const staked = draw({ ...evidence, bar: { tier: 1, met: true, stake: "GBP 0", share: "0%", atStake: AT_STAKE, gaps: [] } });
+  assert.ok(staked.words.includes(`With ${AT_STAKE} before the first exit.`) && !staked.words.includes("GBP 0 at stake"));
+  const older = draw({ ...evidence, bar: { tier: 1, met: false, stake: "GBP 500", share: "8%", gaps: ["one more source is needed"] } });
+  assert.ok(older.words.includes("With GBP 500 at stake (8% of your capital).") && older.words.includes("One more source is needed."));
   // A seller's figure that was kept out of the estimate is shown as the server worded it, on an open input and in a
   // short view too, and never as a link.
   const ASIDE = 'A seller\'s figure of GBP 300 per day was found and set aside: "rent a kit for £300 per day" (Earn with your gear, rentyourgear.example). It is no part of the estimate.';
@@ -1798,7 +1805,7 @@ test("the page works a real workspace end to end: it sends, answers, records, ch
     assert.equal(byClass(again.doc.body, "card-verdict").length, byClass(page.doc.body, "card-verdict").length);
     assert.ok(byClass(again.doc.body, "dossier").length >= 1 && byTag(again.doc.body, "svg").length >= 1, "the cards did not come back");
     const stillOpen = byClass(again.doc.body, "card-question").filter((q) => byTag(q, "input").length > 0);
-    assert.deepEqual(stillOpen.map((q) => titleOf(q)), ["Can you tell me how many sole traders you could put the offer to?"], "the questions did not come back as they stood");
+    assert.deepEqual(stillOpen.map((q) => titleOf(q)), ["Can you tell me how many sole traders you could put the offer to?", "What is an hour of your spare time worth to you?"], "the questions did not come back as they stood");
     assert.ok(again.part("pending").hidden, "a question with a card in the conversation is listed again as open");
     assert.ok(text(again.part("panel")).includes("Outcome: it happened."));
     assertOnlyText(again.doc, "the page loaded again");

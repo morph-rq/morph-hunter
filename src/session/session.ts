@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { EventLog, systemClock, type Clock } from "../store/log.ts";
-import { ProfileStore, decisionInputs } from "../profile/profile.ts";
+import { ProfileStore, decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import { extract, findMoney, parseNumber, sentences, type Found } from "../profile/extract.ts";
 import type { Resource } from "../profile/types.ts";
 import { World } from "../world/world.ts";
@@ -236,6 +236,7 @@ export function asksToForget(message: string): string | null {
 /** How a figure the person gave about themselves is written down, in words they would use. */
 export function saidAs(tag: string, value: number, cur: string): string | null {
   if (tag === "income.hourly") return `${money(value, cur)} an hour`;
+  if (tag === SPARE_HOUR) return `a spare hour is worth ${money(value, cur)}`;
   if (tag === "time.weekly") return `${plain(value)} hours a week`;
   if (tag === "capital.liquid") return `${money(value, cur)} to deploy`;
   if (tag === "risk.affordable-loss") return `can afford to lose ${money(value, cur)}`;
@@ -535,13 +536,13 @@ export class Session {
     const free: (Reading & { part: number })[] = [];
     parts.forEach((s, i) => {
       const claimed = SELF.test(s) ? new Set(extract(s).filter((f) => f.value !== undefined).map((f) => f.value)) : new Set<number | undefined>();
-      const hourly = this.pending.some((q) => q.target.kind === "profile" && q.target.tag === "income.hourly");
+      const hourly = this.pending.some((q) => q.target.kind === "profile" && q.target.tag === SPARE_HOUR);
       for (const n of readNumbers(s)) if (!claimed.has(n.value) || (hourly && n.per === "hour")) free.push({ ...n, part: i });
     });
     if (free.length === 0) return { took: [], rest: text };
 
     const want = (q: Question): { money: boolean; percent: boolean; per?: string } => {
-      if (q.target.kind === "profile") return { money: q.target.tag !== "time.weekly", percent: false, per: q.target.tag === "income.hourly" ? "hour" : q.target.tag === "time.weekly" ? "week" : undefined };
+      if (q.target.kind === "profile") return { money: q.target.tag !== "time.weekly", percent: false, per: q.target.tag === SPARE_HOUR ? "hour" : q.target.tag === "time.weekly" ? "week" : undefined };
       const m = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
       return { money: m !== null, percent: /percent|share/i.test(q.unit), per: m?.[2] ?? /\/(\w+)$/.exec(q.unit)?.[1] };
     };
