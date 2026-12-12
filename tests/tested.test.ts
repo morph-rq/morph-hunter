@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { distMean, distQuantile, type Dist } from "../src/econ/dist.ts";
-import { ENOUGH_TRIALS, invalidResult, posterior, withResults, type TestResult } from "../src/genome/tested.ts";
+import { ENOUGH_TRIALS, fromNothing, invalidResult, posterior, withResults, type TestResult } from "../src/genome/tested.ts";
 import { EventLog, fixedClock } from "../src/store/log.ts";
 import { Results } from "../src/pipeline/results.ts";
 import { answerKey } from "../src/pipeline/answers.ts";
@@ -96,7 +96,7 @@ test("a test done as far as the plan asks makes the input a measurement; a small
   assert.equal(full.genome.quantities.conversion.basis, "tested");
   assert.deepEqual(full.genome.quantities.conversion.dist, { kind: "beta", a: 8, b: 42 });
   assert.deepEqual(full.tested.map((t) => [t.quantity, t.enough, t.trials, t.successes, t.plannedTrials]), [["conversion", true, 30, 6, 30]]);
-  assert.ok(full.tested[0].after > full.tested[0].before, "six in thirty is better than the two in twenty believed before");
+  assert.ok(full.tested[0].after > full.tested[0].before!, "six in thirty is better than the two in twenty believed before");
   assert.notEqual(full.genome.id, g.id, "a plan whose figures changed is a different plan to the cache");
   assert.equal(g.quantities.conversion.basis, "reference-class", "the plan passed in is not touched");
 
@@ -251,4 +251,38 @@ test("a token test does not buy a measurement's standing", () => {
   const swings = [{ quantity: "conversion", rank: 0.6 }] as Parameters<typeof stressOverrides>[1];
   assert.ok("conversion" in stressOverrides(glance, swings));
   assert.ok(!("conversion" in stressOverrides(measured, swings)));
+});
+
+test("a first result for an input nothing was believed about becomes the belief; a count of yes and no cannot price anything", () => {
+  const g = instantiate("capacity-rental", { asset: "cinema camera kit", tag: "asset.camera", unit: "day", capacity: 20 }, "USD", "test");
+  assert.equal(g.quantities.rate.dist, undefined, "the template knows no usual rental price");
+
+  // Ten listings read off at about 62 a day, good to 15%: that is the estimate, with the reading's own error.
+  const z = 1.2815515655446004;
+  const first = withResults(g, [{ quantity: "rate", result: reading(62, 0.15) }]);
+  assert.deepEqual(first.skipped, []);
+  assert.deepEqual(first.genome.quantities.rate.dist, { kind: "lognormal", p10: 62 * Math.exp(-z * 0.15), p90: 62 * Math.exp(z * 0.15) });
+  assert.deepEqual(fromNothing(reading(62, 0.15), false), first.genome.quantities.rate.dist);
+  assert.equal(first.tested[0].before, null, "nothing was believed before");
+  close(first.tested[0].after, 62, 1e-9);
+  assert.equal(first.genome.quantities.rate.basis, "tested", "a reading as exact as the plan asks is a measurement");
+  assert.equal(g.quantities.rate.dist, undefined, "the plan passed in is not touched");
+
+  // A second reading then updates the first in the ordinary way.
+  const two = withResults(g, [{ quantity: "rate", result: reading(62, 0.15) }, { quantity: "rate", result: reading(70, 0.15) }]);
+  close(two.tested[0].after, Math.sqrt(62 * 70), 1e-9, "two equally exact readings meet in the middle");
+  assert.deepEqual(two.tested[0].readings, [62, 70]);
+
+  // A rougher reading than planned gives a belief and is not yet a measurement.
+  const rough = withResults(g, [{ quantity: "rate", result: reading(62, 0.4) }]);
+  assert.equal(rough.genome.quantities.rate.basis, "assumption");
+  assert.ok(rough.genome.quantities.rate.dist !== undefined && rough.tested[0].enough === false);
+
+  // "Seven of ten" says nothing about a price.
+  const count7 = withResults(g, [{ quantity: "rate", result: count(7, 10) }]);
+  assert.deepEqual(count7.tested, []);
+  assert.match(count7.skipped[0].why, /a count of yes and no cannot give a figure that is not a share/);
+  assert.equal(count7.genome, g);
+  assert.equal(fromNothing(count(7, 10), false), null);
+  assert.deepEqual(fromNothing(count(7, 10), true), { kind: "beta", a: 8, b: 4 }, "on a share, with every value as likely as any other beforehand");
 });

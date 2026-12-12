@@ -476,3 +476,50 @@ test("a test the report asks for is followed through: the result is taken withou
   assert.notEqual(chair(third.s).genome.quantities.sell_price.basis, "tested");
   assert.equal(chair(third.s).verdict, "test-first");
 });
+
+test("a price only a sales page gives is not a dead end: the person is told how to measure it, and their figure decides", async () => {
+  // The demo's sources without the two market pages on camera hire, and with one page from someone who wants sign-ups.
+  const docs = loadCorpus(DEMO_CORPUS).filter((d) => d.id !== "camera-gearshare-rates" && d.id !== "camera-lenslend-report");
+  docs.push({ id: "camera-promo", title: "Turn your idle camera into income", url: "https://rentyourgear.example/earn", origin: "rentyourgear.example", kind: "promotional", publishedAt: "2026-11-25",
+    text: "Sign up today and start earning. Owners on our platform rent a cinema camera kit for £300 per day in Leeds. Join now and list your kit in minutes." });
+  const s = new Session({ dir: null, sources: [new CorpusSource("demo", docs)], clock: fixedClock("2026-12-11T09:00:00.000Z"), sim: SIM, caution: "Demo sources." });
+  const camera = () => s.last!.assessments.find((a) => a.genome.title.includes("camera"))!;
+
+  // Two things are missing: the running cost is the person's to give, and the price has only the seller's page.
+  await s.say(BOOKKEEPER);
+  assert.deepEqual(camera().open, ["rate", "running_cost"]);
+  assert.deepEqual([camera().verdict, camera().cause], ["insufficient-evidence", "open-input"]);
+  assert.deepEqual(camera().setAside.map((x) => [x.quantity, Math.round(x.median)]), [["rate", 300]]);
+
+  // With the running cost given, the price is all that is missing, and the report says how to get one.
+  const asked = await s.answer(s.questions.find((q) => q.id.includes("camera"))!.id, 4);
+  assert.deepEqual([camera().verdict, camera().cause, camera().test!.id], ["test-first", "sales-only:test", "comparables"]);
+  assert.equal(camera().sim, null, "nothing is simulated on the seller's figure");
+  const block = asked.blocks.find((b) => b.type === "experiment" && b.kind === "test");
+  assert.ok(block && block.type === "experiment");
+  assert.equal(block.name, "Collect ten comparable listings");
+  assert.deepEqual(block.figures.map((f) => f.label), ["Costs", "Takes"], "no worth is quoted for a result with nothing to weigh it against");
+  const evidence = asked.blocks.find((b) => b.type === "evidence" && b.title.includes("camera"));
+  assert.ok(evidence && evidence.type === "evidence");
+  const rate = evidence.inputs.find((i) => i.name === "rate")!;
+  assert.equal(rate.basis, "open");
+  assert.deepEqual(rate.sources, [], "the seller's page is not listed as something the estimate rests on");
+  assert.match(rate.aside ?? "", /^A seller's figure of GBP 300 per day was found and set aside: "[^"]*£300 per day[^"]*" \(Turn your idle camera into income, rentyourgear\.example\)\. It is no part of the estimate\.$/);
+  assert.ok(asked.markdown.includes(rate.aside!), "the written report shows it too");
+  assert.ok(!/Expected to be worth/.test(asked.markdown.slice(asked.markdown.indexOf("Collect ten comparable listings"))));
+
+  // The person's own reading is the first real figure, and the verdict now rests on it.
+  const good = await s.say("test result: £120 a day");
+  assert.match(good.took[0], /My estimate of rental price per day is now about GBP 120 per day: it is the first figure I have for it that does not come from someone selling\.$/);
+  assert.equal(camera().genome.quantities.rate.basis, "tested");
+  assert.deepEqual(camera().setAside, []);
+  assert.ok(camera().sim !== null && !camera().cause.startsWith("sales-only"));
+  assert.ok(!camera().findings.some((f) => f.audit === "promotional-only"));
+  const measured = good.blocks.find((b) => b.type === "evidence" && b.title.includes("camera"));
+  assert.ok(measured && measured.type === "evidence" && measured.inputs.find((i) => i.name === "rate")!.aside === undefined);
+
+  // Taken back, it is where it was: the seller's figure is still not an estimate.
+  await s.say("forget the test result");
+  assert.deepEqual([camera().verdict, camera().cause], ["test-first", "sales-only:test"]);
+  assert.equal(camera().genome.quantities.rate.dist, undefined);
+});

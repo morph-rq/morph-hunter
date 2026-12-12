@@ -153,10 +153,18 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     const basisLabel = !q.tested ? stated
       : basis === "tested" ? `your own test (${own}), weighed with what was known before`
       : `${stated}, moved by your test so far (${own}${q.tested.plannedTrials !== undefined ? `; the test as planned is ${q.tested.plannedTrials}` : ""})`;
+    // A figure only a seller gave is shown with the page it came from, apart from what the estimate rests on.
+    let aside: string | undefined;
+    const kept = a.setAside.find((x) => x.quantity === name);
+    if (kept && claim && !claim.retractedAt) {
+      const sold = claim.evidence.filter((e) => e.verified && e.stance === "supports" && typeof e.value === "number" && ctx.world.sources.get(e.sourceId)?.kind === "promotional");
+      const e = sold[0], s = e && ctx.world.sources.get(e.sourceId);
+      if (e && s) aside = `A seller's figure of ${showValue(e.value as number, unit, cur, true)} was found and set aside: "${e.quote}" (${s.title}, ${s.origin})${sold.length > 1 ? `, and ${count(sold.length - 1)} more like it` : ""}. It is no part of the estimate.`;
+    }
     inputs.push({
       name, label: q.label, value: shown.value, ...(shown.range ? { range: shown.range } : {}), basis, basisLabel, critical: q.critical === true,
       ...(grounding ? { origins: grounding.origins, stale: grounding.stale, conflictsWithPrior: grounding.conflictsWithPrior } : {}),
-      sources, ...(q.note ? { note: q.note } : {}),
+      sources, ...(q.note ? { note: q.note } : {}), ...(aside ? { aside } : {}),
     });
   }
   inputs.sort((x, y) => BASIS_ORDER[x.basis] - BASIS_ORDER[y.basis] || Number(y.critical) - Number(x.critical));
@@ -206,7 +214,8 @@ function nextStep(a: Assessed): ExperimentBlock | null {
       figures: [
         { label: "Costs", value: est(a.test.cost, cur), note: e ? `${money(e.cost, cur)} and about ${plain(e.hours)} hours of your time` : undefined },
         { label: "Takes", value: `${a.test.days} days` },
-        { label: "Expected to be worth", value: est(a.test.value, cur), note: "by letting the decision depend on the result" },
+        // With nothing believed about the input there is nothing to value the result against, and no figure is made up.
+        ...(a.test.unvalued ? [] : [{ label: "Expected to be worth", value: est(a.test.value, cur), note: "by letting the decision depend on the result" }]),
       ].map((f) => (f.note === undefined ? { label: f.label, value: f.value } : f)),
       reversible: true,
       why: a.reasons[a.reasons.length - 1] ?? "",
@@ -422,12 +431,13 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         break;
       case "evidence": {
         push(`### What "${b.title}" rests on`, "");
-        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "tested") : b.inputs;
+        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "tested" || i.aside !== undefined) : b.inputs;
         for (const i of shown) {
-          if (i.basis === "open") { push(`- **${capital(i.label)}:** not known. Nothing was assumed in its place.`); continue; }
+          if (i.basis === "open") { push(`- **${capital(i.label)}:** not known. Nothing was assumed in its place.`); if (i.aside) push(`  - ${i.aside}`); continue; }
           const flags = [i.stale ? "the newest report is old" : "", i.conflictsWithPrior ? "the evidence is far from what is typical, so the range was widened" : ""].filter(Boolean);
           push(`- **${capital(i.label)}:** ${i.value}${i.range ? ` (${i.range})` : ""}. ${capital(i.basisLabel)}${flags.length ? `; ${flags.join("; ")}` : ""}.`);
           for (const s of i.sources) push(`  - ${s.stance === "refutes" ? "Against: " : ""}"${s.quote}" (${s.title}, ${s.origin}${s.published ? `, ${s.published}` : ""}; ${s.kind})`);
+          if (i.aside) push(`  - ${i.aside}`);
         }
         const rest = b.inputs.length - shown.length;
         if (rest > 0) push(`- Plus ${rest} ${rest === 1 ? "figure" : "figures"} taken as typical or assumed.`);

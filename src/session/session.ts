@@ -622,9 +622,11 @@ export class Session {
     this.results.add(answerKey(a.genome, e.measures), result, `you reported it on ${this.clock().slice(0, 10)}`, e.id);
     const moved = trial.tested[0];
     // Shown figures are rounded, so a small move can read as none; say that it stayed rather than "from 27% to 27%".
-    const shift = show(moved.before) === show(moved.after)
-      ? `My estimate of ${q.label} stays at about ${show(moved.after)}: what was known before outweighs a result of this size.`
-      : `My estimate of ${q.label} moves from ${show(moved.before)} to ${show(moved.after)}.`;
+    const shift = moved.before === null
+      ? `My estimate of ${q.label} is now about ${show(moved.after)}: it is the first figure I have for it that does not come from someone selling.`
+      : show(moved.before) === show(moved.after)
+        ? `My estimate of ${q.label} stays at about ${show(moved.after)}: what was known before outweighs a result of this size.`
+        : `My estimate of ${q.label} moves from ${show(moved.before)} to ${show(moved.after)}.`;
     const took = [`Recorded your test of "${a.genome.title}" (${e.name}): ${said}. ${shift}`];
     // Counts add up over rounds of the same test: eight asked, then twenty-two more, is the thirty the plan asks for.
     const sofar = (q.tested?.trials ?? 0) + ("trials" in report ? report.trials : 0), wanted = moved.plannedTrials ?? ENOUGH_TRIALS;

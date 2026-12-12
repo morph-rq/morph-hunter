@@ -303,6 +303,7 @@ function evidenceInput(ctx, input) {
     open ? el(doc, "p", { class: "input-basis" }, mark(doc, "dash"), "Not known. Nothing was assumed in its place.") : null,
     !open && flags.length ? el(doc, "p", { class: "input-basis" }, mark(doc, basis ? basis.mark : "dash"), sentence(flags.join("; "))) : null,
     para(ctx, sentence(capital(say(i.note))), "input-note"),
+    para(ctx, sentence(capital(say(i.aside))), "input-note"),
     quotes.length ? el(doc, "ul", { class: "quote-list" }, quotes.map((q) => el(doc, "li", null, q))) : null);
 }
 
@@ -318,7 +319,7 @@ function evidence(block, ctx) {
     add(doc, node, standing(doc, mark(doc, bar.met ? "tick" : "alert"), bar.met ? "The evidence is enough." : "The evidence is not enough.", `${lead}${gaps.length ? sentence(capital(gaps.join("; "))) : ""}`.trim()));
   }
   const all = list(b.inputs);
-  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user" || basis === "tested"; }) : all;
+  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user" || basis === "tested" || typeof record(i).aside === "string"; }) : all;
   const rows = shown.map((i) => evidenceInput(ctx, i)).filter((x) => x !== null);
   if (rows.length) add(doc, node, el(doc, "ul", { class: "input-list" }, rows));
   const rest = all.length - shown.length;

@@ -2,7 +2,7 @@
 // the genome, the simulation and the world model, and none can be argued with.
 
 import type { Genome } from "../genome/types.ts";
-import type { Fit, Grounding } from "../genome/ops.ts";
+import type { Fit, Grounding, SetAside } from "../genome/ops.ts";
 import type { SimResult } from "../econ/simulate.ts";
 import type { Swing } from "../econ/sensitivity.ts";
 import type { World } from "../world/world.ts";
@@ -14,6 +14,8 @@ export type AuditInput = {
   genome: Genome;
   fit: Fit;
   grounded: Grounding[];
+  /** Figures only sellers vouch for, which grounding kept out of the estimate. */
+  setAside?: SetAside[];
   open: string[];
   sim: SimResult | null;
   swings: Swing[];
@@ -87,20 +89,22 @@ export function audit(a: AuditInput): AuditFinding[] {
 
   // Evidence behind the numbers.
   const byQuantity = new Map(grounded.map((x) => [x.quantity, x]));
+  const aside = new Map((a.setAside ?? []).map((x) => [x.quantity, x]));
   const top = new Set(a.swings.slice(0, 3).map((s) => s.quantity));
   for (const [name, q] of Object.entries(g.quantities)) {
     if (q.formula !== undefined) continue;
-    const gr = byQuantity.get(name);
+    const gr = byQuantity.get(name), sa = aside.get(name);
+    // A figure only a seller vouches for was kept out of the estimate. That is said, and it is no reason to stop:
+    // what the estimate rests on instead (what is typical, the person's own test, or nothing yet) decides.
+    if (sa && q.basis !== "tested" && q.basis !== "user") add("promotional-only", q.critical ? "warn" : "note", `The only figure found for "${q.label}" comes from someone with something to sell, so it was set aside and is no part of the estimate.`, { quantity: name, claim: sa.claim });
     if (gr) {
-      const kinds = kindsBehind(world, gr.claim);
       // The person's own test, done as far as the plan asks, is support of another kind: it comes from no seller and
       // from no single page.
       if (q.basis === "tested") { /* measured by the person */ }
-      else if (kinds.length > 0 && kinds.every((k) => k === "promotional")) add("promotional-only", q.critical ? "block" : "warn", `The only support for "${q.label}" comes from someone with something to sell.`, { quantity: name, claim: gr.claim });
       else if (gr.origins < 2 && q.critical) add("single-origin", "warn", `"${q.label}" rests on a single independent source.`, { quantity: name, claim: gr.claim });
       if (gr.stale) add("stale", "warn", `The evidence for "${q.label}" is old enough that it may no longer hold.`, { quantity: name, claim: gr.claim });
       if (gr.conflictsWithPrior) add("base-rate", "warn", `What the sources say about "${q.label}" is far from what is typical for this kind of venture; the range was widened to cover both.`, { quantity: name, claim: gr.claim });
-    } else if ((q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
+    } else if (!sa && (q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
       add("unmeasured", q.basis === "assumption" ? "warn" : "note",
         q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured.` : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });
     }
@@ -142,6 +146,7 @@ export function evidenceBar(a: AuditInput, stake: number | null): EvidenceBar {
   const gaps: string[] = [], gapQuantities: string[] = [];
   const gap = (name: string, text: string): void => { gaps.push(text); gapQuantities.push(name); };
   const byQuantity = new Map(grounded.map((x) => [x.quantity, x]));
+  const aside = new Set((a.setAside ?? []).map((x) => x.quantity));
   const demand = (name: string, label: string): boolean => /conversion|share|demand|utilisation|sell_through|uptake/i.test(`${name} ${label}`);
   let demandValidated = false;
   const demandInputs: string[] = [];
@@ -158,8 +163,10 @@ export function evidenceBar(a: AuditInput, stake: number | null): EvidenceBar {
     const tested = kinds.includes("experiment");
     if (tested && demand(name, q.label)) demandValidated = true;
     if (gr && credible.length === 0) gap(name, `"${q.label}" has no credible source`);
-    else if (!gr && q.basis === "assumption") gap(name, `"${q.label}" is a bare assumption`);
-    else if (!gr && tier >= 1) gap(name, `"${q.label}" is only what is typical elsewhere; with this much at stake it needs a source or a test of your own`);
+    else if (!gr && q.basis === "assumption") gap(name, aside.has(name) ? `"${q.label}" has only a seller's figure behind it, which is not counted; it needs an independent source or a test of your own` : `"${q.label}" is a bare assumption`);
+    else if (!gr && tier >= 1) gap(name, aside.has(name)
+      ? `"${q.label}" has only a seller's figure behind it, which is not counted, so it rests on what is typical elsewhere; with this much at stake it needs an independent source or a test of your own`
+      : `"${q.label}" is only what is typical elsewhere; with this much at stake it needs a source or a test of your own`);
     else if (gr && tier >= 1 && gr.origins < 2 && !tested) gap(name, `"${q.label}" needs a second independent source or a test of your own`);
   }
   if (tier === 2 && !demandValidated) {

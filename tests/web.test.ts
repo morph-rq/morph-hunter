@@ -670,6 +670,13 @@ test("each card shows the facts that matter for its kind", async () => {
   const measured = { ...evidence, inputs: [{ ...evidence.inputs[0], basis: "tested", basisLabel: "your own test (9 of 14)" }, { ...evidence.inputs[0], label: "another figure", basis: "tested", basisLabel: undefined }] };
   const m = draw(measured);
   assert.ok(m.words.includes("Your own test (9 of 14)") && m.words.includes("Your own test"));
+  // A seller's figure that was kept out of the estimate is shown as the server worded it, on an open input and in a
+  // short view too, and never as a link.
+  const ASIDE = 'A seller\'s figure of GBP 300 per day was found and set aside: "rent a kit for £300 per day" (Earn with your gear, rentyourgear.example). It is no part of the estimate.';
+  const sold = draw({ ...evidence, compact: true, inputs: [{ ...evidence.inputs[0], label: "rental price per day", basis: "open", value: "not known", sources: [], aside: ASIDE }, { ...evidence.inputs[0], label: "a usual share", basis: "reference-class", sources: [], aside: ASIDE }, { ...evidence.inputs[0], label: "left out when short", basis: "reference-class", sources: [] }] });
+  assert.equal(sold.words.split(ASIDE).length - 1, 2, "the sentence about the seller's figure is shown under each input it belongs to");
+  assert.ok(sold.words.includes("Not known. Nothing was assumed in its place.") && sold.words.includes("A usual share") && !sold.words.includes("Left out when short"));
+  assert.equal(byTag(sold.node, "a").length, 0);
 
   // Sensitivity: each input with its two results in words, and a bar sized through the style object.
   const sensitivity = first("sensitivity");

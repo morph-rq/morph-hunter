@@ -232,7 +232,7 @@ function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions)
 }
 
 function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
-  const live = all.filter((a) => !a.findings.some((f) => f.severity === "block" && f.audit !== "promotional-only"));
+  const live = all.filter((a) => !a.findings.some((f) => f.severity === "block"));
   const valued = live.filter((a) => a.sim !== null);
   const needed: Question[] = [], optional: Question[] = [];
 
@@ -396,7 +396,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     const g = ground(l.genome, world, now);
     // The person's own results come last: they update what is typical and what the sources say, never the reverse.
     const t = results.apply(g.genome);
-    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested };
+    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, setAside: g.setAside, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested };
   };
   let assessed = live.map(judge);
 
@@ -405,8 +405,9 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   if (deps.sources.length > 0) {
     const deeper: ResearchRequest[] = [];
     for (const a of assessed) {
-      if (a.findings.some((f) => f.severity === "block" && f.audit !== "promotional-only")) continue;
-      const thin = new Set([...a.open, ...a.bar.gapQuantities]);
+      if (a.findings.some((f) => f.severity === "block")) continue;
+      // A figure only a seller gave is the first place to look harder: one independent page settles it.
+      const thin = new Set([...a.open, ...a.bar.gapQuantities, ...a.setAside.map((s) => s.quantity)]);
       for (const s of a.swings.slice(0, 3)) {
         const g = a.grounded.find((x) => x.quantity === s.quantity);
         if (!g || g.origins < 2) thin.add(s.quantity);
@@ -436,7 +437,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     }
     const current = a.valuation!.certaintyEquivalent;
     if (!best || best.ce <= current + Math.max(2 * a.sim.summary.stderr, Math.abs(current) * 0.02)) return a;
-    const better = assess({ genome: best.g, fit: a.fit, grounded: a.grounded, world, inputs, now, sim });
+    const better = assess({ genome: best.g, fit: a.fit, grounded: a.grounded, setAside: a.setAside, world, inputs, now, sim });
     if (RANK[better.verdict] < RANK[a.verdict]) return a;
     const lever = a.genome.levers!.find((l) => best!.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(best!.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
     improvedCount++;

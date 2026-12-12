@@ -4,7 +4,7 @@ import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
 import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
 import { reviewMonths, simulate } from "../src/econ/simulate.ts";
 import { instantiate } from "../src/genome/templates.ts";
-import { bench, FOLLOWING, MAX_TESTS, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
+import { bench, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
 import { ProfileStore } from "../src/profile/profile.ts";
 import { TEMPLATES } from "../src/genome/templates.ts";
 import { close } from "./helpers.ts";
@@ -303,4 +303,43 @@ test("taking a test-first verdict to the end: the test is run, paid for and repo
   // The same seed gives the same tests and the same outcome.
   const again = await runWorld(tested[0].r.seed, "dispersed", 300);
   assert.deepEqual(again.items.map((i) => i.follow), tested[0].r.items.map((i) => i.follow));
+});
+
+test("an opportunity only a seller prices: the system names the test, the plain rule believes the page, and the person's own figure decides", async () => {
+  // Two dispersed worlds from the tuning range: in the first the real price is good, in the second it is not.
+  const good = (await runWorld(6, "dispersed", 300)).items.find((i) => i.cause === "sales-only:test")!;
+  const bad = (await runWorld(12, "dispersed", 300)).items.find((i) => i.cause === "sales-only:test")!;
+  for (const item of [good, bad]) {
+    assert.ok(item, "no opportunity in this world was priced only by a seller; pick another seed");
+    // No page with nothing to sell printed the price, and at least one sales page did.
+    assert.equal(item.honestMoney, 0);
+    assert.ok(item.promoMoney > 0);
+    // Left there, the system does not go ahead and does not pretend to an estimate; the plain rule goes by the seller's figure.
+    assert.equal(item.verdict, "test-first");
+    assert.equal(item.went.hunter, false);
+    assert.equal(item.earned.hunter, 0);
+    assert.equal(item.went["sim-mean"], true);
+    // Followed, the first test is the one that measures the price, and one result is enough to leave the seller behind.
+    assert.equal(item.follow.tests[0], "ask-price");
+    assert.notEqual(item.follow.cause, "sales-only:test");
+    assert.notEqual(item.follow.cause, "sales-only");
+    assert.ok(item.follow.cost > 0);
+  }
+  // Where the real price was good the person went ahead and kept the payoff less the test.
+  assert.equal(good.follow.verdict, "pursue-staged");
+  assert.ok(good.earned["hunter-follow"] > 0 && good.earned["hunter-follow"] <= good.oracle - good.follow.cost + 1e-9);
+  // Where it was not, the test cost its hours and saved the loss the plain rule took.
+  assert.equal(bad.follow.verdict, "reject");
+  close(bad.earned["hunter-follow"], -bad.follow.cost, 1e-9);
+  assert.ok(bad.earned["sim-mean"] < bad.earned["hunter-follow"]);
+});
+
+test("the plain rule reads the seller's case where there is one, and the estimate where there is not", () => {
+  const sim = (meanNpv: number) => ({ summary: { meanNpv } });
+  assert.equal(plainRule(undefined), false);
+  assert.equal(plainRule({ sellerCase: { meanNpv: 5 }, sim: null } as never), true);
+  assert.equal(plainRule({ sellerCase: { meanNpv: -5 }, sim: sim(40) } as never), false);
+  assert.equal(plainRule({ sellerCase: null, sim: sim(40) } as never), true);
+  assert.equal(plainRule({ sellerCase: null, sim: sim(-1) } as never), false);
+  assert.equal(plainRule({ sellerCase: null, sim: null } as never), false);
 });

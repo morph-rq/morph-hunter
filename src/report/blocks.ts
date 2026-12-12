@@ -83,6 +83,8 @@ export type EvidenceInput = {
   conflictsWithPrior?: boolean;
   sources: { title: string; origin: string; kind: string; url?: string; published?: string; quote: string; value?: string; stance: "supports" | "refutes" }[];
   note?: string;
+  /** A sentence about a figure that was found and kept out of the estimate because only a seller vouches for it. */
+  aside?: string;
 };
 
 export type EvidenceBlock = {

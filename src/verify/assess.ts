@@ -2,7 +2,7 @@
 // settle it, and reach a verdict. "Not worth it" and "not enough evidence" are ordinary outcomes.
 
 import type { Genome } from "../genome/types.ts";
-import { openQuantities, type Fit, type Grounding } from "../genome/ops.ts";
+import { openQuantities, type Fit, type Grounding, type SetAside } from "../genome/ops.ts";
 import { simulate, type EconContext, type SimOptions, type SimResult, type SimSummary } from "../econ/simulate.ts";
 import { tornado, type Swing } from "../econ/sensitivity.ts";
 import { distQuantile, type Dist } from "../econ/dist.ts";
@@ -79,11 +79,33 @@ export type AssessInput = {
   genome: Genome;
   fit: Fit;
   grounded: Grounding[];
+  /** Figures grounding found that only sellers vouch for, and kept out of the estimate. */
+  setAside?: SetAside[];
   world: World;
   inputs: DecisionInputs;
   now: string;
   sim?: SimOptions;
 };
+
+/**
+ * The opportunity as its sellers put it: their figures in place, everything else as it stands. Null when nothing
+ * was set aside or something is still missing even so.
+ */
+function sellerCase(genome: Genome, setAside: SetAside[], ctx: EconContext, options?: SimOptions): SimSummary | null {
+  if (setAside.length === 0) return null;
+  const quantities = { ...genome.quantities };
+  for (const s of setAside) quantities[s.quantity] = { ...quantities[s.quantity], dist: s.dist, basis: "evidence" };
+  const asSold: Genome = { ...genome, quantities };
+  return openQuantities(asSold).length === 0 ? simulate(asSold, ctx, options).summary : null;
+}
+
+/** The planned tests that would give a first figure for an input nothing is believed about, cheapest first. */
+function firstFigureTests(genome: Genome, open: string[], ctx: EconContext): ExperimentValue[] {
+  return genome.experiments
+    .filter((e) => open.includes(e.measures) && e.kind === "noisy")
+    .map((e) => { const cost = e.cost + e.hours * ctx.hourlyValue; return { id: e.id, name: e.name, measures: e.measures, value: 0, cost, net: -cost, days: e.days, unvalued: true }; })
+    .sort((a, b) => a.cost - b.cost || a.days - b.days);
+}
 
 export function assess(a: AssessInput): Assessment {
   const { genome, fit, grounded, world, inputs, now } = a;
@@ -99,14 +121,18 @@ export function assess(a: AssessInput): Assessment {
     stress = Object.keys(overrides).length > 0 ? simulate(genome, ctx, { ...a.sim, overrides: { ...a.sim?.overrides, ...overrides } }).summary : sim.summary;
     experiments = experimentValues(genome, sim, ctx, a.sim?.seed ?? 1);
   }
-  const auditInput: AuditInput = { genome, fit, grounded, open, sim, swings, world, inputs, now };
+  // A figure the person has since given or measured themselves needs no seller's figure beside it.
+  const setAside = (a.setAside ?? []).filter((s) => { const q = genome.quantities[s.quantity]; return q !== undefined && q.basis !== "user" && q.basis !== "tested"; });
+  const asSold = sellerCase(genome, setAside, ctx, a.sim);
+  if (open.length > 0) experiments = firstFigureTests(genome, open, ctx);
+  const auditInput: AuditInput = { genome, fit, grounded, setAside, open, sim, swings, world, inputs, now };
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
-  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
-  return { genome, fit, grounded, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
+  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim) });
+  return { genome, fit, grounded, setAside, sellerCase: asSold, open, sim, swings, valuation, stress, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
 }
 
-type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & {
+type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase">> & {
   now: string;
   material?: number;
   /** Things about the person that are not known and that this opportunity's value turns on. */
@@ -147,14 +173,27 @@ export function materiality(inputs: DecisionInputs): number {
 /** The verdict and the reasons for it, in the order a person would want them. */
 export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reasons: string[]; test?: ExperimentValue } {
   const blocks = d.findings.filter((f) => f.severity === "block");
-  const hard = blocks.filter((f) => f.audit !== "promotional-only");
-  if (hard.length > 0) return { verdict: "reject", cause: "blocked", reasons: hard.map((b) => b.text) };
-  // An attractive figure that only a seller vouches for is not evidence that the opportunity is bad or good.
-  if (blocks.length > 0) return { verdict: "insufficient-evidence", cause: "sales-only", reasons: [...blocks.map((b) => b.text), "Until someone with nothing to sell says the same, the figures cannot be relied on."] };
+  if (blocks.length > 0) return { verdict: "reject", cause: "blocked", reasons: blocks.map((b) => b.text) };
 
   if (d.open.length > 0) {
-    const labels = d.open.map((n) => `"${d.genome.quantities[n].label}"`);
-    return { verdict: "insufficient-evidence", cause: "open-input", reasons: [`No value could be found for ${labels.join(", ")}, so nothing was simulated. No figure was invented.`] };
+    const label = (n: string): string => `"${d.genome.quantities[n].label}"`, cur = d.genome.currency;
+    const aside = new Set((d.setAside ?? []).map((s) => s.quantity));
+    const sold = d.open.filter((n) => aside.has(n)), unknown = d.open.filter((n) => !aside.has(n));
+    const told = sold.length > 0 ? `The only figure found for ${sold.map(label).join(", ")} comes from someone with something to sell. It is not taken as an estimate.` : "";
+    if (unknown.length > 0 || !d.sellerCase) {
+      return { verdict: "insufficient-evidence", cause: "open-input", reasons: [`No value could be found for ${(unknown.length > 0 ? unknown : d.open).map(label).join(", ")}, so nothing was simulated. No figure was invented.`, ...(told ? [told] : [])] };
+    }
+    // Every missing figure is one only a seller gave. Their figure is neither the estimate nor the end of the
+    // matter: it is the most the opportunity is claimed to be, which is enough to drop it or to say what to measure.
+    const claimed = d.sellerCase.meanNpv;
+    if (claimed <= 0) return { verdict: "reject", cause: "not-worth-it", reasons: [told, `Even with the seller's own figure taken as it stands, it is not expected to beat doing nothing (${money(claimed, cur)} over ${d.genome.horizonMonths} months).`] };
+    const first = d.experiments.find((e) => e.unvalued);
+    if (!first) return { verdict: "insufficient-evidence", cause: "sales-only", reasons: [told, "Until someone with nothing to sell gives a figure, or you measure it yourself, nothing can be estimated."] };
+    if (first.cost >= claimed) return { verdict: "reject", cause: "not-worth-it", reasons: [told, `Even with the seller's own figure taken as it stands, it would earn about ${money(claimed, cur)} over ${d.genome.horizonMonths} months, which is less than finding out the real figure would cost you (${money(first.cost, cur)}, counting your time).`] };
+    return {
+      verdict: "test-first", cause: "sales-only:test", test: first,
+      reasons: [told, `A figure of your own is the way past that. The cheapest way to get one: ${first.name}.`, "What the result is worth cannot be put in money until there is a figure to start from."],
+    };
   }
   const v = d.valuation!, s = d.sim!.summary;
   const unconfirmed = d.findings.filter((f) => f.audit === "enabler");

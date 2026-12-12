@@ -187,13 +187,20 @@ export type Grounding = {
 };
 
 /**
+ * A figure found for an input that only sellers vouch for. It is kept apart, not used: the input stays at what is
+ * typical, or open where nothing is typical. `dist` is what taking the sellers at the world model's stated
+ * reliability would have given, for showing the case as a seller puts it.
+ */
+export type SetAside = { quantity: string; claim: string; dist: Dist; median: number; origins: number; sources: number };
+
+/**
  * Replace a genome's claim-backed inputs with what the world model knows. Where the genome carries a prior, the
  * prior and the evidence are combined by precision, so one weak report does not overturn a sound reference class
  * and strong evidence does.
  */
-export function ground(genome: Genome, world: World, now?: string): { genome: Genome; grounded: Grounding[] } {
+export function ground(genome: Genome, world: World, now?: string): { genome: Genome; grounded: Grounding[]; setAside: SetAside[] } {
   const g: Genome = JSON.parse(JSON.stringify(genome)) as Genome;
-  const grounded: Grounding[] = [];
+  const grounded: Grounding[] = [], setAside: SetAside[] = [];
   for (const [name, q] of Object.entries(g.quantities)) {
     if (!q.claim || q.formula !== undefined || q.basis === "user") continue;
     const est = world.estimate(q.claim, now);
@@ -222,10 +229,12 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
       else dist = { kind: "normal", mean: median, sd: (hi - lo) / (2 * Z90) };
       how = "prior-and-evidence";
     }
+    // Someone with something to sell is the only voice: their figure is neither the estimate nor a reason to stop.
+    if (world.sellerOnly(q.claim)) { setAside.push({ quantity: name, claim: q.claim, dist, median, origins: est.origins, sources: est.sources }); continue; }
     g.quantities[name] = { ...q, dist, basis: "evidence" };
     grounded.push({ quantity: name, claim: q.claim, origins: est.origins, sources: est.sources, stale: est.stale, how, conflictsWithPrior: conflict, median });
   }
-  return { genome: grounded.length ? { ...g, id: contentId("g", { from: genome.id, quantities: g.quantities }) } : g, grounded };
+  return { genome: grounded.length ? { ...g, id: contentId("g", { from: genome.id, quantities: g.quantities }) } : g, grounded, setAside };
 }
 
 /** Fix an input from something the person told us. */

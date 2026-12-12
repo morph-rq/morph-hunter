@@ -116,6 +116,15 @@ type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, numb
  * test, pays for it, and reports what it came to; the system then looks again, and may ask for another. The time a
  * test takes is not counted: the opportunity is taken to be as good a fortnight later.
  */
+/**
+ * "Go ahead when the simulated mean is positive", with nothing set aside: where the system put a seller's figure to
+ * one side, this rival reads the simulation with that figure left in.
+ */
+export function plainRule(a: Assessed | undefined): boolean {
+  if (!a) return false;
+  return a.sellerCase ? a.sellerCase.meanNpv > 0 : !!a.sim && a.sim.summary.meanNpv > 0;
+}
+
 async function follow(w: BenchWorld, docs: Doc[], n: number, first: Run): Promise<Followed> {
   const tests = new Map<string, string[]>(w.items.map((i) => [i.label, []])), cost = new Map<string, number>(w.items.map((i) => [i.label, 0]));
   let run = first;
@@ -172,8 +181,10 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
     const went: Record<Policy, boolean> = {
       hunter: a?.verdict === "pursue-staged",
       "hunter-follow": f?.verdict === "pursue-staged",
-      "sim-mean": !!a?.sim && a.sim.summary.meanNpv > 0,
-      "sim-mean-follow": !!f?.sim && f.sim.summary.meanNpv > 0,
+      // The plain rule takes every page at the reliability the world model states for its kind, a seller's page
+      // included: where the system set a seller's figure aside, the rule reads the simulation with it put back.
+      "sim-mean": plainRule(a),
+      "sim-mean-follow": plainRule(f),
       "all-trusted": t?.verdict === "pursue-staged",
       "face-value": face.pursue,
       "always-pursue": true,

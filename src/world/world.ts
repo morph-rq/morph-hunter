@@ -212,6 +212,17 @@ export class World {
     };
   }
 
+  /**
+   * True when every usable figure for a numeric claim comes from someone selling the thing it is about. Such a
+   * figure says what a seller would like believed; taken alone it is not an estimate.
+   */
+  sellerOnly(key: string): boolean {
+    const claim = this.claims.get(key);
+    if (!claim) return false;
+    const figures = this.usable(claim).filter((e) => e.stance === "supports" && typeof e.value === "number" && Number.isFinite(e.value));
+    return figures.length > 0 && figures.every((e) => this.sources.get(e.sourceId)!.kind === "promotional");
+  }
+
   /** The estimate as a distribution a genome can sample. */
   estimateDist(key: string, now?: string): Dist | null {
     const claim = this.claims.get(key);

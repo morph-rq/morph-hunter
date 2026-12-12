@@ -6,7 +6,8 @@ import { instantiate } from "../src/genome/templates.ts";
 import { adapt, ground, setQuantity } from "../src/genome/ops.ts";
 import type { Genome } from "../src/genome/types.ts";
 import { ProfileStore, decisionInputs } from "../src/profile/profile.ts";
-import { assess, econContext, stake, stressOverrides } from "../src/verify/assess.ts";
+import { assess, decide, econContext, stake, stressOverrides } from "../src/verify/assess.ts";
+import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
 import { simulate } from "../src/econ/simulate.ts";
 import { tornado } from "../src/econ/sensitivity.ts";
@@ -27,15 +28,18 @@ function person(message: string): ProfileStore {
 }
 const OWNER = "I have a cinema camera kit I rarely use. I have $8,000 in savings and I charge $25 an hour. I can spare 8 hours a week.";
 
-function camera(w: World, message = OWNER): { run: (g?: (x: Genome) => Genome) => Assessment; world: World } {
+type Reported = { quantity: string; result: TestResult }[];
+function camera(w: World, message = OWNER): { run: (g?: (x: Genome) => Genome, results?: Reported) => Assessment; world: World } {
   const store = person(message);
   const g0 = instantiate("capacity-rental", { asset: "cinema camera kit", tag: "asset.camera", unit: "day", capacity: 20 }, "USD", "test");
   const { genome, fit } = adapt(g0, store.profile);
   return {
     world: w,
-    run: (change = (x) => x) => {
+    // As the pipeline does it: what the sources say first, then the person's own results on top.
+    run: (change = (x) => x, results = []) => {
       const gr = ground(change(genome), w, NOW);
-      return assess({ genome: gr.genome, fit, grounded: gr.grounded, world: w, inputs: decisionInputs(store.profile), now: NOW, sim: SIM });
+      const t = withResults(gr.genome, results);
+      return assess({ genome: t.genome, fit, grounded: gr.grounded, setAside: gr.setAside, world: w, inputs: decisionInputs(store.profile), now: NOW, sim: SIM });
     },
   };
 }
@@ -80,15 +84,94 @@ test("the same inputs give the same assessment", () => {
   assert.deepEqual(a.reasons, b.reasons);
 });
 
-test("an attractive figure only a seller vouches for is neither accepted nor taken as proof against", () => {
+test("a figure only a seller vouches for is set aside: it is no part of the estimate, and the test that would measure it is named", () => {
   const w = new World(null);
   report(w, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 300);
   const a = camera(w).run(withCost);
-  assert.ok(a.sim!.summary.meanNpv > 5000, "on the seller's figure it looks excellent");
-  assert.equal(a.verdict, "insufficient-evidence");
-  assert.equal(a.cause, "sales-only");
-  assert.ok(audits(a, "block").includes("promotional-only"));
-  assert.ok(!a.bar.met);
+  assert.deepEqual(a.setAside.map((s) => [s.quantity, s.origins]), [["rate", 1]]);
+  assert.equal(a.genome.quantities.rate.dist, undefined, "the seller's figure is not the estimate");
+  assert.deepEqual(a.open, ["rate"]);
+  assert.equal(a.sim, null, "and nothing is simulated on it");
+  assert.ok(a.sellerCase!.meanNpv > 5000, "as the seller puts it, it looks excellent");
+  // That is not the end of it: the person can get a figure of their own, and is told the cheapest way.
+  assert.equal(a.verdict, "test-first");
+  assert.equal(a.cause, "sales-only:test");
+  assert.equal(a.test!.id, "comparables");
+  assert.equal(a.test!.unvalued, true);
+  assert.equal(a.test!.value, 0, "no worth is made up for a result with nothing to weigh it against");
+  assert.equal(a.test!.cost, 25, "an hour of the person's time");
+  assert.deepEqual(audits(a, "block"), []);
+  assert.ok(audits(a, "warn").includes("promotional-only"));
+  assert.match(a.reasons[0], /^The only figure found for "rental price per day" comes from someone with something to sell\. It is not taken as an estimate\.$/);
+  assert.match(a.reasons[1], /The cheapest way to get one: Collect ten comparable listings\.$/);
+});
+
+test("what the seller claims is the most the idea is said to be: when even that does not pay, it is dropped", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 5);
+  const a = camera(w).run(withCost);
+  assert.ok(a.sellerCase!.meanNpv <= 0);
+  assert.equal(a.verdict, "reject");
+  assert.equal(a.cause, "not-worth-it");
+  assert.equal(a.test, null);
+  assert.match(a.reasons[1], /^Even with the seller's own figure taken as it stands, it is not expected to beat doing nothing/);
+
+  // A claim worth less than the hour it takes to check it is dropped the same way.
+  const good = new World(null);
+  report(good, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 300);
+  const b = camera(good).run(withCost);
+  const small = decide({ ...b, sellerCase: { ...b.sellerCase!, meanNpv: 20 }, now: NOW });
+  assert.deepEqual([small.verdict, small.cause], ["reject", "not-worth-it"]);
+  assert.match(small.reasons[1], /less than finding out the real figure would cost you \(USD 25, counting your time\)\.$/);
+
+  // With no test planned that measures the input, it says what is missing and stops there.
+  const untestable = decide({ ...b, experiments: [], now: NOW });
+  assert.deepEqual([untestable.verdict, untestable.cause, untestable.test], ["insufficient-evidence", "sales-only", undefined]);
+});
+
+test("the person's own measurement replaces the seller's figure, and the verdict follows what they measured", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 300);
+  const sold = camera(w).run(withCost);
+  const a = camera(w).run(withCost, [{ quantity: "rate", result: { kind: "noisy", reading: 62, relSd: 0.15 } }]);
+  assert.equal(a.genome.quantities.rate.basis, "tested");
+  assert.deepEqual(a.setAside, [], "a figure the person measured needs no seller's figure beside it");
+  assert.equal(a.sellerCase, null);
+  assert.deepEqual(a.open, []);
+  assert.ok(a.sim!.summary.meanNpv < sold.sellerCase!.meanNpv / 3, "62 a day is not 300 a day");
+  assert.ok(!audits(a).includes("promotional-only"));
+  assert.ok(!a.cause.startsWith("sales-only"));
+});
+
+test("one independent source beside a seller's page gives an estimate, and the seller's page barely moves it", () => {
+  const alone = new World(null), both = new World(null);
+  report(alone, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(both, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(both, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 300);
+  const a = camera(alone).run(withCost), b = camera(both).run(withCost);
+  assert.deepEqual(b.setAside, []);
+  assert.ok(b.sim !== null);
+  const middle = (x: Assessment): number => x.grounded.find((g) => g.quantity === "rate")!.median;
+  assert.ok(middle(b) >= middle(a) && middle(b) < middle(a) * 1.15, `${middle(a)} and ${middle(b)}`);
+});
+
+test("a seller's figure for an input that has a usual range moves no number", () => {
+  const plain = new World(null), sold = new World(null);
+  for (const w of [plain, sold]) {
+    report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+    report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+  }
+  report(sold, "rental.cinema-camera-kit.utilisation", "rent-your-gear.example", "promotional", 0.9, "percent");
+  const a = camera(plain).run(withCost), b = camera(sold).run(withCost);
+  assert.deepEqual(b.setAside.map((s) => s.quantity), ["utilisation"]);
+  assert.deepEqual(b.genome.quantities.utilisation, a.genome.quantities.utilisation, "the usual range stands, untouched");
+  assert.equal(b.valuation!.certaintyEquivalent, a.valuation!.certaintyEquivalent);
+  assert.deepEqual([b.verdict, b.cause], [a.verdict, a.cause]);
+  assert.ok(b.sellerCase!.meanNpv > 2 * b.sim!.summary.meanNpv, "booked nine days in ten, it would look far better");
+  // It is said that a figure was found and not used, and that is all it does.
+  assert.ok(audits(b, "warn").includes("promotional-only") && !audits(a).includes("promotional-only"));
+  assert.deepEqual(audits(b, "block"), []);
+  assert.ok(!audits(b).includes("unmeasured") || audits(a).includes("unmeasured"));
 });
 
 test("a condition that ends the opportunity, confirmed by a credible source, rejects it", () => {

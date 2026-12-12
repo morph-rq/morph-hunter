@@ -1,7 +1,7 @@
 // What verification produces. See docs/adr/0008-adversarial-verification.md.
 
 import type { Genome } from "../genome/types.ts";
-import type { Fit, Grounding } from "../genome/ops.ts";
+import type { Fit, Grounding, SetAside } from "../genome/ops.ts";
 import type { SimResult, SimSummary } from "../econ/simulate.ts";
 import type { Swing } from "../econ/sensitivity.ts";
 
@@ -38,6 +38,11 @@ export type ExperimentValue = {
   days: number;
   /** True when the person has already reported a result for the input it measures: this would be a further round. */
   repeat?: boolean;
+  /**
+   * True when the test is named because nothing is believed about the input it measures, so what its result is
+   * worth cannot be put in money: `value` is 0 and `net` is the cost alone.
+   */
+  unvalued?: boolean;
 };
 
 export type EvidenceBar = {
@@ -59,6 +64,14 @@ export type Assessment = {
   genome: Genome;
   fit: Fit;
   grounded: Grounding[];
+  /** Figures found that only sellers vouch for. They are shown, and are no part of any estimate. */
+  setAside: SetAside[];
+  /**
+   * The opportunity as its sellers put it: the same simulation with their figures taken at the reliability the world
+   * model gives a sales page. An upper reading to hold the opportunity against, never a forecast. Null when no
+   * figure was set aside, or when even with them something is still missing.
+   */
+  sellerCase: SimSummary | null;
   /** Inputs nobody has a value for yet. With any left, nothing is simulated. */
   open: string[];
   sim: SimResult | null;
@@ -79,6 +92,6 @@ export type Assessment = {
 
 /** The rule that decided, in the order the rules are tried. */
 export type Cause =
-  | "blocked" | "sales-only" | "open-input" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
+  | "blocked" | "sales-only" | "sales-only:test" | "open-input" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
   | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "bar:test" | "bar:no-test"
   | "stressed-reversible" | "stressed-irreversible" | "clears";

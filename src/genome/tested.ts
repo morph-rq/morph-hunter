@@ -91,10 +91,20 @@ export function posterior(prior: Dist, r: TestResult): { dist: Dist; impossible:
 
 export type Tested = TestedSummary & {
   quantity: string;
-  /** The middle of the belief before the person's results and after them. */
-  before: number;
+  /** The middle of the belief before the person's results (null where nothing was believed) and after them. */
+  before: number | null;
   after: number;
 };
+
+/**
+ * The belief a first result gives where nothing was believed before: the reading with its own error, or the count
+ * on a rate about which every value was as likely as any other. Null when the result cannot stand alone.
+ */
+export function fromNothing(r: TestResult, isRate: boolean): Dist | null {
+  if (invalidResult(r)) return null;
+  if (r.kind === "noisy") return { kind: "lognormal", p10: r.reading * Math.exp(-Z90 * r.relSd), p90: r.reading * Math.exp(Z90 * r.relSd) };
+  return isRate ? { kind: "beta", a: 1 + r.successes, b: 1 + r.trials - r.successes } : null;
+}
 
 export type SkippedResult = { quantity: string; why: string };
 
@@ -120,21 +130,29 @@ export function withResults(genome: Genome, results: { quantity: string; result:
   for (const [name, list] of byQuantity) {
     const q: Quantity | undefined = g.quantities[name];
     if (!q || q.formula !== undefined) { skipped.push({ quantity: name, why: "it is not an input of this opportunity" }); continue; }
-    if (!q.dist) { skipped.push({ quantity: name, why: "nothing is believed about it yet, so there is nothing for a result to update" }); continue; }
-    if (q.dist.kind === "fixed") { skipped.push({ quantity: name, why: q.basis === "user" ? "you gave this figure yourself, and a figure you give is taken as it stands" : "it is a fixed figure" }); continue; }
-    const before = distQuantile(q.dist, 0.5);
-    let dist: Dist = q.dist, used = 0, trials = 0, successes = 0, precision = 0;
+    const isRate = q.question?.unit === "percent" || q.unit === "%";
+    if (!q.dist && !list.some((r) => fromNothing(r, isRate) !== null)) { skipped.push({ quantity: name, why: "nothing is believed about it yet, and a count of yes and no cannot give a figure that is not a share" }); continue; }
+    if (q.dist?.kind === "fixed") { skipped.push({ quantity: name, why: q.basis === "user" ? "you gave this figure yourself, and a figure you give is taken as it stands" : "it is a fixed figure" }); continue; }
+    const before = q.dist ? distQuantile(q.dist, 0.5) : null;
+    let dist: Dist | undefined = q.dist, used = 0, trials = 0, successes = 0, precision = 0;
     const readings: number[] = [];
     for (const r of list) {
       if (invalidResult(r)) { skipped.push({ quantity: name, why: invalidResult(r)! }); continue; }
-      if (r.kind === "binomial" && (distQuantile(q.dist, 0.999) > 1 + 1e-9 || distQuantile(q.dist, 0.001) < -1e-9)) { skipped.push({ quantity: name, why: "a count of successes measures a rate between 0 and 1, and this is not one" }); continue; }
-      const next = posterior(dist, r);
-      if (next.impossible) { skipped.push({ quantity: name, why: "the result is outside everything this input could be; check the figure" }); continue; }
-      dist = next.dist;
+      if (dist === undefined) {
+        // The first figure anyone has for it: the result is the belief.
+        const first = fromNothing(r, isRate);
+        if (!first) { skipped.push({ quantity: name, why: "a count of successes measures a rate between 0 and 1, and this is not one" }); continue; }
+        dist = first;
+      } else {
+        if (r.kind === "binomial" && (distQuantile(dist, 0.999) > 1 + 1e-9 || distQuantile(dist, 0.001) < -1e-9)) { skipped.push({ quantity: name, why: "a count of successes measures a rate between 0 and 1, and this is not one" }); continue; }
+        const next = posterior(dist, r);
+        if (next.impossible) { skipped.push({ quantity: name, why: "the result is outside everything this input could be; check the figure" }); continue; }
+        dist = next.dist;
+      }
       used++;
       if (r.kind === "binomial") { trials += r.trials; successes += r.successes; } else { readings.push(r.reading); precision += 1 / (r.relSd * r.relSd); }
     }
-    if (used === 0 || validateDist(dist) !== null) continue;
+    if (used === 0 || dist === undefined || validateDist(dist) !== null) continue;
     const count = planned(genome, name, "binomial"), read = planned(genome, name, "noisy");
     const relSd = precision > 0 ? Math.sqrt(1 / precision) : Infinity;
     const enough = (trials > 0 && trials >= (count?.n ?? ENOUGH_TRIALS)) || (readings.length > 0 && relSd <= (read?.relSd ?? ENOUGH_REL_SD) + 1e-12);
