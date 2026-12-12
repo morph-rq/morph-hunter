@@ -59,9 +59,11 @@ export type ItemRow = {
   /** For every input the system put a range on: its 10% to 90% range, the true value, and whether evidence was used. */
   inputs: { name: string; lo: number; hi: number; truth: number; grounded: boolean }[];
   /** The tests run on the system's advice, what they cost, and where the system came out once their results were in. */
-  follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent" };
+  follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent"; findings: string[] };
   /** The first conversation's own numbers: what going ahead is worth to this person, and the test it named. */
   advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null };
+  /** The audit findings that stood beside the first verdict, as "severity:audit", each once. */
+  findings: string[];
 };
 
 export type WorldRow = {
@@ -124,6 +126,9 @@ type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, numb
  * figure that the world model leaves out of an estimate another source gives is left out for this rival too: it
  * reads the same pooled estimate (E9).
  */
+/** The findings beside a verdict, by severity and audit, each once. */
+const standing = (a: Assessed | undefined): string[] => [...new Set((a?.findings ?? []).map((f) => `${f.severity}:${f.audit}`))].sort();
+
 export function plainRule(a: Assessed | undefined): boolean {
   if (!a) return false;
   return a.sellerCase ? a.sellerCase.meanNpv > 0 : !!a.sim && a.sim.summary.meanNpv > 0;
@@ -211,8 +216,9 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       verdict: a?.verdict ?? "absent", cause: a?.cause ?? "absent", truth, oracle, earned, went,
       forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
       inputs,
-      follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent" },
+      follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent", findings: standing(f) },
       advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null },
+      findings: standing(a),
     };
   });
 

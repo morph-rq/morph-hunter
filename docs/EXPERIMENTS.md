@@ -991,3 +991,67 @@ overstate, so leaving them out could only help here. The gain in pounds is that 
 nothing about pages in the world, where a seller's printed price is sometimes simply the price. What the run does
 show is that the two rules about a seller's word now agree, that the estimate with a seller's page beside an
 ordinary one is the estimate without it (a test holds this exactly), and that on these worlds it cost nothing.
+
+### E10. Warnings that change nothing: plan, written before the run (12 December 2026)
+
+**The fault (critique §3.5).** The verdict rule reads two kinds of finding: one that stops an opportunity, and an
+unconfirmed enabler. Every other warning is printed under "What the checks found" and changes nothing, so a go-ahead
+can say "it survived the checks" beside a list of checks it did not pass.
+
+**What stands beside the verdicts today.** `node bench/by-finding.ts`, development seeds 1 to 150, at commit
+`277268a` (table kept in `bench/records/track-a-v2-dev-seeds-1-150-findings-before.txt`):
+
+| Warning | Usual | Person differs | Harsh | Beside go-aheads (usual) |
+|---|---|---|---|---|
+| leans on an input nobody measured | 262 of 300 | 260 | 261 | 38 of 38 |
+| a single independent source | 164 | 148 | 166 | 17 of 38 |
+| sources disagree | 36 | 43 | 56 | 5 |
+| far from what is typical | 31 | 40 | 47 | 3 |
+| only a seller's figure | 15 | 23 | 15 | 2 |
+| evidence is old | 12 | 14 | 12 | 2 |
+| too good | 1 | 0 | 1 | 1 |
+| more than the assumed affordable loss | 1 | 1 | 1 | 0 |
+
+A warning that stands beside 87 in 100 opportunities and beside every go-ahead tells nothing apart. The benchmark
+never raises the other warnings the audits can raise (eligibility not confirmed, a condition that may have ended it,
+no reason the gap is still open, a cost left out, more hours than assumed): its six templates are well formed, and
+its person states hours and capital.
+
+**The repair, decided before any outcome was looked at for it.** A finding is one of three things, and the word for
+each is held to what it does:
+
+1. *Stops it.* As now.
+2. *A warning* is something the numbers cannot allow for, and with one standing the system does not say "go ahead"
+   without condition. What it does depends on what the warning is about:
+   - *About the person* (allowed or not, hours on an assumed figure, a loss larger than an assumed limit, capital
+     not stated): the verdict is that the person has to say first, as it already is for the worth of an hour.
+   - *About whether the opportunity still exists* (an enabler nobody confirms, a condition that would end it at
+     30% to 70%): watched, not started, as it already is for the enabler.
+   - *About whether the picture is complete* (nothing explains why the gap is open, a barrier the person has no way
+     through or that looks false, a cost left out, a return too good): the most that is advised is a first stage
+     that can be undone, with the doubts named as the reason. Where the first stage cannot be undone, the verdict
+     is that there is not enough to go on.
+3. *A note* is said and moves no verdict by itself, because the numbers already allow for it, and it says where:
+   an unmeasured input (the unfavourable case), a single source (the evidence the stake calls for), disagreeing
+   sources and old evidence (a wider range), a figure far from what is typical (the estimate weighs both), a
+   seller's only figure (set aside). Each of those mechanisms has a test that shows it acting.
+
+**What was looked at and left alone.** Go-aheads resting on a single source lost more often than the others (10 of
+17 against 7 of 21 in the usual setting; 16 of 17 against 14 of 19 in the harsh one). Making a single source hold
+every go-ahead would use that. It is left alone: how much evidence is asked for is set by what is at stake, those
+go-aheads are the small stakes, and in two of three settings they earned money taken together (£12,731 and
+£76,146; −£2,797 in the harsh one). A rule read off these 150 worlds by the person who wrote their generator is
+what the benchmark cannot support.
+
+**Predictions.**
+
+- No go-ahead is added or dropped in any setting, at the first verdict or after tests. The two "too good"
+  opportunities keep their go-ahead under another reason (every template's first stage can be undone). The three
+  with a loss beyond the assumed limit were not go-aheads and are not afterwards; they stop at "you have to say
+  first", so a test they ran before is no longer paid for, which can move the followed payoff by the cost of that
+  test in at most three worlds.
+- A new question (how much could be lost) is put in those three worlds. The benchmark's person answers only
+  questions about an opportunity's own figures, so it may displace another question there. Any other verdict that
+  moves has its cause found before the change is kept.
+- The repair is otherwise invisible to the benchmark. What it changes is covered by unit tests alone, and nothing
+  measured says those rules make better decisions.
