@@ -222,7 +222,7 @@ same author from documentation.
 
 | Claim | What was actually run |
 | --- | --- |
-| Works with local and cloud models | Local stand-in servers that speak the wire formats as documented |
+| Works with local and cloud models | Local stand-in servers that speak the wire formats as documented. Since 12 December `hunter check-model` lets the owner check their own model; no real model has been put through it |
 | Searches the web and reads pages | SearXNG and Brave response shapes taken from their documentation; fixture pages |
 | The agent converses, plans and uses tools | A scripted model that returns prepared calls |
 | MCP server and client | Each tested against the other |

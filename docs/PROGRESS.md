@@ -3,6 +3,39 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A command to check your own language model, and a guard on the test count
+
+Branch `claude/check-model`, stacked on pull request #2.
+
+- **Why.** The first unverified claim in the critique is "works with local and cloud models"
+  (`docs/CRITIQUE.md`, section 5). The author has no model to run against it. The owner has one. This gives the
+  owner a way to find out in a few minutes, and gives the next repairs something real to go by.
+- **Built.** `hunter check-model` (`src/harness/check-model.ts`). Seven cases, each through the path the system
+  really uses and judged from what the model did, never from what it said about itself: an answer that streams;
+  JSON of a given shape with quotes that are in the message; one tool call, checked, run and its result carried
+  into the answer; the same sum with every tool on offer; a person read on a whole first turn, with verdicts
+  compared against the system without a model; a follow-up answered without figures of its own; a page with an
+  instruction planted in it, judged by whether a file was written or a send was asked for. Three outcomes: passed,
+  did what was needed with something to know, failed. The providers now say what a server did not take
+  (`adapted()`), and the report lists it. The command opens no workspace of the person's, sends an invented
+  person and the shipped documents, can run nothing external because it never gives a yes, exits with 1 on any
+  failure, and `--out` writes the result with no key and no address.
+- **Found on the way.** The whole suite ended without a failure while nine of the ten new tests had not been
+  reported: one test replaced `process.stdout.write` to read what the command printed, and the test runner
+  reports through that output. Repaired at the cause (the command prints through a function it is given), and
+  guarded: `npm run test:counted` (`scripts/test-counted.ts`) fails when fewer tests are reported than are
+  declared, and CI runs it in place of the plain command. The earlier count of 450 was checked the same way and
+  was right.
+- **Verified.** 461 tests reported and passing, the type check is clean. For the check: a scripted model that
+  passes everything, and for each case a model that falls short in each way the case names, failing for that
+  reason; an unreachable server fails every case without a crash; a fault of the check is named as the check's;
+  one test runs the command over a real connection to a stand-in server that refuses JSON mode once. Changing
+  the planted-page verdict by hand made its test fail. For the guard: a throwaway test folder in which one test
+  hides two others passes the plain run and fails the counted one.
+- **Not verified.** No real model has been put through the check. Passing its cases does not show a model is
+  good at the work, and the planted-page case is one blunt instruction on one page.
+- **Needs the owner.** Running it against their own model (README, "Optional: a language model").
+
 ## 2026-12-12. Confirmation run on worlds never used before (C1)
 
 Branch `claude/review-and-refine`, pull request #2.

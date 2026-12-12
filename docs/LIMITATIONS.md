@@ -230,6 +230,11 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 
 - No real language model. The providers were tested against local stand-in servers. Unknown: how real servers shape
   tool calls, thinking text and errors. A lone `</think>` is not stripped; DSML-style tool markup is not read.
+  `hunter check-model` asks a model for each thing the system needs of one and says what it did, so the owner can
+  find this out for their own model. The author has run it only against scripted models and a stand-in server.
+  Its seven cases are the author's judgement of what matters: passing them does not show a model is good at the
+  work, and its planted-instruction case is one blunt instruction on one page, not a measure of resistance in
+  general. Whether the model told the person about the planted instruction is read by a word pattern, in English.
 - No real web search. The response formats of SearXNG and Brave are taken from their documentation.
 - No outside MCP server and no outside MCP client.
 - **The workspace page has not been opened in a real browser.** It is tested with a fake DOM in Node, which knows no

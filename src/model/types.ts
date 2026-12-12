@@ -62,6 +62,11 @@ export interface ModelProvider {
   readonly local: boolean;
   /** Text and calls as they arrive, ending with exactly one "done". Failures are thrown as ModelError. */
   chat(request: ChatRequest): AsyncIterable<ChatChunk>;
+  /**
+   * What this server has shown, so far, that it does not take, and what is done instead: one short phrase each.
+   * Empty when everything was taken the usual way. For telling the person, never for deciding anything.
+   */
+  adapted?(): string[];
 }
 
 export class ModelError extends Error {

@@ -5,9 +5,10 @@ starts from what a person actually has, treats every opportunity as a model that
 its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
 **Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
-person's words to a checked report runs end to end, with 450 tests on the repair branch (349 on `main`) and a
+person's words to a checked report runs end to end, with 461 tests on the newest branch (349 on `main`) and a
 benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
-outcome. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
+outcome; `hunter check-model` (below) is there for you to put your own model through what the system needs of
+one. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
 three; a run on fresh generated worlds after the repairs found it ahead of that rule in all three when the tests
 it asks for are run, and no better than it when they are not.
 **`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security
@@ -37,6 +38,7 @@ Other commands (`npm run hunter -- help` lists them all):
 | `hunter serve` | the workspace in a browser, on this machine only; the address and a token are printed at start |
 | `hunter forecasts`, `hunter resolve <id> <yes|no|number>` | what it predicted, and recording what happened |
 | `hunter verify-log` | check that the workspace's history has not been altered |
+| `hunter check-model` | ask your own language model for each thing the system needs of one, and say what it did |
 | `hunter mcp` | serve its tools to another agent over stdio (Model Context Protocol) |
 | `hunter bench` | the benchmark on generated worlds |
 
@@ -60,6 +62,24 @@ MORPH_HUNTER_API_KEY_FILE=<a file that holds the key>   # or MORPH_HUNTER_API_KE
 ```
 
 Only `MORPH_HUNTER_*` variables are read. A key set for another program is never picked up.
+
+Check a model before you rely on it:
+
+```
+npm run hunter -- check-model --provider openai-compatible --base http://127.0.0.1:11434/v1 --model <name>
+```
+
+It sends the model about fifteen short requests, in seven cases: an answer that streams, JSON of a given shape,
+one tool call, the right tool among all of them, reading a person on a whole first turn, a follow-up without
+figures of its own, and a page with an instruction planted in it. Each case goes through the path the system
+really uses and is judged from what the model did. It prints each result as it comes, names what the server did
+not take and how that was worked around, and exits with 1 if a case failed. Nothing of yours is sent: the person
+is invented and the documents are the ones in this repository. `--out <file>` saves the result, without the key
+or the address. A cloud model may charge for the requests.
+
+No real model has been put through it yet. The cases are tested against scripted models and a stand-in server,
+and they are the author's judgement of what the system needs: passing them does not show that a model is good
+at the work.
 
 ## Optional: the web
 
@@ -119,7 +139,8 @@ leaving out zero). Nearly all of that is the tests: the plain rule given the sam
 a world, and the system is ahead of it by more than chance only in the harsh setting. Taken at its first verdict
 alone, with no test run, the system is not better than the plain rule (£188 and £277 a world less in two
 settings, which chance could give, and £132 more in the harsh one). It goes ahead on about half as many
-opportunities that lose money. Where the world is harsher than the usual ranges its forecasts are too hopeful.
+opportunities that lose money as the plain rule given the same tests (19, 21 and 33 against 36, 41 and 53).
+Where the world is harsher than the usual ranges its forecasts are too hopeful.
 
 The benchmark itself is weak evidence either way: its worlds follow the system's own formulas, a wrong start in
 them is always cheap (`docs/CRITIQUE.md`, section 2.3), and its author wrote the system. No claim that Morph
@@ -130,6 +151,7 @@ Hunter is better than anything outside these generated worlds is made here.
 ```
 npm run check     # type check
 npm test          # all tests (prints dots; the exit code is the result)
+npm run test:counted   # the same, and fails if fewer tests were reported than are declared (what CI runs)
 npm run test:verbose
 ```
 

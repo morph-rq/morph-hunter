@@ -218,7 +218,7 @@ src/pipeline    hunt(), answers the person gave
 src/report      blocks, Markdown
 src/session     the conversation around hunt()
 src/model       provider interface and providers, roles, settings
-src/harness     agent loop, tools, permissions, approvals, figure grounding
+src/harness     agent loop, tools, permissions, approvals, figure grounding, the check of a person's own model
 src/net         guarded fetch, robots, politeness, cache, search services, the live web source
 src/server      HTTP API and SSE
 src/mcp         MCP server and client

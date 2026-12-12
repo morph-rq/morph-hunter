@@ -71,6 +71,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
   readonly local: boolean;
   private readonly transport: Transport;
   private readonly nativeOnly: boolean;
+  private readonly askedForText: boolean;
   // What this server takes. Each starts as the usual way and changes at most once, after the server refused it.
   private textTools: boolean;
   private usageOption = true;
@@ -83,11 +84,22 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     this.model = config.model;
     this.local = this.transport.local;
     this.textTools = config.tools === "text";
+    this.askedForText = config.tools === "text";
     this.nativeOnly = config.tools === "native";
   }
 
   chat(request: ChatRequest): AsyncIterable<ChatChunk> {
     return this.transport.retrying(request.signal, () => this.once(request));
+  }
+
+  adapted(): string[] {
+    const out: string[] = [];
+    if (this.textTools) out.push(this.askedForText ? "tools are described in the prompt and calls are read from the reply's text, as set" : "it refused the tools parameter, so tools are described in the prompt and calls are read from the reply's text");
+    if (!this.jsonMode) out.push("it has no JSON mode, so the shape is asked for in the prompt alone");
+    if (!this.usageOption) out.push("it does not report token use while streaming");
+    if (!this.temperature) out.push("it takes no temperature, so none is sent");
+    if (this.limitName === "max_completion_tokens") out.push("it takes the reply's length limit as max_completion_tokens");
+    return out;
   }
 
   /** One answer. A refusal that shows what this server does not take is followed at once by a request without it. */
