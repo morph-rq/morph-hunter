@@ -9,13 +9,14 @@ import type { JsonSchema } from "../model/types.ts";
 import type { Effect } from "./permissions.ts";
 import { givenExactly } from "./grounding.ts";
 import type { Session, Turn } from "../session/session.ts";
+import { keep, kept, versionOf, MAX_KEEP, type Change, type FileChange } from "./changes.ts";
 import { readNumbers, reportIn, spokenNumbers } from "../session/session.ts";
 import type { SearchSource } from "../research/types.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { Block } from "../report/blocks.ts";
 import { evaluate, usesTime } from "../econ/expr.ts";
 import { asOutcome } from "../learn/forecasts.ts";
-import { plain } from "../research/text.ts";
+import { hasHiddenCharacters, plain } from "../research/text.ts";
 import { FetchRefused, safeFetch } from "../net/safe-fetch.ts";
 import { htmlToText } from "../net/html.ts";
 
@@ -45,6 +46,8 @@ export type ToolResult = {
   outside?: boolean;
   /** False when the tool could not do what was asked; the text says why. */
   ok?: boolean;
+  /** What the tool replaced or wrote on disk, with what is needed to put it back. */
+  changed?: Change[];
 };
 
 export type Tool = {
@@ -250,7 +253,7 @@ export function inside(root: string, name: string): string {
   if (path.isAbsolute(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("\\\\")) throw new Error("give a path inside the workspace's files, not an absolute one");
   const parts = name.split(/[\\/]+/).filter((p) => p !== "" && p !== ".");
   if (parts.length === 0 || parts.some((p) => p === "..")) throw new Error("a path may not leave the workspace's files");
-  if (parts.some((p) => p.length > 120 || /[<>:"|?*\u0000-\u001f]/.test(p))) throw new Error("that name has characters a file name cannot have");
+  if (parts.some((p) => p.length > 120 || /[<>:"|?*\u0000-\u001f]/.test(p)) || hasHiddenCharacters(name)) throw new Error("that name has characters a file name cannot have");
   const full = path.join(root, ...parts);
   // No part of the way there may be a link, or the file would be somewhere else.
   let at = root;
@@ -316,7 +319,7 @@ const readFile: Tool = {
 
 const writeFile: Tool = {
   name: "write_file",
-  description: "Write a text file into this workspace's own folder, for something the person asked to keep: notes, a plan, a draft. It replaces a file of the same name.",
+  description: "Write a text file into this workspace's own folder, for something the person asked to keep: notes, a plan, a draft. It replaces a file of the same name; the person is told, and can undo it.",
   parameters: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 300 }, content: { type: "string", maxLength: MAX_WRITE } }, required: ["path", "content"], additionalProperties: false },
   effect: "write-local",
   run: async (args, ctx) => {
@@ -326,16 +329,56 @@ const writeFile: Tool = {
     if (Buffer.byteLength(content) > MAX_WRITE) return failed("That is too large for one file.");
     try {
       const file = inside(root, String(args.path));
+      const name = path.relative(root, file).split(path.sep).join("/");
+      // Nothing is replaced without a copy of what was there: that copy is what an undo puts back.
+      let before: string | null = null;
+      const there = fs.statSync(file, { throwIfNoEntry: false });
+      if (there) {
+        if (!there.isFile()) return failed("That name is a folder, not a file.");
+        if (there.size > MAX_KEEP) return failed("The file there now is too large to keep a copy of, so it was not replaced.");
+        before = keep(ctx.session, fs.readFileSync(file));
+      }
+      const after = keep(ctx.session, Buffer.from(content, "utf8"));
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, content, { flag: "wx" });
       fs.renameSync(tmp, file);
-      return { text: `Wrote ${path.relative(root, file).split(path.sep).join("/")} (${Buffer.byteLength(content)} bytes).` };
+      return { text: `Wrote ${name} (${Buffer.byteLength(content)} bytes).`, ...(before === after ? {} : { changed: [{ kind: "file", path: name, before, after }] }) };
     } catch (e) {
       return failed(`Could not write that: ${(e as Error).message}`);
     }
   },
 };
+
+/**
+ * Put a file back as it was before one write. It is done only while the file is still as that write left it: a file
+ * changed again since is not touched, and the person is told where the earlier version is kept.
+ */
+export function restoreFile(session: Session, change: FileChange): { done: boolean; text: string } {
+  const root = filesRoot(session);
+  if (!root) return { done: false, text: "This workspace keeps nothing on disk." };
+  try {
+    const file = inside(root, change.path);
+    const there = fs.statSync(file, { throwIfNoEntry: false });
+    const now = there?.isFile() && there.size <= MAX_KEEP ? versionOf(fs.readFileSync(file)) : null;
+    if (now !== change.after) {
+      const where = change.before ? ` What it held before my change is kept in this workspace's folder as versions/${change.before}.` : "";
+      return { done: false, text: `${change.path} ${there ? "has been changed again since I wrote it" : "is no longer there"}, so I left it alone.${where}` };
+    }
+    if (change.before === null) {
+      fs.rmSync(file);
+      return { done: true, text: `Took away ${change.path}, which I had written. There was no file of that name before.` };
+    }
+    const bytes = kept(session, change.before);
+    if (!bytes) return { done: false, text: `The copy of ${change.path} from before my change is missing or damaged, so I could not put it back.` };
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, bytes, { flag: "wx" });
+    fs.renameSync(tmp, file);
+    return { done: true, text: `Put ${change.path} back as it was before I replaced it.` };
+  } catch (e) {
+    return { done: false, text: `Could not put ${change.path} back: ${(e as Error).message}.` };
+  }
+}
 
 // ---- Sources and the web ---------------------------------------------------------------------------------------
 

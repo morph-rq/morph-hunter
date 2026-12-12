@@ -8,6 +8,8 @@ import { contentId } from "../core/util.ts";
 export class ProfileStore {
   readonly profile: Profile = { resources: [], retracted: [] };
   private readonly log: EventLog | null;
+  /** What each removed thing held when it went, so that a removal can be put back. */
+  private readonly removed = new Map<string, Resource>();
 
   constructor(log: EventLog | null) {
     this.log = log;
@@ -21,8 +23,11 @@ export class ProfileStore {
       const i = this.profile.resources.findIndex((x) => x.tag === r.tag);
       if (i >= 0) this.profile.resources[i] = r; else this.profile.resources.push(r);
       this.profile.retracted = this.profile.retracted.filter((t) => t !== r.tag);
+      this.removed.delete(r.tag);
     } else if (e.type === "profile.retract") {
       const tag = d.tag as string;
+      const was = this.profile.resources.find((x) => x.tag === tag);
+      if (was) this.removed.set(tag, was);
       this.profile.resources = this.profile.resources.filter((x) => x.tag !== tag);
       if (!this.profile.retracted.includes(tag)) this.profile.retracted.push(tag);
     }
@@ -64,10 +69,20 @@ export class ProfileStore {
     return this.put({ ...rest, status: "confirmed", source: { kind: "edit", reason: "confirmed by the person" } }, "user");
   }
 
-  retract(tag: string): boolean {
+  /** Remove one thing. `actor` is who removed it: the person, unless a tool did it for a model. */
+  retract(tag: string, actor = "user"): boolean {
     if (!this.profile.resources.some((r) => r.tag === tag)) return false;
-    this.record("profile.retract", { tag }, "user");
+    this.record("profile.retract", { tag }, actor);
     return true;
+  }
+
+  /** Put back something that was removed, as it stood when it went. Null when nothing was removed under that tag. */
+  restore(tag: string, actor = "user"): Resource | null {
+    const was = this.removed.get(tag);
+    if (!was || this.profile.resources.some((r) => r.tag === tag)) return null;
+    const { at: _at, ...rest } = was;
+    this.record("profile.resource", rest, actor);
+    return this.profile.resources.find((r) => r.tag === tag) ?? null;
   }
 }
 

@@ -3,6 +3,35 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. What a model's call replaces or removes can be put back (repair 10, undo)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **The fault.** The permission class for changes inside the workspace said they "can be undone from the log".
+  They could not. `write_file` replaced a file and kept nothing of it; `forget`, `withdraw_test_result` and
+  `skip_questions` need no words of the person's, and the log kept only the tool's name, with the removal itself
+  recorded as the person's own act. Nothing told the person that anything had changed unless the model chose to.
+- **The repair.** A file is not replaced without a copy of what was there, kept by its hash in a `versions` folder
+  beside the workspace's files, where the file tools cannot reach; a file too large to copy (over 20 MB) is not
+  replaced. What a call removes from the profile, the test results or the open questions is found by the host
+  comparing before and after, so it is recorded whether or not the tool reports it (`src/harness/changes.ts`).
+  Each change is logged as the agent's (`agent.changed`) with what reverses it, and the removal events now name
+  the agent, or MCP, in place of the person. The host adds one line to the reply, whatever the model wrote:
+  "Changed this turn: replaced the file "plan.md". Say "undo" to reverse it." A file name is shown in quotes, which a
+  name cannot hold, and a name with characters that draw nothing is now refused, so the line cannot be made to
+  read as more than it says. "undo", as a whole message, reverses
+  the latest call without a model: the file goes back (only while it is still as the model left it), the removed
+  thing returns as it stood, withdrawn results return with their figures, skipped questions are asked again, and
+  the ideas are looked at again when what is known about the person changed. It works after a restart.
+- **Verified.** Nine new tests in `tests/harness.test.ts`. Seven were run against the commit before, and all
+  seven fail there: six on what that version did, and the one on which messages count as "undo" because the
+  function it reads did not exist. Of the other two, one (a damaged kept copy is written again) tests code that
+  is new in this change, and one (a file name with hidden characters is refused) was not run against the commit
+  before; that version's check has no such rule. The whole suite, 425 tests, passes; the type check is clean. One existing test's stand-in for a session
+  (`tests/mcp.test.ts`) gained the new `as` method the MCP server now calls; what it asserts is unchanged.
+- **Not verified.** No model has been run against it. What it does not cover is in `docs/LIMITATIONS.md`: additions,
+  recorded outcomes, the MCP server, and the `versions` folder never being cleared.
+
 ## 2026-12-12. A figure in a model's reply is traced by kind and sign (repair 10, number checking)
 
 Branch `claude/review-and-refine`, pull request #2.

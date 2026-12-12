@@ -38,8 +38,8 @@ Working rules for whoever picks this up:
     kind; a report from a wrong origin spread widely around the rest), and report the quantiles of the mixture.
     Write the test first; say in the write-up that the benchmark's author knows it plants dressed-up pages; judge
     it by wins said against wins seen (52 against 35 in the usual setting) and by the `hunter-follow` arm.
-    (b) findings that count or go, undo for unasked writes. (Done 12 December 2026: IPv6 forms,
-    `tests/net.test.ts`; number checking with sign and kind, `tests/harness.test.ts`.)
+    (b) findings that count or go. (Done 12 December 2026: IPv6 forms, `tests/net.test.ts`; number checking with
+    sign and kind, and undo for what a model's call replaces or removes, `tests/harness.test.ts`.)
     What follows is the earlier note, kept for its figures. Value-of-information bias, findings that count or go,
     number checking with sign and unit, IPv6 forms, undo for unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
     asked how long a bookkeeping job takes them, though four or five hours would change the verdict

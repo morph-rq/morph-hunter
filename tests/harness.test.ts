@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { Session } from "../src/session/session.ts";
+import { createHash } from "node:crypto";
+import { Session, asksToUndo } from "../src/session/session.ts";
+import { Results } from "../src/pipeline/results.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { EventLog, fixedClock } from "../src/store/log.ts";
 import { DEMO_CORPUS } from "../src/cli/main.ts";
@@ -15,6 +17,7 @@ import { figures, givenExactly, untraced, withoutUntraced, withSigns } from "../
 import { Approvals, APPROVAL_TTL_MS, MAX_APPROVAL_CHARS, TooLongToShow, payloadHash, payloadText } from "../src/harness/approvals.ts";
 import { builtInTools, inside, filesRoot, addressesIn, isKnown, type Tool, type ToolContext } from "../src/harness/tools.ts";
 import { Agent, type AgentEvent } from "../src/harness/agent.ts";
+import { keep, kept } from "../src/harness/changes.ts";
 import type { ApprovalBlock } from "../src/report/blocks.ts";
 
 const SIM = { n: 1200, seed: 5 };
@@ -941,4 +944,216 @@ test("a call whose arguments were not JSON is not run, and the model is told so"
   const turn = await agent.say("good morning to you", (e) => events.push(e));
   assert.equal(turn.text, "I could not look that up.");
   assert.deepEqual(events.filter((e) => e.type === "tool"), [], "no tool ran");
+});
+
+// ---- What a model's tool call changes can be put back -------------------------------------------------------------
+
+const versionId = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
+test("a file a model replaces is kept, the person is told in the same turn, and \"undo\" puts it back", async () => {
+  const dir = tmp();
+  const session = open(dir);
+  const file = path.join(dir, "files", "plan.md");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "My own plan.\n");
+  const model = brain([
+    { calls: [{ name: "write_file", arguments: { path: "plan.md", content: "A tidier plan.\n" } }] },
+    "I have tidied your plan.",
+  ]);
+  const agent = new Agent({ session, provider: model });
+  const turn = await agent.say("Have a look at the plan file for me.");
+  assert.equal(fs.readFileSync(file, "utf8"), "A tidier plan.\n");
+  // The system says what changed, whatever the model's words say.
+  assert.equal(turn.text, "I have tidied your plan.\n\nChanged this turn: replaced the file \"plan.md\". Say \"undo\" to reverse it.");
+  // The log holds what is needed to reverse it, and the earlier text is on disk where the file tools cannot reach.
+  const before = versionId("My own plan.\n"), after = versionId("A tidier plan.\n");
+  const logged = session.log!.replay({ types: ["agent.changed"] });
+  assert.deepEqual(logged.map((e) => [e.actor, e.data]), [["agent", { tool: "write_file", changes: [{ kind: "file", path: "plan.md", before, after }] }]]);
+  assert.equal(fs.readFileSync(path.join(dir, "versions", before), "utf8"), "My own plan.\n");
+  assert.equal((await tool("list_files").run({}, ctxFor(session))).text, "plan.md (15 bytes)");
+  assert.equal((await tool("read_file").run({ path: `../versions/${before}` }, ctxFor(session))).ok, false);
+
+  const asked = model.chats().length;
+  const back = await agent.say("undo");
+  assert.equal(fs.readFileSync(file, "utf8"), "My own plan.\n");
+  assert.equal(back.text, "Put plan.md back as it was before I replaced it.");
+  assert.equal(model.chats().length, asked, "an undo is done by the host, not by a model");
+  assert.deepEqual(session.log!.replay({ types: ["agent.undone"] }).map((e) => [e.actor, (e.data as { of: number }).of]), [["user", logged[0].seq]]);
+  assert.match((await agent.say("undo")).text, /^There is nothing to undo\./);
+  assert.equal(fs.readFileSync(file, "utf8"), "My own plan.\n");
+  session.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("an undo works after a restart, removes a file that was new, and leaves alone a file changed again since", async () => {
+  const dir = tmp();
+  let session = open(dir);
+  const notes = path.join(dir, "files", "notes.txt"), draft = path.join(dir, "files", "draft.txt");
+  fs.mkdirSync(path.dirname(notes), { recursive: true });
+  fs.writeFileSync(notes, "first\n");
+  let agent = new Agent({ session, provider: brain([
+    { calls: [{ name: "write_file", arguments: { path: "notes.txt", content: "second\n" } }, { name: "write_file", arguments: { path: "draft.txt", content: "a draft\n" } }] },
+    "Saved both.",
+  ]) });
+  const turn = await agent.say("Keep a note of that for me.");
+  assert.match(turn.text, /Changed this turn: replaced the file "notes\.txt" and wrote a new file, "draft\.txt"\. Say "undo" to reverse the last of these\.$/);
+  session.close();
+
+  // Another process, later: the journal is read from the log.
+  session = open(dir);
+  agent = new Agent({ session, provider: null });
+  const first = await agent.say("undo that");
+  assert.equal(fs.existsSync(draft), false, "the file that was new is gone again");
+  assert.equal(first.text, "Took away draft.txt, which I had written. There was no file of that name before. One earlier change of mine can be undone the same way.");
+  assert.equal(fs.readFileSync(path.join(dir, "versions", versionId("a draft\n")), "utf8"), "a draft\n", "what was written is kept too");
+  // The person edits the other file by hand before asking for it back. Their edit is not overwritten.
+  fs.writeFileSync(notes, "second, and a line of my own\n");
+  const second = await agent.say("Undo.");
+  assert.equal(fs.readFileSync(notes, "utf8"), "second, and a line of my own\n");
+  assert.equal(second.text, `notes.txt has been changed again since I wrote it, so I left it alone. What it held before my change is kept in this workspace's folder as versions/${versionId("first\n")}.`);
+  assert.match((await agent.say("undo")).text, /^There is nothing to undo\./);
+  session.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a kept copy that was damaged is written again the next time the same content is kept", () => {
+  const dir = tmp();
+  const session = open(dir);
+  const bytes = Buffer.from("first plan\n");
+  const id = keep(session, bytes);
+  assert.equal(id, versionId("first plan\n"));
+  const file = path.join(dir, "versions", id);
+  fs.writeFileSync(file, "cut sh");
+  assert.equal(kept(session, id), null, "a copy that is not what its name says is not handed out");
+  assert.equal(keep(session, bytes), id);
+  assert.deepEqual(kept(session, id), bytes);
+  assert.equal(kept(session, "../files/plan.md"), null, "a name that is not a version id reads nothing");
+});
+
+test("a file name with characters that draw nothing is refused, so a name reads as what it is wherever it is shown", () => {
+  const root = path.join(tmp(), "files");
+  for (const code of [0x200b, 0x202e, 0x2066, 0xfeff, 0xe0041]) {
+    assert.throws(() => inside(root, `plan${String.fromCodePoint(code)}.md`), /characters a file name cannot have/, code.toString(16));
+  }
+  assert.equal(inside(root, "notes/план 2.md"), path.join(root, "notes", "план 2.md"));
+});
+
+test("a file too large to keep a copy of is not replaced", async () => {
+  const dir = tmp();
+  const session = open(dir);
+  const big = path.join(dir, "files", "big.bin");
+  fs.mkdirSync(path.dirname(big), { recursive: true });
+  const fd = fs.openSync(big, "w");
+  fs.ftruncateSync(fd, 20_000_001);
+  fs.closeSync(fd);
+  const r = await tool("write_file").run({ path: "big.bin", content: "small" }, ctxFor(session));
+  assert.equal(r.ok, false);
+  assert.match(r.text, /too large to keep a copy of, so it was not replaced/);
+  assert.equal(fs.statSync(big).size, 20_000_001);
+  session.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("what a model's call removes from what is held is logged as the model's, said to the person, and can be put back", async () => {
+  const dir = tmp();
+  const session = open(dir);
+  const model = brain([
+    { calls: [{ name: "forget", arguments: { what: "camera" } }] },
+    "I have set the camera aside.",
+    { calls: [{ name: "skip_questions", arguments: {} }] },
+    "Noted.",
+  ]);
+  const agent = new Agent({ session, provider: model, reader: false });
+  await agent.say(BOOKKEEPER);
+  const camera = session.store.profile.resources.find((r) => /camera/i.test(r.label))!;
+  assert.ok(camera, "the camera is held");
+
+  const turn = await agent.say("I wonder whether the camera is really worth anything these days.");
+  assert.equal(session.store.profile.resources.some((r) => r.tag === camera.tag), false);
+  assert.ok(turn.text.endsWith(`Changed this turn: removed "${camera.label}" from what I hold about you. Say "undo" to reverse it.`), turn.text);
+  // The log says who removed it. Before, a removal by a model was recorded as the person's.
+  assert.deepEqual(session.log!.replay({ types: ["profile.retract"] }).map((e) => [e.actor, (e.data as { tag: string }).tag]), [["agent", camera.tag]]);
+  assert.deepEqual(session.log!.replay({ types: ["agent.changed"] }).map((e) => e.data), [{ tool: "forget", changes: [{ kind: "profile", tag: camera.tag, label: camera.label }] }]);
+
+  const back = await agent.say("put it back");
+  const again = session.store.profile.resources.find((r) => r.tag === camera.tag)!;
+  assert.deepEqual([again.label, again.status, again.value], [camera.label, camera.status, camera.value]);
+  assert.equal(back.kind, "hunt", "the ideas are looked at again with it");
+  assert.ok(back.took.includes(`Put back: ${camera.label}.`), back.took.join(" | "));
+  assert.equal(session.store.profile.retracted.includes(camera.tag), false);
+
+  // Questions a model skipped for the person are asked again.
+  const asked = session.questions.map((q) => q.id);
+  assert.equal(asked.length, 2, "two questions are open");
+  const skipped = await agent.say("Hmm, let me think about all that for a while.");
+  assert.deepEqual(session.skipped, asked);
+  assert.equal(session.questions.some((q) => asked.includes(q.id)), false);
+  assert.equal(skipped.text, "Noted.\n\nChanged this turn: stopped asking two open questions. Say \"undo\" to reverse it.");
+  assert.deepEqual(session.log!.replay({ types: ["session.declined"] }).map((e) => e.actor), ["agent", "agent"]);
+  const reasked = await agent.say("undo");
+  assert.ok(reasked.took.includes("I will ask those questions again."));
+  assert.deepEqual(session.questions.map((q) => q.id), asked);
+  assert.deepEqual(session.skipped, []);
+  session.close();
+
+  // The removals and what put them back survive a restart.
+  const reopened = open(dir);
+  assert.ok(reopened.store.profile.resources.some((r) => r.tag === camera.tag));
+  assert.deepEqual(reopened.skipped, []);
+  reopened.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("test results a call took back are put back with their figures, also after a restart", () => {
+  const dir = tmp();
+  const file = path.join(dir, "events.jsonl");
+  let log = new EventLog(file, fixedClock(START));
+  let results = new Results(log);
+  results.add("k1", { kind: "binomial", successes: 4, trials: 30 }, "first thirty");
+  results.add("k1", { kind: "binomial", successes: 6, trials: 30 }, "thirty more");
+  results.add("k2", { kind: "binomial", successes: 1, trials: 10 }, "other");
+  assert.equal(results.restore("k1"), 0, "nothing was taken back yet");
+  assert.equal(results.withdraw("k1", "agent"), 2);
+  assert.deepEqual(results.get("k1"), []);
+  assert.deepEqual(log.replay({ types: ["test.withdrawn"] }).map((e) => e.actor), ["agent"]);
+  log.close();
+  // Read again from the log: what was taken back is still known, and comes back in the order it was reported.
+  log = new EventLog(file, fixedClock("2026-12-12T09:00:00.000Z"));
+  results = new Results(log);
+  assert.deepEqual(results.get("k1"), []);
+  assert.equal(results.restore("k1"), 2);
+  assert.deepEqual(results.get("k1").map((r) => [r.id, r.note]), [["t_1", "first thirty"], ["t_2", "thirty more"]]);
+  assert.equal(results.restore("k1"), 0, "it is put back once");
+  log.close();
+  log = new EventLog(file);
+  assert.deepEqual(new Results(log).all().map((r) => r.id).sort(), ["t_1", "t_2", "t_3"]);
+  log.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("\"undo\" is an order only as a whole message; a sentence that holds the word is not", () => {
+  for (const yes of ["undo", "Undo.", "undo that", "please undo it", "undo the last change", "undo what you just did", "Put it back", "put that back please", "undo your last change!"]) assert.equal(asksToUndo(yes), true, yes);
+  for (const no of ["undo the test on 2", "I want to undo my lease", "can I undo a sale on eBay?", "put the camera back on the list", "undoing it would cost £200", "do not undo that yet, what did you change?", ""]) assert.equal(asksToUndo(no), false, no);
+});
+
+test("when the model fails after its tool changed a file, the person is still told what changed", async () => {
+  const dir = tmp();
+  const session = open(dir);
+  let n = 0;
+  const failing: ModelProvider = {
+    id: "failing", model: "m", local: true,
+    async *chat(): AsyncGenerator<ChatChunk> {
+      if (n++ > 0) throw new ModelError("unavailable", "gone");
+      yield { type: "tool_call", call: { id: "c1", name: "write_file", arguments: { path: "a.txt", content: "x\n" } } };
+      yield { type: "done", stop: "tool_calls" };
+    },
+  };
+  const agent = new Agent({ session, provider: failing, reader: false });
+  const turn = await agent.say("Could you jot that down somewhere?");
+  assert.equal(fs.readFileSync(path.join(dir, "files", "a.txt"), "utf8"), "x\n");
+  assert.ok(turn.text.endsWith("Changed this turn: wrote a new file, \"a.txt\". Say \"undo\" to reverse it."), turn.text);
+  await agent.say("undo");
+  assert.equal(fs.existsSync(path.join(dir, "files", "a.txt")), false);
+  session.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

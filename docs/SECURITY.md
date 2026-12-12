@@ -2,8 +2,8 @@
 
 The decisions are in `docs/adr/0009-security-invariants.md`. This file is the working checklist and the threat notes.
 
-**Open faults (11 December 2026, `docs/CRITIQUE.md` section 4).** A model's unasked write to a workspace file cannot be undone from the log.
-This note is removed, line by line, as each is fixed with a test.
+**Open faults (11 December 2026, `docs/CRITIQUE.md` section 4).** None of the faults listed there is open. What
+the fixes still leave out is in `docs/LIMITATIONS.md`.
 
 Fixed since: the approval card showed a shortened request (invariants 2 and 11). A request is now shown whole or is
 not asked at all (11 December 2026). Invariant 9 classed IPv6 forms that carry a private IPv4 address as public
@@ -12,7 +12,10 @@ carries, and the forms that carry none a public host could answer at are refused
 passed a figure that matched any number a tool returned, whatever its sign or kind. A figure is now traced only to
 a figure of its kind (an amount, a percentage, a length of time, a bare number) and with its sign, and a number
 written in words is checked like one in digits (12 December 2026). It is still a check of figures, not of
-meaning: see `docs/LIMITATIONS.md`.
+meaning: see `docs/LIMITATIONS.md`. A model could replace a workspace file or remove something held about the
+person without asking, and the log kept only the tool's name, with the removal recorded as the person's own. What
+such a call removes or replaces is now written down with what puts it back, the person is told by the host in the
+same turn, and "undo" reverses it (invariant 14, 12 December 2026).
 
 ## Invariants (enforced in code; the test that holds each is named)
 
@@ -31,6 +34,7 @@ meaning: see `docs/LIMITATIONS.md`.
 | 11 | A tool server the person connected gets a short list of system variables and what the person wrote for it, nothing else. Each of its calls asks first, with the request shown, unless the person marked the server as trusted for tools it declares read-only | `src/mcp/client.ts` | `mcp` |
 | 12 | The MCP server offers only what the conversation already does by fixed rules: no model, no fetch, no tool with an outside effect | `src/mcp/server.ts` | `mcp` |
 | 13 | The web source reads only pages a search returned, follows no link inside a page, keeps to each site's robots rules, pauses between requests to one site, and says what it is in its User-Agent | `src/net/web-source.ts` | `web-source`, `net` |
+| 14 | What a tool call run for a model replaces or removes inside the workspace can be put back. A file is not replaced without a copy of what was there, kept outside the folder the file tools reach. What goes from the profile, the test results or the open questions is found by comparing before and after the call, so a tool need not report it. Each change is logged as the agent's with what reverses it, the host tells the person in the same turn whatever the model's words say, and "undo" reverses the latest without a model. A file changed again since is left alone | `src/harness/changes.ts`, `src/harness/agent.ts`, `src/harness/tools.ts` | `harness` |
 
 No tool in this version spends, pays, trades, posts, sends a message or signs anything. `http_request` is the one
 built-in tool with an outside effect, and it asks each time.

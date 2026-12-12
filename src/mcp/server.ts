@@ -453,7 +453,8 @@ export class McpServer {
     if (errors.length > 0) return failed(`The arguments do not fit: ${errors.slice(0, 4).join("; ")}.`);
     let result: ToolAnswer;
     try {
-      const out = await tool.run(args, this.session);
+      // What an outside agent removes through this server is logged as removed through it, not as the person's own act.
+      const out = await this.session.as("mcp", () => tool.run(args, this.session));
       result = { content: [{ type: "text", text: out.text }], ...(out.structured ? { structuredContent: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}) };
     } catch (e) {
       if (e instanceof Mistake) result = failed(e.message);

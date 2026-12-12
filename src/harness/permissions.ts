@@ -7,7 +7,11 @@
 export type Effect =
   /** Reads, calculations and searches. Nothing changes anywhere. */
   | "read"
-  /** Changes inside this workspace only: its own records and files. Can be undone from the log. */
+  /**
+   * Changes inside this workspace only: its own records and files. What such a call removes or replaces is written
+   * down with what is needed to put it back (`changes.ts`), the person is told in the same turn, and "undo" reverses
+   * it. What it adds is read from the person's own quoted words.
+   */
   | "write-local"
   /** Anything another person or system sees: a message, a post, a request that changes something elsewhere. */
   | "external"

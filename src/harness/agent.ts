@@ -22,13 +22,14 @@ import { plain } from "../research/text.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { ApprovalBlock, Block } from "../report/blocks.ts";
 import { VERDICT_LABEL } from "../report/report.ts";
-import { count } from "../report/format.ts";
+import { capital, count } from "../report/format.ts";
 import { canonical, type Found } from "../profile/extract.ts";
 import type { Resource, ResourceKind } from "../profile/types.ts";
 import { Approvals, MAX_APPROVAL_CHARS, TooLongToShow, type Approval } from "./approvals.ts";
 import { policy, type Policy } from "./permissions.ts";
 import { untraced, withoutUntraced, withSigns, type Figure } from "./grounding.ts";
-import { addressesIn, builtInTools, isKnown, type Tool, type ToolContext, type ToolResult } from "./tools.ts";
+import { held, lost, notice, type Change } from "./changes.ts";
+import { addressesIn, builtInTools, isKnown, restoreFile, type Tool, type ToolContext, type ToolResult } from "./tools.ts";
 
 export type AgentEvent =
   | { type: "step"; step: Step }
@@ -139,6 +140,10 @@ export class Agent {
   /** The conversation as the model is shown it. Outside text never goes in. */
   private readonly tail: { role: "user" | "assistant"; text: string }[] = [];
   private readonly known = new Set<string>();
+  /** What tool calls changed or removed, oldest first, each with what is needed to put it back. */
+  private readonly journal: { id: number; tool: string; changes: Change[]; undone: boolean }[] = [];
+  /** Changes made in the turn that is running, not yet told to the person. */
+  private fresh: Change[] = [];
 
   constructor(options: AgentOptions) {
     this.session = options.session;
@@ -157,6 +162,11 @@ export class Agent {
       this.tail.push({ role: m.role, text: m.text });
       if (m.role === "user") for (const a of addressesIn(m.text)) this.known.add(a);
     }
+    for (const e of this.session.log?.replay({ types: ["agent.changed", "agent.undone"] }) ?? []) {
+      const d = e.data as { tool?: string; changes?: Change[]; of?: number };
+      if (e.type === "agent.changed") this.journal.push({ id: e.seq, tool: d.tool ?? "", changes: d.changes ?? [], undone: false });
+      else for (const j of this.journal) if (j.id === d.of) j.undone = true;
+    }
   }
 
   private audit(type: string, data: unknown): void { this.session.log?.append(type, data, "agent"); }
@@ -174,12 +184,15 @@ export class Agent {
     this.tail.push({ role: "user", text });
     for (const a of addressesIn(text)) this.known.add(a);
     const onStep = (step: Step): void => on?.({ type: "step", step });
-    const turn = this.provider
-      ? await this.session.say(text, onStep, {
-          ...(this.reader ? { read: (rest: string, found: Resource[]) => this.read(rest, found, on) } : {}),
-          otherwise: (rest: string) => this.converse(rest, on),
-        })
-      : await this.session.say(text, onStep);
+    let turn = await this.session.say(text, onStep, {
+      undo: () => this.undo(onStep),
+      ...(this.provider && this.reader ? { read: (rest: string, found: Resource[]) => this.read(rest, found, on) } : {}),
+      ...(this.provider ? { otherwise: (rest: string) => this.converse(rest, on) } : {}),
+    });
+    // A model that failed after its tools had changed something leaves the reply to the fixed reading, which knows
+    // nothing of it. The person is told all the same.
+    const untold = this.told();
+    if (untold) turn = { ...turn, text: `${turn.text}\n\n${untold}`, markdown: `${turn.markdown.trimEnd()}\n\n${untold}\n` };
     this.tail.push({ role: "assistant", text: turn.text });
     return turn;
   }
@@ -249,13 +262,74 @@ export class Agent {
     }
     on?.({ type: "tool", name, status: "running" });
     try {
-      const result = await tool.run(args, ctx);
+      const result = await this.run(tool, args, ctx);
       on?.({ type: "tool", name, status: result.ok === false ? "failed" : "done" });
       return result;
     } catch (e) {
       on?.({ type: "tool", name, status: "failed" });
       return { text: `The tool failed: ${(e as Error).message.slice(0, 200)}`, ok: false };
     }
+  }
+
+  /**
+   * Run a tool and write down what it changed or removed. What went from the session is found by looking before and
+   * after, so it is recorded whether or not the tool reports it, and also when the tool fails half way.
+   */
+  private async run(tool: Tool, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+    const before = held(this.session);
+    let result: ToolResult | undefined;
+    try {
+      result = await this.session.as("agent", () => tool.run(args, ctx));
+      return result;
+    } finally {
+      const changes = [...(result?.changed ?? []), ...lost(before, this.session)];
+      if (changes.length) {
+        const e = this.session.log?.append("agent.changed", { tool: tool.name, changes }, "agent");
+        this.journal.push({ id: e?.seq ?? -(this.journal.length + 1), tool: tool.name, changes, undone: false });
+        this.fresh.push(...changes);
+      }
+    }
+  }
+
+  /** The line that tells the person what this turn changed. Said once. */
+  private told(): string {
+    const line = notice(this.fresh);
+    this.fresh = [];
+    return line;
+  }
+
+  /** Put back what the latest tool call changed or removed. Null when there is nothing to put back. */
+  private async undo(onStep?: (step: Step) => void): Promise<Turn | null> {
+    const entry = [...this.journal].reverse().find((j) => !j.undone);
+    if (!entry) return null;
+    const lines: string[] = [];
+    let done = 0, looked = false;
+    for (const c of [...entry.changes].reverse()) {
+      if (c.kind === "file") {
+        const r = restoreFile(this.session, c);
+        if (r.done) done++;
+        lines.push(r.text);
+      } else if (c.kind === "profile") {
+        const back = this.session.store.restore(c.tag);
+        if (back) { done++; looked = true; }
+        lines.push(back ? `Put back: ${c.label}.` : `"${c.label}" is already back, so I left it as it is.`);
+      } else if (c.kind === "tests") {
+        const n = this.session.results.restore(c.key);
+        if (n) { done++; looked = true; }
+        lines.push(n ? `Put back ${n === 1 ? "the test result" : `the ${count(n)} test results`} that had been taken back.` : "The test results that were taken back are already back.");
+      } else {
+        const n = this.session.askAgain(c.ids);
+        if (n) { done++; looked = true; }
+        lines.push(n ? (n === 1 ? "I will ask that question again." : "I will ask those questions again.") : "Those questions are already open again.");
+      }
+    }
+    entry.undone = true;
+    this.session.log?.append("agent.undone", { of: entry.id, tool: entry.tool, done, of_changes: entry.changes.length }, "user");
+    const more = this.journal.filter((j) => !j.undone).length;
+    if (more) lines.push(`${capital(count(more))} earlier change${more === 1 ? "" : "s"} of mine can be undone the same way.`);
+    // What is known about the person changed, so the ideas are looked at again with it.
+    if (looked && this.session.store.profile.resources.length > 0) return this.session.hunt(onStep, { took: lines });
+    return this.session.reply("chat", lines.join(" "));
   }
 
   /** The model's turn at a message the fixed reading could do nothing with. Null hands the message back. */
@@ -291,7 +365,7 @@ export class Agent {
           if ("waiting" in result) {
             // The turn ends here. Nothing happens until the person answers, and then the host does it.
             this.audit("agent.turn", { steps: steps + 1, usage, waiting: result.waiting.id });
-            return this.session.reply("chat", `This needs your yes before anything happens. ${result.waiting.summary}`, [approvalBlock(result.waiting)]);
+            return this.session.reply("chat", [`This needs your yes before anything happens. ${result.waiting.summary}`, this.told()].filter(Boolean).join("\n\n"), [approvalBlock(result.waiting)]);
           }
           messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: result.outside ? wrap(clip(result.text, 8000)) : clip(result.text, 8000) });
           given.push(result.text);
@@ -304,7 +378,7 @@ export class Agent {
       return null;
     }
     this.audit("agent.turn", { steps, usage, exhausted: true });
-    return this.session.reply("chat", blocks.length ? "I did not reach an answer in the steps I allow myself for one message. What I found on the way is below." : "I did not reach an answer in the steps I allow myself for one message. Tell me what to look at and I will try again.", blocks);
+    return this.session.reply("chat", [blocks.length ? "I did not reach an answer in the steps I allow myself for one message. What I found on the way is below." : "I did not reach an answer in the steps I allow myself for one message. Tell me what to look at and I will try again.", this.told()].filter(Boolean).join("\n\n"), blocks);
   }
 
   /** Check the model's words against what it was given, then record the reply. */
@@ -338,6 +412,9 @@ export class Agent {
     let addresses = 0;
     for (const a of new Set(addressesIn(reply))) if (!isKnown(this.known, a)) { reply = reply.split(a).join("[an address I was not given]"); addresses++; }
     if (!reply) reply = blocks.length ? "Here is what I found." : "I have nothing to add to that.";
+    // What the tools changed is said by the system, whatever the model's words say or leave out.
+    const changed = this.told();
+    if (changed) reply += `\n\n${changed}`;
     this.audit("agent.turn", { ...stats, rewrote, removed, ...(borrowed.length ? { borrowed: borrowed.length } : {}), ...(addresses ? { addresses } : {}) });
     return this.session.reply("chat", reply, blocks);
   }
@@ -357,11 +434,11 @@ export class Agent {
         this.approvals.use(a.id, a.tool, a.arguments);
         on?.({ type: "tool", name: tool.name, status: "running" });
         let result: ToolResult;
-        try { result = await tool.run(a.arguments, this.context("", [], [], on)); } catch (e) { result = { text: `It failed: ${(e as Error).message.slice(0, 200)}`, ok: false }; }
+        try { result = await this.run(tool, a.arguments, this.context("", [], [], on)); } catch (e) { result = { text: `It failed: ${(e as Error).message.slice(0, 200)}`, ok: false }; }
         const ok = result.ok !== false;
         on?.({ type: "tool", name: tool.name, status: ok ? "done" : "failed" });
         this.audit("agent.acted", { approval: a.id, tool: tool.name, ok });
-        turn = this.session.reply("chat", ok ? "Done, as you approved. What came back is below." : "You approved it, but it did not go through. What came back is below.",
+        turn = this.session.reply("chat", [ok ? "Done, as you approved. What came back is below." : "You approved it, but it did not go through. What came back is below.", this.told()].filter(Boolean).join("\n\n"),
           [approvalBlock(a, { ok, answer: clip(clean(result.text), 3000) }), ...(result.blocks ?? [])]);
       }
     }

@@ -48,6 +48,9 @@ events. Two consequences:
 - **Point-in-time replay.** `replay({ asOf })` rebuilds exactly what was known at a moment. Forecast scoring and
   benchmarks use it, so later knowledge cannot leak into an earlier decision.
 - **Audit and rollback.** Nothing is overwritten. A retraction is an event. The chain detects edits.
+  A workspace file is the one thing that is overwritten, so a tool run for a model keeps a copy of what it
+  replaces (`versions/`, by hash), and whatever such a run removes or replaces is logged as the agent's with what
+  puts it back; "undo" reverses the latest (`src/harness/changes.ts`).
 
 ## 3. Kernel modules
 

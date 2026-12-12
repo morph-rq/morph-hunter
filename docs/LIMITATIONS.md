@@ -116,6 +116,17 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   within a few words of the figure, read from a fixed English list; a sentence that puts the word further away is
   sent back to the model, and cut if it comes back the same. Fractions and multiples in words ("half", "a third",
   "double") and dates are not checked. No model has been run against it: the tests use scripted replies.
+- **"Undo" covers what a model's tool call replaced or removed, and not everything.** A replaced or new workspace
+  file, something removed from what is held about the person, test results taken back and questions skipped can
+  each be put back, one call at a time, newest first. What a call adds is not in it: an answer or a test result
+  read from the person's own quoted words is taken back by name ("forget …", "forget the test on 2"), and an
+  outcome recorded for a forecast cannot be taken back at all. A file changed again after the model wrote it is
+  left alone, and the person is told where the earlier version is kept; kept versions are never cleared, so the
+  `versions` folder only grows. A tool somebody adds has to report the files it writes for them to be covered;
+  what it removes from the session is found without its help. Through the MCP server there is no "undo": what an
+  outside agent removes there is logged as removed through MCP and comes back only by being said or reported
+  again, and questions skipped there are not asked again. No model has been run against any of this: the tests
+  use scripted calls.
 - **An IPv6 address that carries an IPv4 address is judged by the address it carries,** by a table written from
   the registries (mapped, translated, IPv4-compatible, 6to4, the NAT64 well-known prefix; Teredo and the other
   protocol assignments are refused whole). A network's own NAT64 prefix, or any other local way of wrapping an

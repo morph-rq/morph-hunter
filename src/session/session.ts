@@ -60,6 +60,8 @@ export type SayHooks = {
   read?: (text: string, found: Resource[]) => Promise<Found[]>;
   /** Called with a message the fixed reading can do nothing with. Its turn is the reply; null falls back. */
   otherwise?: (text: string) => Promise<Turn | null>;
+  /** Called when the person says "undo". Its turn says what was put back; null when there was nothing to put back. */
+  undo?: () => Promise<Turn | null>;
 };
 
 export type Reading = { value: number; percent: boolean; money: boolean; at: number; /** "hour" in "4 an hour". */ per?: string };
@@ -75,6 +77,7 @@ const HELP = [
   "- \"skip\" to leave a question unanswered",
   "- \"test result: 4 of 30\" when you have run a test I suggested, or \"test result: £38\" for a figure you read off",
   "- \"forget the test on 2\" to take a result back",
+  "- \"undo\" to put back the last thing I changed or removed myself",
   "- \"what did you predict\" to see the forecasts I wrote down and how they turned out",
 ].join("\n");
 
@@ -185,6 +188,11 @@ export function reportIn(words: string): TestReport | null {
   return others.length <= 5 ? { reading: read[0].percent ? read[0].value / 100 : read[0].value } : null;
 }
 
+/** "undo", "undo that", "put it back": the whole message and nothing else. */
+export function asksToUndo(message: string): boolean {
+  return /^(?:please\s+)?(?:undo(?:\s+(?:that|it|this|the\s+last\s+(?:change|one|thing)|your\s+last\s+change|what\s+you\s+(?:just\s+)?did))?|put\s+(?:it|that|them)\s+back)(?:\s+please)?\s*[.!]?$/i.test(message.trim());
+}
+
 /** "forget the test on 2", "take back the test result". The idea's number, or null when none was given. */
 export function asksToWithdrawTest(message: string): { which: number | null } | null {
   const m = /^(?:forget|remove|drop|delete|undo|take back|withdraw)\s+(?:the|my|that)\s+(?:test|trial)(?:\s+results?)?(?:\s+(?:on|for|of)\s+(?:idea\s+|number\s+|#)?(\d{1,2}))?\s*\.?$/i.exec(message.trim());
@@ -236,6 +244,8 @@ export class Session {
   private pending: Question[] = [];
   private declined: string[] = [];
   private muted = 0;
+  /** Who is acting now: the person, unless a tool is run for a model. The log says who removed what. */
+  private by = "user";
   private readonly options: SessionOptions;
   private readonly clock: Clock;
 
@@ -253,6 +263,7 @@ export class Session {
       const d = e.data as { questions?: Question[]; id?: string };
       if (e.type === "session.asked") this.pending = d.questions ?? [];
       else if (e.type === "session.declined" && d.id) this.declined.push(d.id);
+      else if (e.type === "session.asked_again" && d.id) this.declined = this.declined.filter((id) => id !== d.id);
     }
   }
 
@@ -268,6 +279,24 @@ export class Session {
   async quietly<T>(fn: () => Promise<T> | T): Promise<T> {
     this.muted++;
     try { return await fn(); } finally { this.muted--; }
+  }
+
+  /** Run operations for someone other than the person, such as "agent", so that the log names who removed what. */
+  async as<T>(actor: string, fn: () => Promise<T> | T): Promise<T> {
+    const was = this.by;
+    this.by = actor;
+    try { return await fn(); } finally { this.by = was; }
+  }
+
+  /** The questions that are not asked again because they were skipped. */
+  get skipped(): string[] { return [...this.declined]; }
+
+  /** Ask skipped questions again. Returns how many of them had been skipped. */
+  askAgain(ids: string[], actor = "user"): number {
+    const back = ids.filter((id) => this.declined.includes(id));
+    for (const id of back) this.record("session.asked_again", { id }, actor);
+    this.declined = this.declined.filter((id) => !back.includes(id));
+    return back.length;
   }
 
   /** Earlier messages, oldest first, for a client that opens the conversation again. */
@@ -338,6 +367,8 @@ export class Session {
     if ((back || report) && !this.last && this.store.profile.resources.length > 0) await this.quietly(() => this.hunt());
     if (back && this.last) return this.untested(back.which, onStep);
     if (report && this.last) return this.tested(report.which, report.report, onStep);
+
+    if (asksToUndo(text)) return (await hooks.undo?.()) ?? this.turn("noted", "There is nothing to undo. To take back something you told me, say \"forget\" and its name.");
 
     const gone = asksToForget(text);
     if (gone !== null) return this.forget(gone, onStep);
@@ -456,7 +487,7 @@ export class Session {
     if (hit.length === 0) {
       return this.turn("forgot", `I hold nothing that matches "${what.trim()}". What I hold: ${list(this.store.profile.resources.map((r) => r.label)) || "nothing"}.`);
     }
-    for (const r of hit) this.store.retract(r.tag);
+    for (const r of hit) this.store.retract(r.tag, this.by);
     const took = [`Removed: ${list(hit.map((r) => r.label))}. I will not bring ${hit.length === 1 ? "it" : "them"} back from what you said earlier.`];
     if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
     return this.hunt(onStep, { took });
@@ -645,7 +676,7 @@ export class Session {
       : this.ideaOf(which);
     if (!a) return this.turn("noted", withResult.length === 0 ? "No test result is held." : `Which idea's test result?\n${withResult.map((x) => `${r.assessments.indexOf(x) + 1}. ${x.genome.title}`).join("\n")}`);
     let gone = 0;
-    for (const t of a.tested) gone += this.results.withdraw(answerKey(a.genome, t.quantity));
+    for (const t of a.tested) gone += this.results.withdraw(answerKey(a.genome, t.quantity), this.by);
     if (gone === 0) return this.turn("noted", `No test result is held for "${a.genome.title}".`);
     if (!this.muted) this.record("session.message", { role: "user", text: `Forget the test on "${a.genome.title}".` }, "user");
     return this.hunt(onStep, { took: [`Took back ${gone === 1 ? "the test result" : `${gone} test results`} for "${a.genome.title}". The estimate is as it was before.`] });
@@ -666,7 +697,7 @@ export class Session {
     const r = this.store.profile.resources.find((x) => x.tag === tag);
     if (!r) return this.turn("noted", "I do not hold that any more.");
     if (!this.muted) this.record("session.message", { role: "user", text: `Forget ${r.label}.` }, "user");
-    this.store.retract(tag);
+    this.store.retract(tag, this.by);
     const took = [`Removed: ${r.label}. I will not bring it back from what you said earlier.`];
     if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
     return this.hunt(onStep, { took });
@@ -674,7 +705,7 @@ export class Session {
 
   /** Leave the open questions unanswered. They are not asked again. */
   async skip(onStep?: (step: Step) => void): Promise<Turn> {
-    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, "user"); }
+    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, this.by); }
     const n = this.pending.length;
     this.pending = [];
     return this.hunt(onStep, { took: n === 0 ? [] : [n === 1 ? "I will not ask that again." : "I will not ask those again."] });

@@ -11,12 +11,15 @@ export type RecordedResult = { id: string; key: string; result: TestResult; expe
 export class Results {
   private readonly log: EventLog | null;
   private readonly byKey = new Map<string, RecordedResult[]>();
+  /** What was last taken back for each input, so that taking it back can be undone. */
+  private readonly gone = new Map<string, RecordedResult[]>();
   private count = 0;
 
   constructor(log: EventLog | null = null) {
     this.log = log;
-    for (const e of log?.replay({ types: ["test.result", "test.withdrawn"] }) ?? []) {
-      if (e.type === "test.withdrawn") { this.byKey.delete((e.data as { key: string }).key); continue; }
+    for (const e of log?.replay({ types: ["test.result", "test.withdrawn", "test.restored"] }) ?? []) {
+      if (e.type === "test.withdrawn") { this.drop((e.data as { key: string }).key); continue; }
+      if (e.type === "test.restored") { this.bringBack((e.data as { key: string }).key); continue; }
       const r = e.data as Omit<RecordedResult, "at">;
       this.keep({ ...r, at: e.at });
     }
@@ -39,13 +42,31 @@ export class Results {
     return recorded;
   }
 
-  /** Take back every result for one input, for a figure that was reported wrongly. Returns how many went. */
-  withdraw(key: string): number {
-    const had = this.byKey.get(key)?.length ?? 0;
-    if (had === 0) return 0;
-    this.log?.append("test.withdrawn", { key }, "user");
+  private drop(key: string): number {
+    const had = this.byKey.get(key) ?? [];
+    if (had.length) this.gone.set(key, had);
     this.byKey.delete(key);
-    return had;
+    return had.length;
+  }
+  private bringBack(key: string): number {
+    const back = this.gone.get(key) ?? [];
+    if (back.length) this.byKey.set(key, [...back, ...(this.byKey.get(key) ?? [])]);
+    this.gone.delete(key);
+    return back.length;
+  }
+
+  /** Take back every result for one input, for a figure that was reported wrongly. Returns how many went. */
+  withdraw(key: string, actor = "user"): number {
+    if ((this.byKey.get(key)?.length ?? 0) === 0) return 0;
+    this.log?.append("test.withdrawn", { key }, actor);
+    return this.drop(key);
+  }
+
+  /** Put back the results last taken back for one input. Returns how many came back. */
+  restore(key: string, actor = "user"): number {
+    if ((this.gone.get(key)?.length ?? 0) === 0) return 0;
+    this.log?.append("test.restored", { key }, actor);
+    return this.bringBack(key);
   }
 
   get(key: string): RecordedResult[] { return this.byKey.get(key) ?? []; }

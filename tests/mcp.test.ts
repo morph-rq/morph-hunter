@@ -482,6 +482,7 @@ function slowSession(order: string[]): Session {
   const fake = {
     questions: [],
     log: null,
+    as: async <T>(_actor: string, fn: () => Promise<T> | T): Promise<T> => fn(),
     say: async (message: string) => {
       assert.equal(running, 0, "one call at a time");
       running++;
