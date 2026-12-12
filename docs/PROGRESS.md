@@ -3,6 +3,13 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Pull requests 2 and 3 merged into `main`
+
+On the owner's word ("Merge both"). Pull request 3 went into the branch of pull request 2, the joined code passed
+its checks on Linux and Windows under Node 22 and 24, and pull request 2 then went into `main`. `main` holds
+exactly the tree those checks ran on, and its own run of the checks passed too. Work carries on from `main` on
+new branches.
+
 ## 2026-12-12. A command to check your own language model, and a guard on the test count
 
 Branch `claude/check-model`, stacked on pull request #2.

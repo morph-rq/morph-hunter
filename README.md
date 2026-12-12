@@ -4,9 +4,9 @@ An agent for finding, checking and acting on economic opportunities, built on a 
 starts from what a person actually has, treats every opportunity as a model that can be run, does its arithmetic and
 its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
-**Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
-person's words to a checked report runs end to end, with 461 tests on the newest branch (349 on `main`) and a
-benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
+**Status (12 December 2026): everything built so far is on `main`**, the first version, the repairs from its
+critique and the command that checks a language model. The path from a person's words to a checked report runs end
+to end, with 461 tests and a benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
 outcome; `hunter check-model` (below) is there for you to put your own model through what the system needs of
 one. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
 three; a run on fresh generated worlds after the repairs found it ahead of that rule in all three when the tests
