@@ -9,7 +9,11 @@ Working rules for whoever picks this up:
   takes a range of seeds that was never run before (`--from <first seed>`), and says which in `docs/EXPERIMENTS.md`.
 - Never weaken a test or the benchmark to make a number look better. A result that goes against the system is
   recorded as it came out.
-- `npm test` prints only dots: read the exit code, or use `npm run test:verbose`.
+- `npm test` prints only dots: read the exit code, or use `npm run test:verbose`. Before a push run
+  `npm run test:counted`, which CI runs: it also fails when fewer tests were reported than are declared. A test
+  that replaces `process.stdout.write` hides the tests of its file that ran before it, and the plain run still
+  ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
+  a function to print with, so that a test never has to take the process's output.
 
 ## Now: the order of repair from the critique
 
@@ -71,14 +75,15 @@ seeds; most of the predictions were wrong. In this order:
    system is ahead of the plain rule without tests in all three settings; nearly all of that is the tests; at
    its first verdict alone it is not better than the plain rule. That block is used. **The next fresh block
    starts at seed 30,001** and is for the next set of repairs, once.
-1a. **What C1 points to, ahead of more tuning of the decision rule:** (i) the first verdict. Where the system
+
+   **What C1 points to, ahead of more tuning of the decision rule:** (i) the first verdict. Where the system
    says "test first" and the person runs nothing, it earns nothing; a go-ahead on the smallest setting beside
    the test, where the first stage is cheap and can be undone, is the candidate ("Go ahead small, and run this
    test to grow", below), and it needs the benchmark to score a test run beside a go-ahead. (ii) Learning from
    outcomes in the harsh setting: a benchmark arm in which outcomes of earlier worlds in the same market come
    back before the next hunt, to see whether forecasts stop being too hopeful. (iii) The parts of the brief not
    built (`docs/CRITIQUE.md` section 6), which no benchmark number will supply: a real model, real search, real
-   outcomes.
+   outcomes. For the model, `hunter check-model` is built (item 7 below) and the next step is the owner's.
 2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
    answer to price in the templates (a price well above the market's with as many clients as at the market's
    price is not a real possibility), or let doubt about a source add to the reasons for checking and never to
@@ -190,8 +195,12 @@ development 1 to 150, held-out 10,001 to 10,300. The next confirmation run start
 
 ## Next: make it true outside the tests
 
-7. Run the roles against a real model, local and hosted, and record schema validity, repairs and benchmark results per
-   model. Needs the owner to name an endpoint (and accept its cost, if any).
+7. **The owner's step, and the cheapest real check there is:** run `hunter check-model` against your own model
+   (README, "Optional: a language model") and keep the file `--out` writes; it holds no key and no address. The
+   command is built and tested against scripted models and a stand-in server (`tests/check-model.test.ts`). No
+   real model has been put through it. What it reports decides what to repair first in the providers and the
+   prompts. After that: run the roles against a real model, local and hosted, and record schema validity, repairs
+   and benchmark results per model. Needs the owner to name an endpoint (and accept its cost, if any).
 8. Run the web source against a real search service. Needs a SearXNG address or a Brave key from the owner. Real
    SearXNG and Brave response formats are unverified.
 9. Open the workspace page in a real browser and walk it. Needs the owner's yes to install a headless browser on the

@@ -98,6 +98,10 @@ export class AnthropicProvider implements ModelProvider {
     return this.transport.retrying(request.signal, () => this.once(request));
   }
 
+  adapted(): string[] {
+    return this.temperature ? [] : ["it takes no temperature for this model, so none is sent"];
+  }
+
   /**
    * One answer. Newer models refuse a temperature, and the refusal is an ordinary "bad request". So a refused
    * request that carried one is sent once more without it, and if that works the temperature is left out from then on.
