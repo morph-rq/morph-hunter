@@ -197,7 +197,9 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
       : BASIS_LABEL[basis];
     // A person's own result is named with the figure it gave. One too small to count as a measurement is named as that.
     const own = q.tested ? testWords(q.tested, (v) => showValue(v, unit, cur, true)) : "";
-    const basisLabel = !q.tested ? stated
+    // A usual range that earlier results moved is said to have been moved, and which way.
+    const taught = q.learned ? `; what is typical was set ${q.learned.shift < 0 ? "lower" : "higher"} after ${q.learned.results} earlier results of your own` : "";
+    const basisLabel = !q.tested ? stated + taught
       : basis === "tested" ? `your own test (${own}), weighed with what was known before`
       : `${stated}, moved by your test so far (${own}${q.tested.plannedTrials !== undefined ? `; the test as planned is ${q.tested.plannedTrials}` : ""})`;
     // A figure only a seller gave is shown with the page it came from, apart from what the estimate rests on.

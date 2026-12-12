@@ -83,6 +83,8 @@ export type Quantity = {
   note?: string;
   /** Set when the person has reported results of their own test of this input. */
   tested?: TestedSummary;
+  /** Set when earlier results moved the usual range this input starts from (src/learn/experience.ts). */
+  learned?: { shift: number; results: number };
 };
 
 /** A choice the person controls, as opposed to something uncertain: scale, price point, how hard to push. */

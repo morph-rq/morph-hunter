@@ -34,6 +34,7 @@ const USAGE = `Morph Hunter
   hunter hunt "<about you>" [options] one message in, one report out
   hunter forecasts [options]          what it predicted, and how that turned out
   hunter resolve <id> <yes|no|number> record what happened to a forecast
+  hunter lessons [options]            what the outcomes and your own tests have taught it
   hunter verify-log [options]         check that the workspace's history has not been altered
   hunter serve [options]              the workspace in a browser, on this machine only
   hunter mcp [options]                serve the kernel's tools to another agent over stdio
@@ -46,6 +47,7 @@ Options
   --corpus <dir>       a folder of documents to search instead of the web
   --demo               use the synthetic corpus shipped with the repository
   --memory             keep nothing on disk
+  --no-learn           start every estimate from what is usual, whatever earlier results of yours say
   --port <n>           (serve) the port on this machine (default 4319; 0 picks a free one)
   --split <dev|heldout> --worlds <n> --from <seed> --n <draws> --regime <name> --truth <1|2> --out <file>
                        (bench) which worlds, and which account of a trial they are scored against; see bench/run.ts
@@ -149,7 +151,7 @@ export function sourcesFrom(flags: Args["flags"], options: { env?: Record<string
 export function openSession(flags: Args["flags"]): Session {
   // For commands that only read the workspace. No search is started from them, so the web is not set up.
   const { sources, caution } = sourcesFrom(flags, { web: false });
-  return new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution });
+  return new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution, learn: !flags["no-learn"] });
 }
 
 export type Opened = {
@@ -170,7 +172,7 @@ export async function openAgent(flags: Args["flags"], env: Record<string, string
   const servers = mcp ? mcp.readMcpConfig(path.join(homeDir(flags), "mcp.json")) : null;
   let provider: ModelProvider | null = null;
   if (config) provider = (await import("../model/providers/index.ts")).createProvider(config);
-  const session = new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution });
+  const session = new Session({ dir: flags.memory ? null : workspaceDir(flags), sources, caution, learn: !flags["no-learn"] });
   // The built-in names are taken, so a connected tool can never stand in for one of them.
   let connected: Awaited<ReturnType<NonNullable<typeof mcp>["mcpTools"]>> | null = null;
   let agent: Agent;
@@ -342,6 +344,7 @@ export async function main(argv: string[]): Promise<number> {
       case "chat": await chat(args.flags); break;
       case "hunt": await once(args); break;
       case "forecasts": case "resolve": await forecasts(args); break;
+      case "lessons": { const session = openSession(args.flags); show(await session.say("what have you learned")); session.close(); break; }
       case "verify-log": verifyLog(args.flags); break;
       case "serve": { const { serve } = await import("../server/main.ts"); await serve(args); break; }
       case "mcp": { const { serveMcp } = await import("../mcp/main.ts"); await serveMcp(args); break; }

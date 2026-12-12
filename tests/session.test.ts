@@ -314,6 +314,12 @@ test("command line: arguments, the demo, one-shot JSON, and the log check", () =
   assert.equal(parsed.kind, "hunt");
   assert.equal(parsed.blocks[0].type, "verdict");
 
+  const lessons = run("lessons");
+  assert.equal(lessons.status, 0, lessons.stderr);
+  assert.match(lessons.stdout, /Nothing yet\. I learn from how my forecasts turn out/);
+  assert.match(run("lessons", "--no-learn").stdout, /Nothing yet\./);
+  assert.deepEqual(parseArgs(["hunt", "x", "--no-learn"]).flags, { "no-learn": true });
+
   const ok = run("verify-log");
   assert.equal(ok.status, 0);
   assert.match(ok.stdout, /the chain is intact/);
@@ -569,4 +575,57 @@ test("a figure the person gives about themselves is written down in words they w
   assert.equal(decisionInputs(store.profile).affordableLoss.status, "assumed");
   store.put({ kind: "risk", tag: "risk.affordable-loss", label: saidAs("risk.affordable-loss", 500, "GBP")!, value: 500, unit: "GBP", status: "confirmed", source: { kind: "message", quote: "How much could you lose on something like this without it hurting? 500" } }, "user");
   assert.deepEqual([decisionInputs(store.profile).affordableLoss.status, decisionInputs(store.profile).affordableLoss.value], ["confirmed", 500]);
+});
+
+test("what results have taught can be asked for, follows the record, goes when a result is taken back, and can be switched off", async () => {
+  const dir = tmp();
+  const s = open(dir);
+  await s.say(BOOKKEEPER);
+  const nothing = await s.say("What have you learned?");
+  assert.match(nothing.text, /^Nothing yet\. I learn from how my forecasts turn out and from your own tests: once 3 results/);
+  await s.say("About £0.11 an hour in electricity for the card, and £4 a day in wear for the camera.");
+  const idea = (part: string) => s.last!.assessments.find((a) => a.genome.title.includes(part))!;
+  const camera = s.last!.assessments.indexOf(idea("camera")) + 1;
+  assert.deepEqual(s.experience(), [], "a forecast with no result yet teaches nothing");
+
+  // One test of the camera: on record as a result, and one result moves nothing.
+  await s.say(`test on ${camera}: 9 of 14`);
+  assert.deepEqual(s.experience().map((o) => [o.template, o.quantity, o.from]), [["capacity-rental", "utilisation", "test"]]);
+  const one = await s.say("what have you learned");
+  assert.match(one.text, /nothing here changes what I may do without asking/);
+  assert.match(one.text, /- share of offered time that gets rented: 1 result so far, too few to move anything \(it takes 3\)\./);
+  assert.ok(s.last!.assessments.every((a) => a.learned.length === 0));
+  await s.say(`forget the test on ${camera}`);
+  assert.deepEqual(s.experience(), [], "a result taken back takes what it taught with it");
+
+  // Three other things rented out earlier, each forecast from the usual range alone and each taken up far less.
+  for (const thing of ["a van", "a drone", "a projector"]) {
+    const f = s.forecasts.register({
+      genome: `g_${thing}`, template: "capacity-rental", subject: `Rent out ${thing}`, question: "What share of offered time that gets rented turns out to be", kind: "interval", lo: 0.1, hi: 0.5, level: 0.8,
+      quantity: "utilisation", input: `capacity-rental:${thing.replace(/\W+/g, "-")}:utilisation`, footing: { scale: "logit", centre: -1.2, sd: 0.9, usualSd: 0.9, usualWeight: 1, moved: 0 }, madeAt: "2026-06-01T00:00:00.000Z",
+    });
+    s.forecasts.resolve(f.id, 0.04);
+  }
+  const three = await s.say("show me the lessons");
+  assert.match(three.text, /- share of offered time that gets rented: your results have come in lower: the odds are taken as 0\.\d+ times the usual \(3 results: 3 from how things turned out, 0 from your own tests\)\./);
+  s.close();
+
+  // The next day. With learning switched off a look starts where it always did; with it on, both rentals start
+  // lower, and the report says so beside the figure.
+  const nextDay = (learn: boolean): Session =>
+    new Session({ dir, sources: [new CorpusSource("demo", loadCorpus(DEMO_CORPUS))], clock: fixedClock("2026-12-12T09:00:00.000Z"), sim: SIM, caution: "Demo sources.", learn });
+  const off = nextDay(false);
+  await off.say(BOOKKEEPER);
+  const plain = off.last!.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.deepEqual(plain.learned, []);
+  assert.match((await off.say("what have you learned")).text, /Learning is switched off in this workspace, so none of this is applied\./);
+  off.close();
+  const taught = nextDay(true);
+  const turn = await taught.say(BOOKKEEPER);
+  const cam = taught.last!.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.deepEqual(cam.learned.map((l) => [l.quantity, l.results]), [["utilisation", 3]]);
+  assert.ok(cam.sim!.summary.meanNpv < plain.sim!.summary.meanNpv);
+  assert.match(JSON.stringify(turn.blocks), /what is typical was set lower after 3 earlier results of your own/);
+  assert.equal(taught.log!.verify().ok, true);
+  taught.close();
 });

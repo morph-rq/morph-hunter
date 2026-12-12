@@ -7,6 +7,8 @@ import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { Answers, answerKey } from "../src/pipeline/answers.ts";
 import { Forecasts } from "../src/learn/forecasts.ts";
+import type { Observation } from "../src/learn/experience.ts";
+import { distMean } from "../src/econ/dist.ts";
 import { hunt, questionsFor, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
 import { instantiate } from "../src/genome/templates.ts";
 import { adapt, recombine } from "../src/genome/ops.ts";
@@ -18,14 +20,14 @@ const NOW = "2026-12-11T09:00:00.000Z";
 const SIM = { n: 1500, seed: 11 };
 const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
 
-type Setup = { message?: string; answers?: Record<string, number>; asOf?: string; forecasts?: Forecasts; log?: EventLog | null; docs?: typeof DOCS; maxQuestions?: number };
+type Setup = { message?: string; answers?: Record<string, number>; asOf?: string; forecasts?: Forecasts; log?: EventLog | null; docs?: typeof DOCS; maxQuestions?: number; experience?: Observation[] };
 async function run(s: Setup = {}): Promise<HuntResult> {
   const store = new ProfileStore(null);
   store.ingest(s.message ?? BOOKKEEPER);
   const answers = new Answers(null);
   for (const [key, value] of Object.entries(s.answers ?? {})) answers.set(key, value, "said in the test");
   return hunt(
-    { profile: store.profile, world: new World(null), sources: [new CorpusSource("demo", s.docs ?? DOCS)], answers, forecasts: s.forecasts, log: s.log },
+    { profile: store.profile, world: new World(null), sources: [new CorpusSource("demo", s.docs ?? DOCS)], answers, forecasts: s.forecasts, log: s.log, experience: s.experience },
     { now: s.asOf ?? NOW, asOf: s.asOf, sim: SIM, maxQuestions: s.maxQuestions },
   );
 }
@@ -239,6 +241,52 @@ test("what it expects is written down once and can be scored when the outcome is
   close(forecasts.score().binary.brier!, (1 - stage.p!) ** 2, 1e-9);
   assert.ok(log.replay({ types: ["hunt.step"] }).length >= r.steps.length, "every step is in the record");
   assert.equal(log.verify().ok, true);
+});
+
+test("a forecast of an input keeps what it rested on, and results from other ventures of the kind move where the next one starts", async () => {
+  const before = await run();
+  const answers = { [key(before, "camera", "running_cost")]: 4 };
+  const forecasts = new Forecasts(null);
+  const plain = await run({ answers, forecasts });
+  const said = plain.forecasts.find((f) => f.quantity === "utilisation")!;
+  assert.equal(said.input, key(plain, "camera", "utilisation"));
+  assert.ok(said.footing, "what the forecast rested on is kept with it");
+  assert.equal(said.footing.scale, "logit");
+  assert.ok(said.footing.usualWeight > 0 && said.footing.usualWeight < 0.5, "sources carried most of this one, and the footing says so");
+  assert.ok(said.footing.sd > 0 && said.footing.usualSd > 0);
+  assert.equal(said.footing.moved, 0);
+  assert.equal(plain.forecasts.find((f) => f.quantity === "rate")!.footing, undefined, "nothing is usual for this price, so there is no usual range to learn about");
+  assert.ok(plain.assessments.every((a) => a.learned.length === 0));
+
+  // Four other things this person rented out were taken up far less than is usual for rentals.
+  const low: Observation[] = [1, 2, 3, 4].map((n) => ({
+    id: `e_${n}`, template: "capacity-rental", quantity: "utilisation", input: `capacity-rental:something-else-${n}:utilisation`, label: "share of offered time that gets rented",
+    footing: { scale: "logit", centre: 0, sd: 0.9, usualSd: 0.9, usualWeight: 1, moved: 0 }, value: -2, readingSd: 0, from: "outcome", at: "2026-10-01T00:00:00.000Z",
+  }));
+  const taught = await run({ answers, forecasts: new Forecasts(null), experience: low });
+  for (const part of ["camera", "RTX 4090"]) {
+    const was = titled(plain, part), is = titled(taught, part);
+    assert.deepEqual(is.learned.map((l) => [l.quantity, l.results]), [["utilisation", 4]]);
+    assert.ok(is.learned[0].shift < 0 && is.learned[0].to < is.learned[0].from);
+    assert.ok(distMean(is.genome.quantities.utilisation.dist!) < distMean(was.genome.quantities.utilisation.dist!), `${part}: it now expects less of its time to be rented`);
+    assert.ok(is.grounded.some((g) => g.quantity === "utilisation"), "and the sources are still weighed in");
+  }
+  assert.ok(titled(taught, "camera").valuation!.certaintyEquivalent < titled(plain, "camera").valuation!.certaintyEquivalent);
+  assert.deepEqual(titled(taught, "fixed-price").learned, [], "another kind of venture is taught nothing by rentals");
+  const again = taught.forecasts.find((f) => f.quantity === "utilisation")!;
+  assert.ok(again.footing!.moved < 0, "a forecast made from a moved range says how far it had been moved");
+  assert.ok(again.hi! <= said.hi! && again.lo! < said.lo!);
+
+  // One of those four results was this camera's own: three others still teach it, and the card is taught by all four.
+  const own = low.map((o, i) => (i === 0 ? { ...o, input: key(plain, "camera", "utilisation") } : o));
+  const mixed = await run({ answers, experience: own });
+  assert.equal(titled(mixed, "camera").learned[0].results, 3);
+  assert.equal(titled(mixed, "RTX 4090").learned[0].results, 4);
+  // With only two others, the camera is not taught, and it is assessed exactly as with nothing on record.
+  const few = await run({ answers, experience: own.slice(0, 3) });
+  assert.deepEqual(titled(few, "camera").learned, []);
+  assert.equal(titled(few, "camera").genome.id, titled(plain, "camera").genome.id);
+  assert.equal(titled(few, "camera").valuation!.certaintyEquivalent, titled(plain, "camera").valuation!.certaintyEquivalent);
 });
 
 test("answers are kept across restarts and found again when two plans are joined", () => {

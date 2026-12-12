@@ -17,3 +17,4 @@ not edited after they are accepted, except to mark them superseded.
 | 0010 | Model independence through roles with validation, repair and a deterministic fallback | accepted |
 | 0011 | Discovery by typed strategies and a cheap archive, with repeated sampling as the baseline | accepted |
 | 0012 | Evaluation on planted-truth worlds with fixed baselines before any claim | accepted |
+| 0013 | Learning from outcomes: results move where the next forecast starts, and nothing else | accepted as a mechanism; E13 tests it |

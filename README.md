@@ -37,6 +37,7 @@ Other commands (`npm run hunter -- help` lists them all):
 | `hunter hunt "<about you>"` | one message in, one report out (`--json` for the typed blocks) |
 | `hunter serve` | the workspace in a browser, on this machine only; the address and a token are printed at start |
 | `hunter forecasts`, `hunter resolve <id> <yes|no|number>` | what it predicted, and recording what happened |
+| `hunter lessons` | what those outcomes and your own tests have taught it; `--no-learn` on any command leaves that out |
 | `hunter verify-log` | check that the workspace's history has not been altered |
 | `hunter check-model` | ask your own language model for each thing the system needs of one, and say what it did |
 | `hunter mcp` | serve its tools to another agent over stdio (Model Context Protocol) |

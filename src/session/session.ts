@@ -19,6 +19,7 @@ import { ENOUGH_TRIALS, withResults, type TestResult } from "../genome/tested.ts
 import type { Experiment } from "../genome/types.ts";
 import { hunt, type Assessed, type HuntResult, type Question, type Step } from "../pipeline/hunt.ts";
 import { Forecasts } from "../learn/forecasts.ts";
+import { LEARNING, lessonWords, lessonsFrom, observationsOf, type Lesson, type Observation } from "../learn/experience.ts";
 import { buildReport, profileBlock, toMarkdown } from "../report/report.ts";
 import type { Block } from "../report/blocks.ts";
 import { capital, count, list, money, pct, plain, showRange, showValue, unitOf } from "../report/format.ts";
@@ -34,6 +35,8 @@ export type SessionOptions = {
   maxQuestions?: number;
   /** Set when messages reach this workspace through something other than the person typing, such as "mcp". Kept with each. */
   via?: string;
+  /** False leaves every usual range as written, whatever earlier results say. */
+  learn?: boolean;
 };
 
 export type TurnKind = "welcome" | "hunt" | "profile" | "forgot" | "detail" | "help" | "noted" | "forecasts" | "chat";
@@ -79,6 +82,7 @@ const HELP = [
   "- \"forget the test on 2\" to take a result back",
   "- \"undo\" to put back the last thing I changed or removed myself",
   "- \"what did you predict\" to see the forecasts I wrote down and how they turned out",
+  "- \"what have you learned\" to see what your results have moved in how I start out",
 ].join("\n");
 
 const WELCOME = "Tell me what you have to work with: money you could put to work, hours a week, skills, equipment, where you are, and anything you will not do. A few sentences are enough. I will ask only for what would change the answer.";
@@ -369,6 +373,7 @@ export class Session {
 
     if (text === "" || /^(help|\?|what can you do\??|how does this work\??)$/i.test(text)) return this.turn("help", HELP);
     if (/\bwhat (do|did) you (know|have|hold|assume)\b.*\b(me|my)\b|^(show )?(me )?(my )?profile$/i.test(text)) return this.showProfile();
+    if (/\bwhat (have|did) you learn(ed|t)?\b|^(show|list) (me )?(the |your )?lessons\b/i.test(text)) return this.showLessons();
     if (/\b(forecasts?|predict(ed|ions?)?)\b/i.test(text) && /\b(what|show|list|how)\b/i.test(text)) return this.showForecasts();
 
     // A test's result, or taking one back, before anything else reads the figures in it.
@@ -427,7 +432,7 @@ export class Session {
   async hunt(onStep?: (step: Step) => void, extra: { learned?: Resource[]; took?: string[] } = {}): Promise<Turn> {
     const now = this.clock();
     const result = await hunt(
-      { profile: this.store.profile, world: this.world, sources: this.options.sources, log: this.log, answers: this.answers, results: this.results, forecasts: this.forecasts, onStep },
+      { profile: this.store.profile, world: this.world, sources: this.options.sources, log: this.log, answers: this.answers, results: this.results, forecasts: this.forecasts, experience: this.options.learn === false ? [] : this.experience(now), onStep },
       { now, sim: this.options.sim, maxQuestions: this.options.maxQuestions, declined: this.declined },
     );
     this.last = result;
@@ -467,6 +472,23 @@ export class Session {
       "Anything marked assumed below is my assumption, not something you said.",
     ].filter(Boolean).join("\n");
     return this.turn("profile", text, [block]);
+  }
+
+  /** What the outcomes of forecasts and the person's own tests have taught, as it stood at `now`. Worked out from those records each time; nothing is kept. */
+  experience(now: string = this.clock()): Observation[] {
+    return observationsOf(this.forecasts.history(), this.results.all(), now);
+  }
+
+  lessons(now: string = this.clock()): Lesson[] {
+    return lessonsFrom(this.experience(now));
+  }
+
+  showLessons(): Turn {
+    const all = this.lessons();
+    if (all.length === 0) return this.turn("forecasts", `Nothing yet. I learn from how my forecasts turn out and from your own tests: once ${LEARNING.minResults} results about the same figure are in, I start the next forecast from where your results have been, not from what is usual. Tell me an outcome with "resolve", or a test result, and it counts.`);
+    const off = this.options.learn === false ? " Learning is switched off in this workspace, so none of this is applied." : "";
+    const lines = all.map((l) => `- ${lessonWords(l)}`);
+    return this.turn("forecasts", [`What your results have taught me so far. A lesson moves only the range I start from for that figure; what you tell me and what the sources say still count as before, and nothing here changes what I may do without asking.${off}`, ...lines].join("\n"));
   }
 
   showForecasts(): Turn {

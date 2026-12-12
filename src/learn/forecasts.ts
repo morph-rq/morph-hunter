@@ -5,6 +5,27 @@
 import type { EventLog } from "../store/log.ts";
 import { contentId } from "../core/util.ts";
 
+/**
+ * What a forecast of an input rested on, kept with it so that its outcome can teach something
+ * (src/learn/experience.ts). All of it is on the scale the input is held on: the logarithm for an amount, the
+ * log-odds for a share.
+ */
+export type Footing = {
+  scale: "log" | "logit" | "linear";
+  /** The middle and the spread of the forecast. */
+  centre: number;
+  sd: number;
+  /** The spread of what is usual for this input in this kind of venture. */
+  usualSd: number;
+  /**
+   * How far the forecast would have moved had the usual range lain one unit higher: 1 where nothing but the usual
+   * range was known, near 0 where good sources settled the figure.
+   */
+  usualWeight: number;
+  /** How far earlier results had already moved the usual range when the forecast was made. */
+  moved: number;
+};
+
 export type Forecast = {
   id: string;
   /**
@@ -30,6 +51,9 @@ export type Forecast = {
   unit?: string;
   /** The input the forecast is about, when it is one. */
   quantity?: string;
+  /** The key the person's own answers and tests of that input are kept under. */
+  input?: string;
+  footing?: Footing;
   madeAt: string;
   /** When the outcome should be known. */
   due?: string;
