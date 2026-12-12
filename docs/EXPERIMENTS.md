@@ -1483,3 +1483,161 @@ more than chance in any setting; if it does, the result says so and the rule goe
 **What this cannot show.** Development seeds, read many times by now. The benchmark's promotion always overstates,
 so a belief that only grows downward in its likely part is flattered by it. The confirmation run on seeds from
 20,001 follows, once, for repairs 5 to 10, 9 and this one together.
+
+### E12, result (12 December 2026)
+
+Both steps are in the code. Each was measured alone with `node bench/by-finding.ts` on development seeds 1 to 150:
+step 1 against the rows of `616ba2b`, step 2 against the rows after step 1. Tables:
+`bench/records/track-a-v2-dev-seeds-1-150-one-source-step1-*.txt` and `…-one-source-after-*.txt`; the tables before
+are E11's `…-hours-after-*.txt`. Full record of the final code: `bench/records/track-a-v2-dev-seeds-1-150-one-source.json`,
+compared with E11's record in `…-one-source-compared.txt`. Intervals for a step alone are per world, paired, 95%,
+worked from the rows by the normal approximation; for both steps together the benchmark's own comparison is
+given as well.
+
+**In one paragraph.** The belief does what it was written to do for ranges: where a figure has one weak source and
+nothing usual, the range now holds the truth 87% of the time in the usual setting, up from 72%. Taken alone it
+lost money, by more than chance in two settings of three, for a reason I did not foresee: doubting the source
+raised the value of acting on it. The rule of step 2 took that loss back. Both together, against the code before:
+**no difference in money earned on these seeds**, 14 to 24 fewer go-aheads at once, 10 to 13 fewer of them losers,
+and half to two thirds more tests asked for. Of the 17 opportunities E11 named, 9 get their test back and 8 do
+not. Of the nine predictions one was right in full (4) and one nearly (1); the rest were wrong in whole or in
+part.
+
+**Step 1, the belief, against the rows of `616ba2b`.**
+
+Ranges (10th to 90th percentile) that hold the truth, figures with one independent source and nothing usual:
+
+| Backing | Usual, before → after | Person differs | Harsh |
+|---|---|---|---|
+| 0.55 | 28 of 39 → 34 of 39 | 22 of 31 → 26 of 31 | 28 of 39 → 34 of 39 |
+| 0.70 | 30 of 30 → 30 of 30 | 18 of 25 → 20 of 25 | 30 of 30 → 30 of 30 |
+| 0.85 | 52 of 52 → 51 of 51 | 33 of 46 → 36 of 46 | 52 of 52 → 51 of 51 |
+
+(One figure in the last row gained a second source, because the conversation went differently.) At 0.55 the
+truths below the range went from 9 to 3 in the usual setting and from 7 to 3 where the person differs. Figures
+weighed against a usual range are untouched, as they should be.
+
+1. *Ranges.* Right at 0.55 (34 against 31 to 35; 26 against 24 to 27) and at 0.70 and 0.85 in the usual setting.
+   Where the person differs I said no more than 2 more held in each group; it is 2 and 3. One over.
+2. *World 47: asking the price becomes worth more than it costs.* **Wrong.** Its worth went from nothing to £72,
+   against a cost of £81; the estimate's own noise is £11. The test in `tests/bench.test.ts` asserts what is true,
+   that the worth is no longer nothing, and says so in its comment.
+3. *Go-aheads change by no more than 6.* The count did (52 → 57, 58 → 60, 43 → 47). What I meant, that few
+   verdicts would move, was **wrong**: 13, 6 and 10 opportunities moved into or out of a go-ahead, and 44, 32 and
+   34 of 300 got another verdict or another reason. The second half held: 15 of the 17 were still go-aheads at
+   once.
+4. *Go-aheads that clear with a test worth its cost: at least 10.* Right: 19, 26, 19.
+5. *Money: every interval holds zero.* **Wrong.** At the first verdict −£39 a world (−£73 to −£6), +£9 (−£14 to
+   +£32), −£34 (−£71 to +£3); after tests −£49 (−£81 to −£18), +£7 (−£20 to +£34), −£42 (−£77 to −£7). In all:
+   −£5,903 and −£7,362 in the usual setting, +£1,345 and +£1,094 where the person differs, −£5,123 and −£6,347 in
+   the harsh one.
+
+*Why it lost money.* The case in which the source is wrong keeps the source's average and adds spread on the log
+scale. Its middle therefore falls and its upper end grows long: for the design work of world 131, whose source
+says about £770, one draw in a hundred is above £2,300 and the largest of a thousand is about £7,300. These
+opportunities are far from
+even-handed in the price. At a low price the first stage loses about £1,000 to £1,400 and the person stops; in
+the top tenth of draws the same opportunity earns £18,000 to £31,000, because nothing in the model makes fewer
+clients say yes at a higher price. So the average rose when the source was doubted: development world 59, data
+analysis, from £188 to £958; world 103, teaching, from £360 to £2,127. Three things followed.
+
+- Opportunities that had waited for a test, or had been turned down, became go-aheads. In the usual setting: 12
+  laser cutter, 20 translation, 23 design, 30 van, 59 data analysis, 85 teaching, 103 teaching, 131 design, 140
+  bookkeeping. Every one really loses, £175 to £1,385.
+- Opportunities turned down before now got a test, on the strength of the same upper end: "test first" for the
+  unfavourable case went from 20 to 34 in the usual setting. The tests cost £15 to £230 each and turned nearly
+  all of them down again.
+- In world 131 the person was no longer asked how long a job takes them. Two questions are asked, in the order
+  of what each is worth, and the wider price changed the order. The forecast then ran on an assumed 7 to 19
+  hours where the person would have said 18, and the average went from −£112 to £6,407.
+
+Doubt about a source should be a reason to check it. Here it also became a reason to hope, and to act.
+
+**Step 2, the rule, against the rows after step 1.**
+
+6. *At least 10 of the 17 are "test first".* **Wrong, by one**: 9. Usual 63 data analysis, 95 data analysis, 125
+   design; person differs 5 van, 27 photography, 70 data analysis, 142 boat; harsh 95 data analysis, 148 camera
+   (63 and 70 through the evidence bar, since step 1). The 8 that are still go-aheads at once: usual 47
+   bookkeeping, 106 teaching; person differs 85 teaching, 93 design, 129 boat; harsh 47 bookkeeping, 63 data
+   analysis, 106 teaching. All 8 really lose, £76 to £583. For them the test's worth is still under its cost.
+7. *Go-aheads fall by 10 to 25, and what is earned at the first verdict falls with them.* The fall: 19, 26, 19;
+   one over in one setting. The money: **wrong in two settings**. It rose by £6,930 in the usual setting and by
+   £9,198 in the harsh one, because most of the go-aheads that became tests were losers (go-aheads at once that
+   lose: 29 → 13, 30 → 17, 40 → 23). Where the person differs it fell by £19,049.
+8. *After tests: up £500 to £3,000 in the usual and harsh settings, within £1,500 where the person differs,
+   every interval holding zero.* **Wrong on all three.** +£8,677 (+£58 a world, +£26 to +£90), −£3,829 (−£26,
+   −£85 to +£34), +£7,276 (+£49, +£17 to +£80). The gain is larger than I said because it is mostly step 1's
+   loss coming back, which I had not predicted either.
+9. *Tests turn down more opportunities really worth taking, in every setting.* **Wrong in two**: 3 → 3, 5 → 9,
+   0 → 0.
+
+By the rule written beforehand step 2 stays: in no setting did the money after tests fall by more than chance.
+
+**Both steps together, against the code before (`616ba2b`).**
+
+| | Usual | Person differs | Harsh |
+|---|---|---|---|
+| Go-aheads at the first verdict, before → after | 52 → 38 | 58 → 34 | 43 → 28 |
+| of those, lost money | 23 → 13 | 29 → 17 | 36 → 23 |
+| of those, really worth taking | 29 → 25 | 29 → 17 | 7 → 5 |
+| "Test first" | 60 → 101 | 56 → 96 | 53 → 82 |
+| Paid for tests | £5,342 → £8,651 | £4,151 → £7,439 | £4,582 → £7,410 |
+| After a test: turned down a real loser | 50 → 85 | 38 → 62 | 46 → 70 |
+| After a test: turned down one worth taking | 2 → 3 | 5 → 9 | 0 → 0 |
+| After a test: went on with a good one | 7 → 11 | 8 → 18 | 4 → 6 |
+| After a test: went on with a loser | 1 → 2 | 5 → 7 | 3 → 6 |
+| Earned at the first verdict | £82,686 → £83,713 | £117,788 → £100,084 | −£262 → £3,813 |
+| Earned after tests, every test paid for | £119,218 → £120,533 | £211,651 → £208,916 | £5,050 → £5,980 |
+| Opportunities with another verdict or reason | 55 | 54 | 47 |
+
+Per world, from the rows: at the first verdict +£7 (−£46 to +£59), −£118 (−£230 to −£6), +£27 (−£15 to +£70);
+after tests +£9 (−£29 to +£47), −£18 (−£76 to +£40), +£6 (−£30 to +£42). The benchmark's own comparison of the two
+records (`bench --compare`, resampled intervals) agrees: at the first verdict +£7 (−£47 to +£59), −£118 (−£243 to
+−£13), +£27 (−£15 to +£71); after tests +£9 (−£30 to +£47), −£18 (−£85 to +£27), +£6 (−£30 to +£40). The fall at
+the first verdict where the person differs is what a test before a go-ahead does to that column: a test earns
+nothing until it is run. After tests, **every interval holds zero**.
+
+The same comparison for the plain rules that use the system's belief, which moved with step 1 and not with step
+2: going ahead whenever the average is above zero ("sim-mean") earned less, −£78 a world (−£127 to −£39), −£27
+(−£64 to +£11), −£93 (−£147 to −£48), which is the doubt that raises value seen without the rest of the system;
+with tests followed it is +£9, +£14, +£8, every interval holding zero. The system with every page relabelled as
+research ("all-trusted") runs through both steps and moved with them: +£11 (−£104 to +£106), −£48 (−£161 to
++£44), +£90 (+£27 to +£154). It gained by more than chance in the harsh setting; I have not looked into which
+opportunities account for that.
+
+Where the money after tests went, in the three settings:
+
+- A go-ahead before, a test first now: 16, 25 and 17 opportunities, of which 12, 13 and 15 really lose. +£5,774,
+  −£2,062, +£5,088. Where the person differs from the market the test is a poorer guide: it turned down 3 worth
+  taking and let 3 losers through.
+- Turned down before, a test first now: 27, 16 and 16 opportunities. The tests cost £2,040, £1,587 and £1,836;
+  2, 2 and 0 of the opportunities were really worth taking and 1, 1 and 0 went ahead after the test. −£1,942,
+  −£584, −£1,836. This is the upper end of the doubted source being paid for.
+- Newly a go-ahead at once: design in worlds 23 and 131 (usual and harsh) and in world 43 (person differs). All
+  lose. −£2,692, −£433, −£2,634.
+
+**What stays, and what I think of it.** Both steps stay, by the rules written before the runs. I say plainly that
+the rule for step 1 ("whatever the money does") was written on prediction 5, which was wrong. Step 1 alone would
+have been a loss and I would not keep it alone. It stays because step 2 works through it: with the belief of
+before, the rule would have reached 2, 10 and 3 go-aheads, and with this one it reaches 19, 26 and 19. The spread
+of 1 is where I put it before the runs. I have not added a rule that the higher figure is the wrong one.
+
+**What this leaves open.**
+
+- Doubt that raises value. A source that may be wrong now makes some opportunities look better, 2, 1 and 2 of
+  them enough to go ahead, and 27, 16 and 16 enough to pay for a test that almost always says no. Two honest
+  repairs are in sight and neither is made here. One is in the model: a price well above the market's with as
+  many clients saying yes as at the market's price is not a real possibility, and the templates treat the two as
+  unrelated. The other is in the decision: let doubt about a source add to the reasons for checking and never to
+  the value of acting unchecked. Each needs its own plan and predictions first.
+- 8 of the 17 still go ahead at once and lose. The worth of asking is worked out against the chance that the
+  source is wrong, and for a source of the stronger kinds that chance is too small to pay for the asking.
+- Tests asked for rose by half to two thirds for no measured gain. Where the benchmark's people differ from the market,
+  a test's answer misleads more often (9 turned down that were worth taking, 7 losers let through).
+- The question that was displaced in world 131: asking the person a free question should not depend on how wide
+  the price is. The order of questions needs looking at.
+
+**What this cannot show.** Development seeds, read many times; I wrote the benchmark and the system. The
+benchmark's wrong sources always overstate, which flatters the lower half of this belief and makes its upper half
+pure cost. No model has been run against any of this. The confirmation run on seeds from 20,001 is next, once,
+for repairs 5 to 10, 9 and this one together.

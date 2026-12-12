@@ -102,11 +102,26 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   The report says so in words, and the simulation still draws from the single range.
 - **A source is believed at most 98%,** however many independent ones agree, and a person's own measurement of a
   share whose belief came from this pooling is carried on as a list of points, not as a fitted shape.
-- **A figure from one source is believed as firmly as one two sources agree on when a cheap check is weighed.**
-  Found by E11: on development seeds 17 opportunities that a short test used to stop now go ahead at once with no
-  test proposed, 14 of them real losers; in 6 the price came from one planted promotion and the real price lies
-  outside the range held. The old evidence bar caught them for a wrong reason (hours priced against savings).
-  Next repair, E12.
+- **Doubting a source raises the value of acting on it.** Since E12 a figure with one source and nothing usual
+  is held as two cases, the source right or the source wrong, and the wrong case is the same average with a wide
+  spread on a log scale. For a price that puts a long upper end on the belief, and the opportunities here earn far
+  more at a high price than they lose at a low one, because nothing in a template makes fewer clients say yes when
+  the price is higher. On development seeds the average payoff of some opportunities rose several times over when
+  their one source was doubted; 2, 1 and 2 opportunities in the three settings became go-aheads at once on that
+  alone and all of them lose, and 27, 16 and 16 that were turned down now get a paid test that nearly always says
+  no. Not repaired. Either the templates let demand answer to price, or the decision lets doubt about a source add
+  to the reasons for checking and never to the value of acting unchecked; each needs its own plan first.
+- **A test is asked for far more often than before, for no measured gain.** A test whose worth beats its cost
+  beyond chance now comes before a go-ahead (E12). On development seeds tests asked for rose from 60, 56 and 53 to
+  101, 96 and 82, what was paid for them from about £4,150 to £5,350 to about £7,400 to £8,650 a setting, and the
+  money earned after tests did not move. Where the benchmark's people differ from the market a test misleads more
+  often: 9 opportunities worth taking were turned down after one, from 5.
+- **A go-ahead on a single source of a stronger kind still gets no test.** Of the 17 opportunities E11 named, 8
+  still go ahead at once and all 8 lose. The worth of asking is worked out against the chance that the source is
+  wrong, and for a market report or a named dataset that chance is too small to pay for the asking.
+- **Which free question is asked depends on how wide another figure is.** Two questions are asked, in the order
+  of what each is worth. In one development world a wider price pushed out the question about how long a job
+  takes the person, and the forecast ran on an assumed range that did not hold their figure.
 - **How many hours are "much" is a judgement.** The evidence asked for rises at 5% and at 20% of a year of the
   person's spare hours, the same thresholds as for money against savings, with no data behind either. No
   opportunity in the benchmark reaches the higher one any longer.

@@ -183,6 +183,8 @@ export type Grounding = {
   usual?: number;
   /** Where there is a usual range: the chance given to the sources being right about this market. */
   believed?: number;
+  /** Where nothing is usual: the chance kept for the sources being wrong, which the range allows for. */
+  sourcesWrong?: number;
   /** True when the range allows for the person's own figure lying away from the market's. */
   allowsForOwn: boolean;
   /** Origins whose figure was left out of the estimate because they sell the thing and someone else gave a figure. */
@@ -225,6 +227,7 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
       median: distQuantile(pooled.dist, 0.5), sourcesSay: est.median,
       ...(usual ? { usual: distQuantile(usual, 0.5) } : {}),
       ...(pooled.cases ? { believed: pooled.cases.agree + pooled.cases.sourcesRight } : {}),
+      ...(pooled.sourcesWrong !== undefined ? { sourcesWrong: pooled.sourcesWrong } : {}),
       allowsForOwn: pooled.ownSpread > 0,
       leftOut: est.leftOut,
     });

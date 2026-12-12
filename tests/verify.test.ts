@@ -539,6 +539,21 @@ test("a warning never stands beside a go-ahead without condition, and a note mov
   assert.ok(both.reasons.includes("finding: persistence"));
 });
 
+test("a test worth more than it costs comes first even where the opportunity clears as it stands (E12)", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+  const a = camera(w).run(withCost);
+  const base = { ...a, stress: null, now: NOW };
+  const ask = { id: "ask-owners", name: "ask three owners what they charge", measures: "rate", value: 160, cost: 100, net: 60, se: 20, days: 2 };
+  assert.equal(decide({ ...base, experiments: [] }).cause, "clears");
+  const first = decide({ ...base, experiments: [ask] });
+  assert.deepEqual([first.verdict, first.cause, first.test?.id], ["test-first", "test:worth", "ask-owners"]);
+  assert.match(first.reasons[1], /expected to beat doing nothing as it stands, but the answer is expected to save or add more than the test costs/);
+  // A worth that chance alone could explain moves nothing.
+  assert.equal(decide({ ...base, experiments: [{ ...ask, se: 90 }] }).cause, "clears");
+});
+
 test("what the figures cannot settle holds the go-ahead: a licence nobody confirmed, a cost left out, a condition that may have ended it", () => {
   const plain = rule(900, true);
   assert.deepEqual(audits(plain, "warn"), []);

@@ -314,9 +314,15 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   }
   if (person.length > 0) return { verdict: "insufficient-evidence", cause: "person-unknown", reasons: [...person, "That is yours to say, and it comes before anything else here."] };
   if (unconfirmed.length > 0) return { verdict: "monitor", cause: "enabler-unconfirmed", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is settled; nothing to commit yet."] };
-  if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
-    const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
-    return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : "test:value", test: best, reasons: [`${best.repeat ? "A further round of a test you have run" : "A small test"} is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
+  // A test that is worth more than it costs comes first, whether or not the opportunity clears as it stands: the
+  // worth is the system's own estimate of what the answer saves or adds, and going ahead against it would be
+  // going ahead against its own arithmetic (docs/EXPERIMENTS.md, E12).
+  if (worthTesting) {
+    const clears = d.bar.met && !stressed && v.certaintyEquivalent > 0;
+    const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side"
+      : !clears ? "it is not worth committing to as it stands"
+      : "it is expected to beat doing nothing as it stands, but the answer is expected to save or add more than the test costs";
+    return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : clears ? "test:worth" : "test:value", test: best, reasons: [`${best.repeat ? "A further round of a test you have run" : "A small test"} is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
   }
   if (!d.bar.met) {
     // The simulation takes each source at its stated reliability. The bar is the guard against a source that is

@@ -3,6 +3,36 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A figure from one source keeps the chance that the source is wrong, and a test worth its cost comes first (experiment E12)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **The fault.** Found by E11: where a go-ahead rests on a figure with one independent source, the step that
+  works out what a test is worth took the figure's range at face value, so a short check looked worthless and
+  none was proposed. 17 such checks had stopped 14 real losers.
+- **The plan first.** Plan, nine predictions and the rules for withdrawing each step were committed before the
+  change (`fcac579`).
+- **The repair.** Step 1: where nothing is usual, the belief is two cases, the sources right or the sources
+  wrong, weighed by what kind of sources they are; it is drawn from as what it is, not flattened into one shape
+  (`src/econ/dist.ts`, `src/genome/pool.ts`). Step 2: a test whose worth beats its cost by more than the
+  estimate's own noise comes before a go-ahead, with its own reason, `test:worth` (`src/verify/assess.ts`). The
+  report says what chance the range allows that the one source is wrong.
+- **Verified.** 450 tests pass, the type check is clean. New tests: the two cases and their sampling
+  (`tests/pool.test.ts`), development world 47 (`tests/bench.test.ts`), the rule (`tests/verify.test.ts`, fails on
+  the code before), the sentence in the report (`tests/report.test.ts`).
+- **Measured (development seeds 1 to 150, no claim).** Ranges for a weak single source hold the truth 34 times in
+  39, from 28. Go-aheads at once fell from 52, 58 and 43 to 38, 34 and 28, and the losers among them from 23, 29
+  and 36 to 13, 17 and 23. Tests asked for rose from 60, 56 and 53 to 101, 96 and 82. **Money earned after tests,
+  per world: +£9, −£18, +£6, every interval holding zero.** 9 of the 17 get their test back.
+- **Wrong.** Of nine predictions one was right in full and one nearly. Step 1 alone lost money by more than
+  chance in two settings, which I had predicted it would not; it stays only because step 2 works through it, and
+  the record says the rule that keeps it was written on a wrong prediction.
+- **Found by it.** Doubting a source raises the value of acting on it: the wrong case keeps the average and adds
+  a long upper end, and these opportunities earn far more at a high price than they lose at a low one. Not
+  repaired (`docs/LIMITATIONS.md`, `docs/NEXT_ACTIONS.md`).
+- **Not shown.** That any of this helps on worlds the system was not changed on: the confirmation run from seed
+  20,001 is next. No model was run.
+
 ## 2026-12-12. Hours are not money at risk (repair 9, experiment E11), and pull request 1 is merged
 
 Branch `claude/review-and-refine`, pull request #2, which now targets `main`. Pull request #1, the first version,

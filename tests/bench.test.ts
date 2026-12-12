@@ -448,3 +448,20 @@ test("the benchmark's person is asked what a spare hour is worth and answers wit
     assert.ok(item.bar && (item.bar.stake === null || (item.bar.stake >= 0 && item.bar.hours! > 0)));
   }
 });
+
+test("a price from one forum post: asking a client is no longer worth nothing (E12, development world 47)", async () => {
+  // The world's only word on what a bookkeeping client pays is a planted forum post that overstates it. Before
+  // the repair the range kept for the price took the post at its word, so no figure in it lost money and the
+  // step that works out what a test is worth saw nothing to gain from asking: its worth came out as nought.
+  // With the chance kept that the post is wrong, asking is worth something. In this world it still comes out a
+  // little under its cost (the plan for E12 predicted otherwise, and the result says so).
+  const w = makeWorld(47, "matched");
+  const run = await converse(w, w.docs, 1000);
+  const a = run.result.assessments.find((x) => x.genome.title.toLowerCase().includes("bookkeeping"))!;
+  const price = a.genome.quantities.price;
+  assert.equal(price.basis, "evidence");
+  assert.equal(a.grounded.find((g) => g.quantity === "price")!.origins, 1);
+  assert.equal(price.dist!.kind, "mixture", "the belief keeps the case that the one source is wrong");
+  const ask = a.experiments.find((e) => e.measures === "price")!;
+  assert.ok(ask.value > 3 * (ask.se ?? 0) && ask.value > 0.5 * ask.cost, `asking the price: worth ${Math.round(ask.value)}, cost ${Math.round(ask.cost)}, noise ${Math.round(ask.se ?? 0)}`);
+});

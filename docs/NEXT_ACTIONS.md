@@ -39,7 +39,7 @@ Working rules for whoever picks this up:
     an estimate that any better source gives; wins said against wins seen went from 52.5 to 49.5 against 35 in the
     usual setting. Done (E10): every warning holds a go-ahead in a way named for its kind, and what the numbers
     already count is a note; nothing in the benchmark moved, so it rests on unit tests. **Next, in this order:**
-    (a) E12, under "Next repair" below. (b) Still open from "sources that
+    (a) Done: E12, see "After E12" below. (b) Still open from "sources that
     disagree", and smaller than it looked before E9 measured it: with three or more sources where one stands
     apart (11 opportunities on the development seeds), `World.estimate` widens the pooled range evenly and never
     asks which source is wrong. A weighing over which origins can all be right (each right with the reliability
@@ -61,22 +61,28 @@ Working rules for whoever picks this up:
     from the market. This is now the largest known leak in the followed arm, and it comes before item 9 if only
     one can be done.
 
-## Next repair: E12, a figure from one source and the worth of checking it
+## After E12
 
-Found by E11 (`docs/EXPERIMENTS.md`, "E11, second step: result", point 2). Where a go-ahead rests on a figure
-with one independent source, the step that works out what a test is worth takes the figure's range at face
-value, so a short check looks worthless and none is proposed. Until E11 the evidence bar asked for the check
-anyway, for a wrong reason. On development seeds 17 such checks had stopped 14 real losers.
+E12 is done and recorded (`docs/EXPERIMENTS.md`, "E12, result"): the belief keeps the chance that its one source
+is wrong, and a test worth its cost comes before a go-ahead. Money earned after tests did not move on development
+seeds; most of the predictions were wrong. In this order:
 
-- Write the plan and the predictions in `docs/EXPERIMENTS.md` before any run. Keep the rows of the code before
-  the change (`node bench/by-finding.ts --regime <setting> --out <file>`) and compare with `--against <file>`.
-  The 17 opportunities are named by seed in the E11 result.
-- The repair belongs in the belief, not in a threshold: a range from one source of a given kind should carry the
-  chance that the source is wrong (the reliabilities in `POOLING`, `src/genome/pool.ts`, already say how often),
-  so that the worth of a check is worked out against that chance. Do not move the thresholds of the evidence bar
-  to get the tests back, and do not add a rule that the higher figure is the wrong one.
-- A test that fails on the code before, built from development world 47 (usual setting, bookkeeping).
-- Then the one confirmation run from seed 20,001 for repairs 5 to 10, 9 and this one together.
+1. **The one confirmation run from seed 20,001**, for repairs 5 to 10, 9 and E12 together:
+   `node src/cli/main.ts bench --split dev --worlds 150 --regime all --from 20001 --out bench/records/<name>.json`.
+   Run it once and record what it shows, whatever it shows. There is no record of the earlier code on those
+   seeds, so it can say how the system stands against the plain rules on worlds it was never changed on, and it
+   cannot say what any one repair did.
+2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
+   answer to price in the templates (a price well above the market's with as many clients as at the market's
+   price is not a real possibility), or let doubt about a source add to the reasons for checking and never to
+   the value of acting unchecked. Do not move `POOLING.wrongSpread` to get a better table, and do not add a rule
+   that the higher figure is the wrong one.
+3. **The order of free questions.** A question to the person costs nothing; whether it is asked should not
+   depend on how wide another figure is. Look at the limit of two questions and the ordering by worth
+   (development world 131, usual setting, design).
+4. **Whether the extra tests are worth it.** Tests asked for rose by half to two thirds with no measured gain.
+   The estimate of a test's worth should be checked against what tests really did on development seeds (worth
+   said against money saved), per cause (`test:worth`, `test:stress`, `test:value`, `test:bar`).
 
 Found by E11 and not in the list above:
 

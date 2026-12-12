@@ -1,10 +1,11 @@
 // Probability distributions for uncertain quantities. Every distribution is sampled through its inverse
 // cumulative distribution from one uniform per draw, so draws can be stratified and shared between models.
 
-import { PhiInv, betaIncInv, logit, sigmoid } from "../core/math.ts";
+import { Phi, PhiInv, betaIncInv, logit, sigmoid } from "../core/math.ts";
 import { stratifiedUniforms } from "../core/rng.ts";
 
-export type Dist =
+/** One curve. */
+export type Curve =
   | { kind: "fixed"; value: number }
   | { kind: "uniform"; min: number; max: number }
   | { kind: "triangular"; min: number; mode: number; max: number }
@@ -18,6 +19,35 @@ export type Dist =
   | { kind: "logitnormal"; p10: number; p90: number }
   | { kind: "bernoulli"; p: number }
   | { kind: "discrete"; values: number[]; weights: number[] };
+
+export type Dist =
+  | Curve
+  /**
+   * One of several curves, each with a chance: "the sources are right" beside "the sources are wrong". Kept as
+   * it is and not flattened into one curve, so the likely case keeps its own narrow range and the unlikely wide
+   * one still reaches the simulation. Parts are fixed, normal without bounds, lognormal or logitnormal.
+   */
+  | { kind: "mixture"; parts: { weight: number; of: Curve }[] };
+
+/** True for a belief about a share between 0 and 1. */
+export function isShare(d: Dist): boolean {
+  if (d.kind === "mixture") return d.parts.length > 0 && d.parts.every((p) => isShare(p.of));
+  return d.kind === "beta" || d.kind === "logitnormal";
+}
+
+/** The chance that a curve of a mixture lies at or below x. */
+function partCdf(d: Curve, x: number): number {
+  const at = (z: number, mu: number, sigma: number): number => (sigma > 0 ? Phi((z - mu) / sigma) : z >= mu ? 1 : 0);
+  switch (d.kind) {
+    case "fixed": return x >= d.value ? 1 : 0;
+    case "normal": return at(x, d.mean, d.sd);
+    case "lognormal":
+      return x > 0 ? at(Math.log(x), 0.5 * (Math.log(d.p10) + Math.log(d.p90)), (Math.log(d.p90) - Math.log(d.p10)) / (2 * Z90)) : 0;
+    case "logitnormal":
+      return x <= 0 ? 0 : x >= 1 ? 1 : at(logit(x), 0.5 * (logit(d.p10) + logit(d.p90)), (logit(d.p90) - logit(d.p10)) / (2 * Z90));
+    default: throw new Error(`a mixture cannot hold a ${d.kind} curve`);
+  }
+}
 
 const Z90 = 1.2815515655446004;
 
@@ -37,6 +67,18 @@ export function validateDist(d: Dist): string | null {
       return Array.isArray(d.values) && Array.isArray(d.weights) && d.values.length > 0 && d.values.length === d.weights.length &&
         fin(...d.values, ...d.weights) && d.weights.every((w) => w >= 0) && d.weights.some((w) => w > 0)
         ? null : "discrete needs matching values and non-negative weights";
+    case "mixture": {
+      if (!Array.isArray(d.parts) || d.parts.length === 0) return "mixture needs at least one part";
+      if (!d.parts.every((p) => p && fin(p.weight) && p.weight >= 0) || !d.parts.some((p) => p.weight > 0)) return "mixture needs non-negative weights, one of them above zero";
+      for (const p of d.parts) {
+        const k = p.of?.kind;
+        if (k !== "fixed" && k !== "normal" && k !== "lognormal" && k !== "logitnormal") return "a mixture's parts must be fixed, normal, lognormal or logitnormal";
+        if (p.of.kind === "normal" && (p.of.min !== undefined || p.of.max !== undefined)) return "a normal curve inside a mixture cannot have bounds";
+        const bad = validateDist(p.of);
+        if (bad) return bad;
+      }
+      return null;
+    }
     default: return "unknown distribution kind";
   }
 }
@@ -83,6 +125,22 @@ export function distQuantile(d: Dist, u: number): number {
       }
       return d.values[d.values.length - 1];
     }
+    case "mixture": {
+      const live = d.parts.filter((p) => p.weight > 0);
+      if (live.length === 1) return distQuantile(live[0].of, u);
+      const total = live.reduce((s, p) => s + p.weight, 0);
+      // The value lies between the lowest and the highest of the parts' own values at this probability.
+      let lo = Infinity, hi = -Infinity;
+      for (const p of live) { const q = distQuantile(p.of, u); if (q < lo) lo = q; if (q > hi) hi = q; }
+      if (!(hi > lo) || !Number.isFinite(lo) || !Number.isFinite(hi)) return u < 0.5 ? lo : hi;
+      for (let i = 0; i < 60; i++) {
+        const mid = 0.5 * (lo + hi);
+        let below = 0;
+        for (const p of live) below += (p.weight / total) * partCdf(p.of, mid);
+        if (below < u) lo = mid; else hi = mid;
+      }
+      return 0.5 * (lo + hi);
+    }
   }
 }
 
@@ -105,6 +163,10 @@ export function distMean(d: Dist): number {
     case "discrete": {
       const total = d.weights.reduce((s, w) => s + w, 0);
       return d.values.reduce((s, v, i) => s + (v * d.weights[i]) / total, 0);
+    }
+    case "mixture": {
+      const total = d.parts.reduce((s, p) => s + p.weight, 0);
+      return d.parts.reduce((s, p) => s + (p.weight / total) * distMean(p.of), 0);
     }
   }
   let s = 0;
@@ -167,5 +229,6 @@ export function scaleDist(d: Dist, k: number): Dist {
     case "beta":
     case "logitnormal":
     case "bernoulli": return d;
+    case "mixture": return { kind: "mixture", parts: d.parts.map((p) => ({ weight: p.weight, of: scaleDist(p.of, k) as Curve })) };
   }
 }

@@ -13,6 +13,7 @@ import type {
   FitBlock, ForecastsBlock, OpportunityBlock, PortfolioBlock, ProfileBlock, QuestionBlock, Report, SensitivityBlock,
   VerdictBlock,
 } from "./blocks.ts";
+import { isShare } from "../econ/dist.ts";
 import { capital, count, est, list, money, months, pct, plain, showDist, showRange, showValue, sig, unitOf } from "./format.ts";
 import { day, quantileSorted, sortedCopy } from "../core/util.ts";
 
@@ -174,7 +175,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     const basis: EvidenceInput["basis"] = open ? "open" : q.basis;
     const unit = unitOf(q, cur);
     const shown = q.dist ? showDist(q.dist, unit, cur, q.basis === "user") : { value: "not known" };
-    const shownUnit = unit === "" && (q.dist?.kind === "beta" || q.dist?.kind === "logitnormal") ? "percent" : unit;
+    const shownUnit = unit === "" && q.dist !== undefined && isShare(q.dist) ? "percent" : unit;
     const grounding = a.grounded.find((x) => x.quantity === name);
     const claim = q.claim ? ctx.world.claims.get(q.claim) : undefined;
     const sources: EvidenceInput["sources"] = [];
@@ -192,7 +193,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
       }
     }
     const stated = basis === "evidence"
-      ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"} on the market${grounding?.how === "prior-and-evidence" ? ", weighed with what is typical" : ""}${grounding?.allowsForOwn ? "; the range allows for your own figure lying away from the market's" : ""}`
+      ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"} on the market${grounding?.how === "prior-and-evidence" ? ", weighed with what is typical" : ""}${grounding?.allowsForOwn ? "; the range allows for your own figure lying away from the market's" : ""}${doubt(grounding)}`
       : BASIS_LABEL[basis];
     // A person's own result is named with the figure it gave. One too small to count as a measurement is named as that.
     const own = q.tested ? testWords(q.tested, (v) => showValue(v, unit, cur, true)) : "";
@@ -339,6 +340,15 @@ const bare = (text: string): string => text.trim().replace(/[.\s]+$/, "");
 const lower = (text: string): string => (text ? text[0].toLowerCase() + text.slice(1) : text);
 
 const firstReason = (a: Assessed): string => a.reasons[0] ?? "";
+
+/**
+ * Where nothing is usual for a figure, its range keeps the chance that its sources are wrong (docs/EXPERIMENTS.md,
+ * E12). The report says so when that chance is a tenth or more, with the chance.
+ */
+function doubt(g: { origins: number; sourcesWrong?: number } | undefined): string {
+  if (!g || g.sourcesWrong === undefined || g.sourcesWrong < 0.1) return "";
+  return `; the range also allows a ${Math.round(g.sourcesWrong * 100)}% chance that ${g.origins === 1 ? "this one source is" : "these sources are"} wrong`;
+}
 
 export function buildReport(r: HuntResult, ctx: ReportContext): Report {
   const by = new Map(r.assessments.map((a) => [a.candidate, a]));

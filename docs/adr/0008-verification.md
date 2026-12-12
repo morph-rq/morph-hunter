@@ -77,8 +77,25 @@ both kinds. The two pairs of thresholds are the same by judgement, not by measur
 A consequence, measured: far fewer opportunities are asked for a second source (41 of 300 on development seeds,
 from about 155), and tests the bar used to force are no longer run. Most of the opportunities those tests turned
 down were real losers. The bar had asked for them for a wrong reason, and it is not the mechanism that should: the
-worth of checking a figure from one source belongs to the value-of-information step, which today believes such a
-figure too firmly (`docs/NEXT_ACTIONS.md`, E12). The thresholds were not moved to hide this.
+worth of checking a figure from one source belongs to the value-of-information step, which at the time believed
+such a figure too firmly (repaired in E12, below). The thresholds were not moved to hide this.
 
 Where an opportunity's larger setting would raise the bar and so lower the verdict, the smaller setting is advised
 and the larger one is named with what it would need.
+
+## Amended 12 December 2026: a test worth its cost comes first (experiment E12)
+
+Until now a test was proposed only where the opportunity did not clear as it stood: the evidence bar was not met,
+the unfavourable case failed, or the value was not above nothing. An opportunity that cleared went ahead even
+where a short test was expected to save more than it cost. The rule is now (`src/verify/assess.ts`, `decide`):
+
+- Where the best test's worth less its cost is more than the standard error of that estimate, the verdict is
+  `test-first` whether or not the opportunity clears. The reason is one of `test:bar`, `test:stress`,
+  `test:worth` (it clears, and the test is still worth more than it costs) or `test:value`.
+- Nothing else about a go-ahead changed, and no threshold of the evidence bar was moved.
+
+Measured in E12 on development seeds: 19, 26 and 19 go-aheads became tests in the three settings, most of them
+real losers; tests asked for rose by half to two thirds; money earned after tests did not move by more than
+chance in any setting. The rule written before the run said it stays unless that money fell by more than chance,
+and it did not. Revisit if the confirmation run or real outcomes show the tests cost more than they save.
+Test: `tests/verify.test.ts` ("a test worth more than it costs comes first even where the opportunity clears").

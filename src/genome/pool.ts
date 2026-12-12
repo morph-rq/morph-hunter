@@ -10,10 +10,15 @@
 //   3. When the two cannot both be right, the range kept is that of the belief "one or the other", so it does
 //      reach both. The earlier code said so and did not do it.
 //
+// And one thing the second version got wrong (docs/EXPERIMENTS.md, E12): where nothing is usual, the chance that
+// the sources are right was not used at all, so a price from one forum post was believed like a price from two
+// market sources. The belief there is now two cases, kept as two cases: the sources are right, or they are wrong
+// and the figure lies only somewhere around theirs.
+//
 // The numbers in POOLING are declared, not measured. They are the author's judgement, checked for coverage on the
 // development seeds of the benchmark, which the same author wrote. docs/LIMITATIONS.md says what that is worth.
 
-import { type Dist, distQuantile } from "../econ/dist.ts";
+import { type Curve, type Dist, distQuantile } from "../econ/dist.ts";
 import { PhiInv, logit, sigmoid } from "../core/math.ts";
 
 const Z90 = 1.2815515655446004;
@@ -32,6 +37,12 @@ export const POOLING = {
    * amounts (0.3 is about 30% either way) and of the log-odds for shares.
    */
   ownSpread: { log: 0.3, logit: 0.5, linear: 0 },
+  /**
+   * Where nothing is usual, how far a figure from sources that are wrong can lie from theirs: the standard
+   * deviation of the logarithm for amounts (1 is a factor of about 2.7 either way) and of the log-odds for shares.
+   * For a figure that can be negative, this many times the sources' own spread.
+   */
+  wrongSpread: { log: 1, logit: 1.5, linear: 3 },
 } as const;
 
 export type Scale = "log" | "logit" | "linear";
@@ -100,7 +111,7 @@ function person(s: Scale, m: number, v: number, own: number): Moments {
 }
 
 /** The distribution of the family that fits the scale, with this mean and variance. */
-function fit(s: Scale, mo: Moments): Dist {
+function fit(s: Scale, mo: Moments): Curve {
   if (s === "logit") {
     // Normal in the log-odds, not a beta: a beta with a small mean and a wide spread piles up at nought, where
     // neither the sources nor the usual range put anything.
@@ -144,6 +155,11 @@ export type Pooled = {
    * right and the usual range does not describe this market; the sources are wrong and the usual range stands.
    */
   cases: { agree: number; sourcesRight: number; usualRight: number } | null;
+  /**
+   * Where nothing is usual: the chance kept for the sources being wrong. Nothing stands in for them then, so the
+   * belief is "their figure, or only somewhere around it", and `dist` holds both cases.
+   */
+  sourcesWrong?: number;
   /** The spread between person and market that was allowed for, on the scale used. */
   ownSpread: number;
   scale: Scale;
@@ -157,8 +173,15 @@ export function pool(input: PoolInput): Pooled {
     const s = scaleOf(e.p10, e.p90, input.rate);
     const m1 = to(s, e.median), sd1 = Math.max((to(s, e.p90) - to(s, e.p10)) / (2 * Z90), 1e-6);
     const own = input.ownSpread ?? POOLING.ownSpread[s];
-    const dist = fit(s, person(s, m1, sd1 * sd1, own * own));
-    return { dist, ifSourcesRight: dist, cases: null, ownSpread: own, scale: s };
+    const right = fit(s, person(s, m1, sd1 * sd1, own * own));
+    // Sources that are wrong: the figure is only somewhere around theirs. The extra spread is added the way the
+    // spread between people is, without moving the mean: not knowing whether a source is right is no reason to
+    // expect more. The two cases are kept apart, so the likely one keeps its own range.
+    const r = Math.min(Math.max(input.backing, 0.02), 0.98);
+    const off = s === "linear" ? POOLING.wrongSpread.linear * sd1 : POOLING.wrongSpread[s];
+    const wrong = fit(s, person(s, m1, sd1 * sd1, own * own + off * off));
+    const dist: Dist = { kind: "mixture", parts: [{ weight: r, of: right }, { weight: 1 - r, of: wrong }] };
+    return { dist, ifSourcesRight: right, cases: null, sourcesWrong: 1 - r, ownSpread: own, scale: s };
   }
   const p10 = distQuantile(usual, 0.1), p50 = distQuantile(usual, 0.5), p90 = distQuantile(usual, 0.9);
   const s = scaleOf(Math.min(p10, e.p10), Math.max(p90, e.p90), input.rate || usual.kind === "beta");

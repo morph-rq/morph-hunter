@@ -5,7 +5,7 @@ starts from what a person actually has, treats every opportunity as a model that
 its updating of beliefs in code, and is allowed to conclude that nothing clears the bar.
 
 **Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
-person's words to a checked report runs end to end, with 445 tests on the repair branch (349 on `main`) and a
+person's words to a checked report runs end to end, with 450 tests on the repair branch (349 on `main`) and a
 benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
 outcome, and the first benchmark found that its rule for going ahead earns less than a plain one in two settings
 of three.

@@ -120,5 +120,5 @@ export type Assessment = {
 /** The rule that decided, in the order the rules are tried. */
 export type Cause =
   | "blocked" | "sales-only" | "sales-only:test" | "open-input" | "open-input:test" | "not-worth-it" | "not-worth-the-risk" | "too-small" | "person-unknown"
-  | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "bar:test" | "bar:no-test"
+  | "enabler-unconfirmed" | "test:bar" | "test:stress" | "test:value" | "test:worth" | "bar:test" | "bar:no-test"
   | "stressed-reversible" | "stressed-irreversible" | "doubted-reversible" | "doubted" | "clears";

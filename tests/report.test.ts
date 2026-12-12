@@ -128,6 +128,20 @@ test("a figure from sources says it is the market's, and one far from what is us
   assert.ok(camera.findings.some((f) => f.audit === "base-rate" && /the two cannot both be right\. The estimate weighs which is the likelier to be wrong, and its range allows for either\.$/.test(f.text)));
 });
 
+test("a figure with one source and nothing usual says what chance its range allows that the source is wrong (E12)", async () => {
+  const plain = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const inputsOf = (r: typeof plain) => r.report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs);
+  const both = inputsOf(plain).find((i) => i.label === "rental price per day")!;
+  assert.equal(both.sources.length, 2);
+  assert.doesNotMatch(both.basisLabel!, /wrong/, "two sources that agree leave too small a chance to mention");
+  // The same report with only the first of the two pages that give the price.
+  const dropped = DOCS.find((d) => d.title === both.sources[1].title)!;
+  const one = await run(BOOKKEEPER, { [CAMERA]: 4 }, [new CorpusSource("demo", DOCS.filter((d) => d !== dropped))]);
+  const rate = inputsOf(one).find((i) => i.label === "rental price per day")!;
+  assert.match(rate.basisLabel!, /^One independent source on the market; the range allows for your own figure lying away from the market's; the range also allows a \d\d% chance that this one source is wrong$/i);
+  assert.ok(one.report.markdown.includes("chance that this one source is wrong"), "the written report says it too");
+});
+
 test("an open figure is shown as not known, and the question for it is in the report", async () => {
   const { report, result } = await run(BOOKKEEPER);
   assert.equal(result.nothing, true);

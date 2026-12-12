@@ -2,7 +2,7 @@
 // none of the inputs behind it supports more than two. Figures the person gave are shown as given.
 
 import type { Quantity } from "../genome/types.ts";
-import { distQuantile, type Dist } from "../econ/dist.ts";
+import { distQuantile, isShare, type Dist } from "../econ/dist.ts";
 
 export function sig(x: number, figures = 2): number {
   if (!Number.isFinite(x) || x === 0) return x;
@@ -78,7 +78,7 @@ export function showRange(lo: number, hi: number, unit: string, currency: string
 export function showDist(d: Dist, unit: string, currency: string, exact: boolean): { value: string; range?: string } {
   if (d.kind === "fixed") return { value: showValue(d.value, unit, currency, exact) };
   if (d.kind === "bernoulli") return { value: pct(d.p) + " likely" };
-  const u = unit === "" && (d.kind === "beta" || d.kind === "logitnormal") ? "percent" : unit;
+  const u = unit === "" && isShare(d) ? "percent" : unit;
   return { value: showValue(distQuantile(d, 0.5), u, currency), range: showRange(distQuantile(d, 0.1), distQuantile(d, 0.9), u, currency) };
 }
 
