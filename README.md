@@ -85,11 +85,18 @@ worlds a setting (E2): the system goes ahead on fewer than half as many money-lo
 ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
 opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
 and where people differ from the market's average (£847 less), and more only where the world is harsher than the
-ranges say (£95 more). Telling sources apart has not been shown to earn anything. Two later runs on development
-worlds, which guide work and support no claim, did not change that order: one where a short trial shows only a noisy
-sample instead of every true figure (E4), and one where each test the system asks for is run, paid for and reported
-back (E5). The benchmark itself is weak evidence either way: in its worlds a wrong start is always cheap
-(`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything is made here.
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. That held-out run is the only one
+a claim can rest on, and it is of the first version.
+
+Three later runs on development worlds guide the work and support no claim. Two did not change the order: one where
+a short trial shows only a noisy sample instead of every true figure (E4), and one where each test the system asks
+for is run, paid for and reported back (E5). The third did (E6): once a figure that only a seller gives is set aside
+and the test that would measure it is named, the system with its advice followed to the end earned about as much as
+the plain rule where people differ from the market (£54 a world more, with an interval from −63 to 189) and a
+little more in the other two settings. Stopped at its first verdict it earned what it did before. A run on worlds
+never used before will say whether that holds. The benchmark itself is weak evidence either way: in its worlds a
+wrong start is always cheap (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything
+is made here.
 
 ## Development
 

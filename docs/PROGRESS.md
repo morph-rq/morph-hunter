@@ -3,6 +3,36 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A seller's figure is set aside, and the test that replaces it is named (repair 7)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **In the product.** An opportunity whose price only a sales page printed used to stop as "not enough evidence",
+  with nothing the person could do about it. Now a figure that only someone with something to sell gives is no
+  part of the estimate. A share keeps its usual range. A price has none, so: the idea is dropped if it does not
+  pay even on the seller's own figure, or if measuring the real figure would cost more than the claim is worth;
+  otherwise the verdict is "test first" and names the cheapest test that measures the price. The person's own
+  reading ("test result: £120 a day") then becomes the estimate and the seller's figure plays no part. The report
+  and the page show the set-aside figure with its source, marked as no part of the estimate. Verified:
+  `tests/verify.test.ts` (five tests: set aside and the test named; dropped when even the claim does not pay or
+  the test costs more than the claim; the person's measurement decides; one independent source beside a seller's
+  page; a seller's share moves no number), `tests/tested.test.ts` (a first result becomes the belief; a count of
+  yes and no cannot price anything), `tests/session.test.ts` (a whole conversation from a sales page to a measured
+  price and back), `tests/web.test.ts`. The old test of the stopping rule fails on this version, as it should.
+- **In the benchmark.** The plain rule keeps reading every page at its stated reliability. Verified:
+  `tests/bench.test.ts` (two worlds from the development range: one where the real price is good and the person
+  ends up ahead, one where it is not and the test saves the loss the plain rule takes).
+- **What it showed** (E6 in `docs/EXPERIMENTS.md`, development seeds 1 to 150). With its advice followed to the
+  end the system earned £636, £1,682 and £30 a world (E5: £548, £1,087, −£1). Against the plain rule that is +£76
+  (33 to 123), +£54 (−63 to 189) and +£84 (46 to 127); the £540 deficit where people differ from the market is
+  gone on these seeds. On the opportunities a seller alone had priced, one reading of the real price was enough
+  to tell good from bad: +£92, +£599 and +£36 a world after test costs. Stopped at its first verdict the system
+  earned what it did before. Development seeds support no claim; the confirmation run on fresh seeds comes after
+  repairs 8 and 9.
+- **Not verified.** That a real test of a price is as informative as the benchmark's; a seller who understates;
+  a sales page written as a customer's post, which still gets through (3 of 15 in E6); the page in a real browser.
+- The whole suite: 392 tests, `npm test` exit 0, type check clean.
+
 ## 2026-12-12. A test followed through (repair 6)
 
 Branch `claude/review-and-refine`, pull request #2.
