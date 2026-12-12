@@ -2324,3 +2324,72 @@ to say only what the figures are, without advising a start.
 **What this cannot show.** The same as before: generated worlds, written by the system's author. The person in
 the benchmark either runs every advised test or none; a real person might run the cheap ones. And the sales-only
 finding is about these worlds, where two sellers' prices in 150 were about right and the plans behind them large.
+
+### E16, result: the answer without the test earns nothing that can be measured, and costs a little in the harsh setting (12 December 2026)
+
+Seeds 60,001 to 60,150, three settings, run once at commit `849e014`. A world, 95% interval:
+
+| Setting | `hunter` | `hunter-untested` | The difference | Development seeds |
+|---|---|---|---|---|
+| usual | £659 | £662 | £3 (-£50 to £72) | -£33 (-£72 to £13) |
+| person differs | £1,724 | £1,749 | £25 (-£28 to £90) | £131 (£22 to £257) |
+| harsh | £23 | -£35 | -£58 (-£94 to -£26) | -£43 (-£81 to -£11) |
+
+Where it started something without the test:
+
+| Setting | From `test:worth` (clears as it stands) | From `test:stress`, first stage can be undone |
+|---|---|---|
+| usual | 20 started, 12 lost, -£19 a world | 2 started, 1 lost, £22 a world |
+| person differs | 15 started, 9 lost, £25 a world | none |
+| harsh | 14 started, 13 lost, -£50 a world | 5 started, 4 lost, -£8 a world |
+
+**The predictions, one by one.**
+1. More than `hunter` where the person differs, perhaps not beyond chance: **held**. £25, and chance could give it.
+   The development figure of £131 did not repeat at anything like its size.
+2. The same or a little less in the usual and harsh settings, between -£100 and £20: **held**. £3 and -£58; the
+   harsh loss is beyond chance, as it was on development seeds.
+3. Under a third of the gap to the plain rule closed where the person differs: **held, and there was little to
+   close**. On this range the first verdict was £119 a world behind the plain rule (-£352 to £73), which chance
+   could give; the answer without the test brought that to £94. "Well behind" was wrong for this range.
+4. Less than the system with its tests run in all three settings: **held**. -£346 (-£680 to -£89), -£215 (-£484
+   to -£7), -£70 (-£175 to £15); beyond chance in two.
+5. More than half of the `test:worth` plans it starts lose in the usual and harsh settings, about half where the
+   person differs: **held**. 12 of 20, 13 of 14, and 9 of 15.
+6. Nothing started from `sales-only:test`, `open-input:test`, `test:bar`, `bar:test` or `test:value`: **held**,
+   none in 450 world-settings.
+
+**What it comes to.** A person who will run no test and does what the sentence says earned, on worlds the rule
+was not written on, the same as a person who did nothing with a "test first" verdict in two settings, and £58 a
+world less in the harsh one. Over both ranges, 99 opportunities were started from "clears as it stands" without
+their test and 67 of them lost a first stage; the winners roughly paid for the losers and no more. The condition
+written beforehand for rewording the sentence (less than `hunter` in all three settings) was not met, so it stays
+as it is. It is kept as information and not as a gain: it changes no verdict, and no claim is made that
+following it pays.
+
+**What the run says that matters more.**
+- *The plans a test is worth running on are the ones the system's "clears" is least to be trusted on.* Two thirds
+  of them lose a first stage. E12's rule, which put the test ahead of the go-ahead, is what protects the first
+  verdict in the harsh setting (£58 a world here, £43 on development seeds). The fault underneath is the forecast,
+  which runs hopeful exactly where one figure decides. That is the first next action.
+- *The first verdict's deficit where the person differs is a few sellers' prices.* On development seeds £534 of
+  the £729 a world was plans whose only price came from a seller, and two worlds carried most of that. The system
+  does not act on a seller's word, and it was not changed to.
+
+**The standing comparison on this range** (a third fresh one), a world, 95% interval:
+
+| Setting | With its tests, less the plain rule | With its tests, less the plain rule with the same tests | First verdict, less the plain rule |
+|---|---|---|---|
+| usual | £275 (£127 to £493) | £18 (-£10 to £49) | -£74 (-£363 to £145) |
+| person differs | £121 (-£93 to £360) | -£52 (-£229 to £33) | -£119 (-£352 to £73) |
+| harsh | £193 (£119 to £278) | £50 (£25 to £83) | £181 (£68 to £282) |
+
+So, as on the range before: ahead of the plain rule with tests in two settings of three and not told apart in the
+third; ahead of the plain rule with the same tests only in the harsh setting; at the first verdict, ahead only in
+the harsh setting. Where the person differs the first verdict's deficit was beyond chance on two ranges (-£313,
+-£623) and not on this one (-£119).
+
+**What this cannot show** is as in the plan.
+
+Records: `bench/records/e16-track-a-v2-dev-seeds-1-150-*.{json,txt}` and
+`bench/records/e16-track-a-v2-seeds-60001-60150-*.{json,txt}`. Seeds 60,001 to 60,150 are now used. The next
+fresh range starts at 70,001.

@@ -15,47 +15,52 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: what E13, E14 and E15 left open (12 December 2026)
+## Now: what E13 to E16 left open (12 December 2026)
 
 Learning from results is built and did nothing measurable in careers of twenty worlds (E13). The mislabelled
-figure it turned up is fixed (ADR 0014) and priced (E14). The system now asks before changing a setting on a
-figure the person knows (ADR 0015), and that moved one world in 450 (E15). Three small repairs in a row have
-earned nothing measurable. The benchmark's largest standing finding against the system is not small, so it comes
-first. In order:
+figure it turned up is fixed (ADR 0014) and priced (E14). The system asks before changing a setting on a figure
+the person knows (ADR 0015; one world in 450 moved, E15). A verdict to test first now says what to do without
+the test (ADR 0016; nothing gained, a little lost in the harsh setting, E16). Four repairs in a row have earned
+nothing measurable. E16 says why the next one should not be another rule. In order:
 
-1. **The first verdict where the person differs from the market.** On two fresh ranges running, the system taken
-   at its first verdict earned less than "go ahead when the simulated average is positive" in the second setting
-   by more than chance (−£313 a world on seeds from 40,001, −£623 on seeds from 50,001), and with its tests run it
-   was not told apart from that rule on the later range. It says "test first" where going ahead would have paid.
-   Start by reading, on development seeds only, which rules hold back the plans the plain rule wins on in that
-   setting (the report's table "where the plain rule went ahead and the system did not" names them), and what a
-   go-ahead on the smallest setting beside the test would have earned there ("Go ahead small, and run this test
-   to grow", below). Write the plan and predictions before any run on seeds from 60,001. Do not tune on the two
-   ranges above: they are used.
-2. **Try a plan's settings before calling it too small.** The settings step skips a plan whose verdict is below
+1. **The forecast where one figure decides.** Of 99 opportunities that "clear as they stand" and have a test
+   worth more than it costs, 67 lost a first stage when started without the test (E16, both ranges). The verdict
+   rule is doing what its figures say; the figures are hopeful. Start on development seeds: for go-aheads by
+   cause (`clears` at once, against `test:worth` then "clears" without the test), compare the forecast's chance of
+   ending behind with how often they did, and the forecast average with the truth. If the gap is in the plans
+   with a worthwhile test, the place to look is how wide the deciding figure is taken to be when one or two pages
+   give it (`src/genome/pool.ts`) and whether picking the best of several plans is corrected for (the best-looking
+   of many is flattered by chance). Plan and predictions before any run on seeds from 70,001.
+2. **A seller's only figure, and a first stage that could test it.** Most of the first verdict's deficit where
+   the person differs is here (E16: £534 of £729 a world on development seeds, two worlds). The system will not
+   act on a seller's word. What it could say, where the first stage can be undone and costs less than the test:
+   that the stage is itself a way to get the figure. That needs the benchmark to score a stage run as a test, and
+   a plan written first; it must not become "believe the seller". The same question stands for plans short of
+   the evidence bar (`bar:test`).
+3. **Try a plan's settings before calling it too small.** The settings step skips a plan whose verdict is below
    "test first". A plan worth £58 at 60 contacts was turned down as too small when its 20-contact version would
    have cleared and truly paid £1,122 (practice seed 40,111, E15). Start in `src/pipeline/hunt.ts`, step 8.
-3. **A setting that turns on a figure the person cannot give.** ADR 0015 covers figures the person knows. A cut
+4. **A setting that turns on a figure the person cannot give.** ADR 0015 covers figures the person knows. A cut
    that rests on a price or on repeat custom estimated too low is still made on the estimate (seed 40,131, £856
    lost). The honest remedy is a test advised for the setting's sake, priced by the same value of information.
-4. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
+5. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
    size of the stake. E14: eight demanded tests, none changed a decision. The value-of-information step already
    prices a test for this person; the bar should not ask for one that step says is not worth its cost.
-5. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
+6. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
    kind of figure (shares with shares), the way pages are pooled in `src/genome/pool.ts`.
-6. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
+7. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
    generated worlds was of a price. Find out whether that is the worlds or the rule.
-7. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
+8. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
    the generator has none, so E14 could only show its cost. Whoever builds this should say plainly that it is a
    case written by the author of the fix.
-8. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
+9. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
    it loses the name of the people it is typical for. Small; listed in `docs/LIMITATIONS.md`.
 9. Only then a longer careers experiment, planned first, on its own seeds.
 
 Done from the earlier list: ask before changing a setting on a figure the person knows (ADR 0015, E15).
 
 Seeds used so far: 1 to 150 (development), 10,001 to 10,300, 20,001 to 20,150, 30,001 to 30,300, 40,001 to 40,150,
-50,001 to 50,150. **The next fresh range starts at 60,001.**
+50,001 to 50,150, 60,001 to 60,150. **The next fresh range starts at 70,001.**
 
 ## Then: the order of repair from the critique
 

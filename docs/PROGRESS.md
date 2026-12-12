@@ -3,6 +3,29 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. "Test first" now also says what to do without the test, and what that is worth
+
+Branch `claude/first-verdict`, from `claude/ask-before-setting` at `1560496` (it contains pull request 5).
+
+- **The question** (left by E14 and E15). At its first verdict alone the system earned less than a plain rule
+  where the person differs from the market. Which rules give that up?
+- **What the reading found**, on development seeds. Most of it is plans whose only price came from a seller
+  (£534 of £729 a world, two worlds carrying most). Part is plans that clear as they stand and were held for a
+  test worth more than it costs (£127 a world).
+- **What was built** (ADR 0016). A verdict to test first carries what the same rules say with no test on offer
+  (`Assessment.untested`, `withoutTest` in `src/verify/assess.ts`); the report and the page say it in one
+  sentence under the test. No verdict changes. The benchmark has a new arm, `hunter-untested`, and a table by
+  rule for it; `hunter` and every earlier arm are unchanged to the pound on development seeds.
+- **Verified.** 488 tests (three new in `tests/verify.test.ts`, more assertions in the bench, session and web
+  tests). E16 on seeds 60,001 to 60,150, run once after the plan and six predictions were committed: all six
+  held. The answer without the test earned £3, £25 and -£58 a world against doing nothing, the last beyond
+  chance. It is kept as information, not as a gain.
+- **What it showed that matters more.** Two thirds of the plans a test is worth running on lose a first stage if
+  started without it. The forecast runs hopeful exactly where one figure decides. And the seller-only plans were
+  left alone on principle: the system does not act on a seller's word because generated worlds reward it.
+- **Not verified.** That any real person would read the sentence as intended. The page has still not been opened
+  in a real browser.
+
 ## 2026-12-12. A setting is no longer changed on a figure the person could give, and what that is worth
 
 Branch `claude/ask-before-setting`, from `main` at `3d9542b`. Pull request 5.
