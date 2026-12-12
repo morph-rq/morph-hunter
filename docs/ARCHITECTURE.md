@@ -163,7 +163,8 @@ evidence is read. Planned: the recalibration map in use, strategy statistics. Ex
 change almost nothing in twenty generated worlds, for want of results. Every input carries where it came from,
 and "the person's own" means the person said it and nothing else (ADR 0014): a number the plan picked is a
 choice, and a range swapped in because of something the person has is what is typical for such people, named so
-and tested like any other unmeasured figure. The protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
+and tested like any other unmeasured figure. A setting is not changed on a figure the person knows and has not
+given: the setting is left, the figure is asked for, and the report says so (ADR 0015). A verdict to test first also carries what the same rules say with no test on offer, for a person who will not run it (ADR 0016). The protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
 
 ### pipeline and report
 `hunt()` runs the vertical slice: conversation → profile → discovery → evidence → verification → simulation and

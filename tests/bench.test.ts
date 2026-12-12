@@ -185,6 +185,11 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
         // Not going ahead earns nothing, and for the arms that test first it still costs the tests.
         if (!item.went[p]) close(item.earned[p], FOLLOWING.includes(p) ? -item.follow.cost : 0, 1e-9);
       }
+      // A person who will run no test goes ahead wherever the first verdict does, and elsewhere only where the
+      // system told them to test first; what they earn there is what going ahead really pays.
+      if (item.went.hunter) assert.ok(item.went["hunter-untested"]);
+      if (item.verdict !== "test-first") assert.equal(item.went["hunter-untested"], item.went.hunter);
+      close(item.earned["hunter-untested"], item.went["hunter-untested"] ? item.truth : 0, 1e-9);
       // Where no test was asked for, taking the advice to the end is the advice as it stood.
       assert.ok(item.follow.tests.length <= MAX_TESTS && item.follow.cost >= 0);
       if (item.follow.tests.length === 0) {
@@ -225,6 +230,13 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   for (const c of Object.values(s.causes)) assert.ok(c.plainLost <= c.plainWent && c.plainWent <= c.n && c.worthIt <= c.n);
   const text = render(s);
   assert.match(text, /The system's advice taken to the end \("hunter-follow"\)/);
+  // The person who runs no test: the lead is the difference of the two arms, and the table adds up to the arm.
+  assert.match(text, /The system read by a person who runs no test \("hunter-untested"\)/);
+  close(s.untested.lead.hunter.mean, s.payoff["hunter-untested"].mean - s.payoff.hunter.mean, 1e-6);
+  const told = Object.values(s.untested.by);
+  assert.equal(told.reduce((n, x) => n + x.n, 0), s.untested.advised);
+  assert.equal(s.untested.advised, s.verdicts["test-first"]?.n ?? 0);
+  close(told.reduce((n, x) => n + x.earnedPerWorld, 0), s.payoff["hunter-untested"].mean - s.payoff.hunter.mean, 1e-6);
   assert.equal(s.follow.tested, items.filter((i) => i.follow.tests.length > 0).length);
   assert.equal(Object.values(s.follow.after).reduce((a, c) => a + c.n, 0), s.follow.tested);
   close(Object.values(s.follow.after).reduce((a, c) => a + c.costPerWorld, 0), s.follow.costPerWorld, 1e-9);

@@ -639,6 +639,10 @@ test("each card shows the facts that matter for its kind", async () => {
   const passed = 'Setting "contacts a month" to 150 looks worth about GBP 1,700 more than the figures here, and is not what is advised yet.';
   assert.ok(!o.words.includes("is not what is advised yet"));
   assert.ok(draw({ ...opportunity, passedOver: passed }).words.includes(passed));
+  // So is a change to a setting that waits on a figure of the person's own.
+  const held = 'Changing "contacts a month" to 20 would look worth about GBP 1,400 more at the figure I assumed for your hours per job (about 12). Whether it is better turns on that figure, which you know and I do not, so I have left the setting as it is until you tell me.';
+  assert.ok(!o.words.includes("left the setting as it is"));
+  assert.ok(draw({ ...opportunity, heldBack: held }).words.includes(held));
 
   // Distribution: a drawing with its numbers beside it as text, money in the block's currency.
   const distribution = first("distribution");
@@ -719,6 +723,10 @@ test("each card shows the facts that matter for its kind", async () => {
   const asked = draw({ ...experiment, kind: "test", afterwards: 'When you have run it, tell me the figure you read off, for example "test result: 38".' });
   assert.ok(asked.words.includes("Afterwards") && asked.words.includes('tell me the figure you read off, for example "test result: 38".'));
   assert.equal(x.words.includes("Afterwards"), experiment.afterwards !== undefined);
+  // A test also says what to do without it.
+  const without = draw({ ...experiment, kind: "test", otherwise: "If you would rather not run the test, commit nothing yet: the evidence is not enough for what is at stake." });
+  assert.ok(without.words.includes("Without the test") && without.words.includes("commit nothing yet: the evidence is not enough for what is at stake."));
+  assert.equal(asked.words.includes("Without the test"), false);
   const p = draw(PORTFOLIO);
   assert.ok(p.words.includes("Taken together") && p.words.includes("Worth together") && p.words.includes("GBP 1,900"));
   assert.ok(p.words.includes("Through your spare hours: Rent out your camera and Help sole traders meet Quarterly Digital Returns."));

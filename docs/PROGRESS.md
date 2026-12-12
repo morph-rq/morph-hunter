@@ -3,6 +3,59 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. "Test first" now also says what to do without the test, and what that is worth
+
+Branch `claude/first-verdict`, from `claude/ask-before-setting` at `1560496` (it contains pull request 5).
+
+- **The question** (left by E14 and E15). At its first verdict alone the system earned less than a plain rule
+  where the person differs from the market. Which rules give that up?
+- **What the reading found**, on development seeds. Most of it is plans whose only price came from a seller
+  (£534 of £729 a world, two worlds carrying most). Part is plans that clear as they stand and were held for a
+  test worth more than it costs (£127 a world).
+- **What was built** (ADR 0016). A verdict to test first carries what the same rules say with no test on offer
+  (`Assessment.untested`, `withoutTest` in `src/verify/assess.ts`); the report and the page say it in one
+  sentence under the test. No verdict changes. The benchmark has a new arm, `hunter-untested`, and a table by
+  rule for it; `hunter` and every earlier arm are unchanged to the pound on development seeds.
+- **Verified.** 488 tests (three new in `tests/verify.test.ts`, more assertions in the bench, session and web
+  tests). E16 on seeds 60,001 to 60,150, run once after the plan and six predictions were committed: all six
+  held. The answer without the test earned £3, £25 and -£58 a world against doing nothing, the last beyond
+  chance. It is kept as information, not as a gain.
+- **What it showed that matters more.** Two thirds of the plans a test is worth running on lose a first stage if
+  started without it. The forecast runs hopeful exactly where one figure decides. And the seller-only plans were
+  left alone on principle: the system does not act on a seller's word because generated worlds reward it.
+- **Not verified.** That any real person would read the sentence as intended. The page has still not been opened
+  in a real browser.
+
+## 2026-12-12. A setting is no longer changed on a figure the person could give, and what that is worth
+
+Branch `claude/ask-before-setting`, from `main` at `3d9542b`. Pull request 5.
+
+- **The fault** (found in E14). After a test result the system cut contacts from 60 a month to 20 because, at the
+  hours per job it had assumed, the buyers would not fit in the person's week. The person knows how long a job
+  takes and was never asked. In one development world that cut cost £15,766.
+- **Fixed** (ADR 0015, commit `50e929f`). When changing a setting looks clearly better and whether it is better
+  turns on a figure the person knows and has not given, the setting is left as it is and the figure is asked
+  for, with the reason. "Turns on" is the value of knowing that figure for the choice between the two settings,
+  held to the bar already used for questions. If the person declines, the change is made and the report says
+  which assumed figure it rests on. Five tests in `tests/ask-before-setting.test.ts`.
+- **Measured.** Experiment E15, plan and eight predictions committed before the run, before and after on 150
+  worlds never run before (seeds from 50,001), three settings. The system's earnings changed in one world of 450
+  world-settings, up by £123 to £165. Three more questions in 150 conversations. Every paired interval includes
+  £0. All eight predictions held; nothing that was to count against the change happened. **It earns nothing that
+  can be measured**, and is kept because it is cheap and because a question whose answer changes a decision
+  should be asked, not because it pays.
+- **What the same run showed about the system as a whole.** On this third range of worlds it was never changed on,
+  the system with its tests run is ahead of the plain rule without tests in two settings and not told apart in
+  the second (£67 a world, interval −£46 to £181). Both earlier ranges had it ahead in all three. Without tests,
+  where the person differs from the market, it is behind the plain rule by £623 a world (£140 to £1,299), the
+  second range running. The README and `docs/LIMITATIONS.md` now say so. This is next action 1.
+- **Found on the way, not fixed.** A plan turned down as too small never has its settings tried, so a smaller
+  setting that would have cleared is not looked at (practice seed 40,111, £1,122). And E14's reading of seed
+  40,131 was wrong: that cut rests on a price and repeat custom estimated too low, which no question settles.
+- **Verified.** 485 tests declared, 485 reported, none failing (`npm run test:counted`), type check clean. Not
+  verified: that a real person gives a better figure than the assumed range. In these worlds the person knows
+  the figure exactly and says it at once.
+
 ## 2026-12-12. Only what the person said is shown as said, and what that costs
 
 Same branch, `claude/learn-from-outcomes`, after the entry below.

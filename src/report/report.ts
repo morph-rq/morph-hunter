@@ -74,6 +74,22 @@ const hoursWords = (h: number): string => `about ${plain(h)} ${Math.abs(sig(h, 2
  * A setting that looked better still and was not advised: what it would add, why it is not the advice, and what
  * would have to be in hand first. Said in the report so that a larger plan is never dropped without a word.
  */
+/**
+ * A change to a setting that was not made because whether it is better turns on a figure the person knows and has
+ * not given: what it looked worth at the assumed figure, and that it waits for them.
+ */
+export function heldBackWords(h: NonNullable<Assessed["heldBack"]>, cur: string): string {
+  const many = h.asks.length > 1;
+  const named = list(h.asks.map((x) => `${x.label} (about ${plain(sig(x.about, 2))})`));
+  return `Changing "${h.setting}" to ${plain(h.to)} would look worth about ${est(h.gain, cur)} more at the figure${many ? "s" : ""} I assumed for ${named}. Whether it is better turns on ${many ? "those figures" : "that figure"}, which you know and I do not, so I have left the setting as it is until you tell me.`;
+}
+
+/** A change to a setting that was made, with what it rests on where a figure of the person's own had to be assumed. */
+export function improvedWords(i: NonNullable<Assessed["improved"]>, cur: string): string {
+  const rests = i.assumes?.length ? ` It rests on ${i.assumes.length > 1 ? "figures" : "a figure"} of yours I had to assume (${list(i.assumes.map((x) => `${x.label}, about ${plain(sig(x.about, 2))}`))}).` : "";
+  return `Changing "${i.setting}" to ${plain(i.to)} makes it worth about ${est(i.gain, cur)} more; the figures here use that.${rests}`;
+}
+
 export function passedOverWords(p: NonNullable<Assessed["passedOver"]>, cur: string): string {
   const more: string[] = [];
   if (p.hours && p.hours[0] > p.hours[1] + 0.5) more.push(`${hoursWords(p.hours[0])} of your time against ${hoursWords(p.hours[1])}`);
@@ -135,7 +151,8 @@ function opportunity(a: Assessed, inputs: DecisionInputs, compact: boolean): Opp
     findings: a.findings.filter((f) => f.severity !== "note" || !compact).map((f) => ({ severity: f.severity, text: f.text })),
     stages: g.stages.map((st) => ({ name: st.name, description: st.description, when: st.months > 0 ? `month ${st.from + 1}${st.months > 1 ? ` to ${st.from + st.months}` : ""}` : `month ${st.from + 1}`, reversible: st.reversible })),
     persistence: g.persistence.map((b) => b.text),
-    ...(a.improved ? { improved: `Changing "${a.improved.setting}" to ${plain(a.improved.to)} makes it worth about ${est(a.improved.gain, cur)} more; the figures here use that.` } : {}),
+    ...(a.improved ? { improved: improvedWords(a.improved, cur) } : {}),
+    ...(a.heldBack ? { heldBack: heldBackWords(a.heldBack, cur) } : {}),
     ...(a.passedOver ? { passedOver: passedOverWords(a.passedOver, cur) } : {}),
     ...(g.timing ? { timing: [g.timing.note, g.timing.opens ? `Opens ${day(g.timing.opens)}.` : "", g.timing.closes ? `Closes ${day(g.timing.closes)}.` : ""].filter(Boolean).join(" ") } : {}),
     compact,
@@ -285,6 +302,7 @@ function nextStep(a: Assessed): ExperimentBlock | null {
       ...(e ? { afterwards: e.kind === "binomial"
         ? `When you have run it, tell me how it went, for example "test result: 4 of ${e.n ?? 30}" (how many said yes, of how many). I will update the estimate on it and look again.`
         : `When you have run it, tell me the figure you read off, for example "test result: 38". I will update the estimate on it and look again.` } : {}),
+      ...(a.untested ? { otherwise: a.untested.advice } : {}),
     };
   }
   if (a.verdict === "pursue-staged" && g.stages[0]) {
@@ -484,6 +502,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         push(...b.reasons.map((x) => `- ${x}`), "");
         if (b.figures.length) push(...b.figures.map(figureLine), "");
         if (b.improved) push(b.improved, "");
+        if (b.heldBack) push(b.heldBack, "");
         if (b.passedOver) push(b.passedOver, "");
         if (b.timing) push(`**Timing.** ${b.timing}`, "");
         const warnings = b.findings.filter((f) => f.severity !== "note");
@@ -498,6 +517,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         if (b.measures) push(`It settles: ${b.measures}.`, "");
         push(...b.figures.map(figureLine), "", b.why, "");
         if (b.afterwards) push(b.afterwards, "");
+        if (b.otherwise) push(b.otherwise, "");
         break;
       case "distribution":
         push("### Range of outcomes", `\`${sparkline(b.bins.map((x) => x.share))}\`  from ${money(sig(b.bins[0].from, 2), b.currency)} to ${money(sig(b.bins[b.bins.length - 1].to, 2), b.currency)}`, "",

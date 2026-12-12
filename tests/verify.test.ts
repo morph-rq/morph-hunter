@@ -6,7 +6,7 @@ import { instantiate } from "../src/genome/templates.ts";
 import { adapt, ground, setQuantity } from "../src/genome/ops.ts";
 import type { Genome } from "../src/genome/types.ts";
 import { ProfileStore, decisionInputs } from "../src/profile/profile.ts";
-import { assess, decide, econContext, stake, stressOverrides, value } from "../src/verify/assess.ts";
+import { assess, decide, econContext, stake, stressOverrides, value, withoutTest } from "../src/verify/assess.ts";
 import { WARNING } from "../src/verify/audit.ts";
 import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
@@ -578,4 +578,88 @@ test("what the figures cannot settle holds the go-ahead: a licence nobody confir
   assert.ok(maybe.findings.some((f) => f.audit === "kill-condition" && f.severity === "warn"), JSON.stringify(maybe.findings.map((f) => [f.audit, f.severity])));
   assert.deepEqual([maybe.verdict, maybe.cause], ["monitor", "enabler-unconfirmed"]);
   assert.match(maybe.reasons[0], /would end it may hold/);
+});
+
+// ---- The answer without the test (docs/adr/0016-the-answer-without-the-test.md) -------------------------------
+
+const LEAD = "If you would rather not run the test,";
+const noTests = (g: Genome): Genome => ({ ...withCost(g), experiments: [] });
+
+test("a verdict to test first also says what to do without the test: the same plan with no test on its list", () => {
+  const nothing = new World(null);
+  const sold = new World(null);
+  report(sold, "rental.cinema-camera-kit.rate", "rent-your-gear.example", "promotional", 300);
+  for (const [w, first, bare] of [[nothing, "open-input:test", "open-input"], [sold, "sales-only:test", "sales-only"]] as const) {
+    const a = camera(w).run(withCost);
+    assert.deepEqual([a.verdict, a.cause], ["test-first", first]);
+    // The plan as it would be judged if no test existed for it. Nothing else about it differs.
+    const b = camera(w).run(noTests);
+    assert.notEqual(b.verdict, "test-first");
+    assert.deepEqual([a.untested!.verdict, a.untested!.cause], [b.verdict, b.cause]);
+    assert.deepEqual([a.untested!.verdict, a.untested!.cause], ["insufficient-evidence", bare]);
+    assert.equal(a.untested!.advice, `${LEAD} there is nothing to decide on: with no figure to start from, no estimate can be made. Commit nothing to it.`);
+    // A seller's figure is not acted on for want of a test either.
+    assert.equal(b.untested, null, "only a verdict to test first carries one");
+  }
+});
+
+test("without the test, an opportunity that clears as it stands is a go-ahead on its first stage, and one that does not is not", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+  const a = camera(w).run(withCost);
+  const base = { ...a, stress: null, now: NOW };
+  const ask = { id: "ask-owners", name: "ask three owners what they charge", measures: "rate", value: 160, cost: 100, net: 60, se: 20, days: 2 };
+  const stage = a.genome.stages[0];
+  assert.ok(stage.reversible);
+  const both = (d: Parameters<typeof decide>[0]): [string, string, string] => { const u = withoutTest(d); return [decide(d).cause, u.verdict, u.cause]; };
+
+  // It clears, and a test is worth more than it costs: test first, and failing that, start.
+  assert.deepEqual(both({ ...base, experiments: [ask] }), ["test:worth", "pursue-staged", "clears"]);
+  assert.equal(withoutTest({ ...base, experiments: [ask] }).advice, `It clears as it stands. ${LEAD} start with the first stage only: ${stage.name}.`);
+
+  // It turns negative in the unfavourable case. The first stage can be undone, so it is as far as to go.
+  const bad = { ...base, stress: { ...a.sim!.summary, meanNpv: -100 }, experiments: [ask] };
+  assert.deepEqual(both(bad), ["test:stress", "pursue-staged", "stressed-reversible"]);
+  assert.equal(withoutTest(bad).advice, `${LEAD} go as far as the first stage ("${stage.name}"), which can be undone, and no further: it turns negative if the unmeasured inputs come out badly.`);
+  // Where the first step cannot be undone, the unfavourable case is a reason to leave it.
+  const fixed = { ...bad, genome: { ...a.genome, stages: [{ ...stage, reversible: false }, ...a.genome.stages.slice(1)] } };
+  assert.deepEqual(both(fixed), ["test:stress", "reject", "stressed-irreversible"]);
+  assert.match(withoutTest(fixed).advice, /^If you would rather not run the test, leave this one: it turns negative .* its first step cannot be undone\.$/);
+
+  // It does not pay as it stands, and only the test's answer could change that.
+  const losing = { ...base, valuation: { ...a.valuation!, certaintyEquivalent: -50, riskNeutral: true }, experiments: [ask] };
+  assert.deepEqual(both(losing), ["test:value", "reject", "not-worth-it"]);
+  assert.equal(withoutTest(losing).advice, `${LEAD} leave this one: as it stands it is not expected to beat doing nothing.`);
+  // The same where the average is positive and the risk to the person's money is what sinks it.
+  const risky = { ...losing, valuation: { ...losing.valuation, riskNeutral: false } };
+  assert.ok(a.sim!.summary.meanNpv > 0);
+  assert.deepEqual(both(risky), ["test:value", "reject", "not-worth-the-risk"]);
+  assert.equal(withoutTest(risky).advice, `${LEAD} leave this one: the average is positive, but not by enough to be worth the risk to your money.`);
+
+  // Too little evidence for what is at stake: the bar is not lowered because the person would rather not test.
+  const thin = { ...base, bar: { ...a.bar, met: false, gaps: ["one source for the daily rate"], gapQuantities: ["rate"] }, experiments: [ask] };
+  assert.deepEqual(both(thin), ["test:bar", "insufficient-evidence", "bar:no-test"]);
+  assert.equal(withoutTest(thin).advice, `${LEAD} commit nothing yet: the evidence is not enough for what is at stake.`);
+
+  // Worth a look only for what the test might add: without it, too small to act on.
+  const small = { ...base, valuation: { ...a.valuation!, certaintyEquivalent: 500 }, material: 1000, experiments: [{ ...ask, value: 2100, net: 2000 }] };
+  assert.deepEqual(both(small), ["test:worth", "reject", "too-small"]);
+  assert.match(withoutTest(small).advice, /leave this one: as it stands it comes out ahead by too little/);
+
+  // A doubt the figures cannot settle stays a doubt.
+  const doubted = { ...base, findings: [...a.findings, { audit: "persistence" as const, severity: "warn" as const, text: "finding: persistence" }], experiments: [ask] };
+  assert.deepEqual(both(doubted), ["test:worth", "pursue-staged", "doubted-reversible"]);
+  assert.match(withoutTest(doubted).advice, /go as far as the first stage .* and no further: the checks left a doubt/);
+});
+
+test("no verdict but a test carries an answer without one, and the answer never moves the verdict", () => {
+  const w = new World(null);
+  report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
+  report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
+  const a = camera(w).run(withCost);
+  assert.equal(a.untested === null, a.verdict !== "test-first");
+  const again = camera(w).run(noTests);
+  assert.equal(again.untested, null);
+  if (a.verdict === "test-first") assert.deepEqual([a.untested!.verdict, a.untested!.cause], [again.verdict, again.cause]);
 });

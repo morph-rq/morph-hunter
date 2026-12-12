@@ -37,6 +37,8 @@ export type OpportunityBlock = {
   /** Why the gap exists and has not closed. */
   persistence: string[];
   improved?: string;
+  /** A change to a setting that waits on a figure the person knows and has not given. */
+  heldBack?: string;
   /** A setting that looked better still and is not the advice, with what it would need first. */
   passedOver?: string;
   timing?: string;
@@ -140,6 +142,8 @@ export type ExperimentBlock = {
   why: string;
   /** For a test: how to say what it came to, so that the estimate it measures can be updated on it. */
   afterwards?: string;
+  /** For a test: what to do if the person will not run it. One sentence, from the same rules with no test on offer. */
+  otherwise?: string;
 };
 
 export type QuestionBlock = {
