@@ -230,6 +230,13 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   for (const c of Object.values(s.causes)) assert.ok(c.plainLost <= c.plainWent && c.plainWent <= c.n && c.worthIt <= c.n);
   const text = render(s);
   assert.match(text, /The system's advice taken to the end \("hunter-follow"\)/);
+  // The person who runs no test: the lead is the difference of the two arms, and the table adds up to the arm.
+  assert.match(text, /The system read by a person who runs no test \("hunter-untested"\)/);
+  close(s.untested.lead.hunter.mean, s.payoff["hunter-untested"].mean - s.payoff.hunter.mean, 1e-6);
+  const told = Object.values(s.untested.by);
+  assert.equal(told.reduce((n, x) => n + x.n, 0), s.untested.advised);
+  assert.equal(s.untested.advised, s.verdicts["test-first"]?.n ?? 0);
+  close(told.reduce((n, x) => n + x.earnedPerWorld, 0), s.payoff["hunter-untested"].mean - s.payoff.hunter.mean, 1e-6);
   assert.equal(s.follow.tested, items.filter((i) => i.follow.tests.length > 0).length);
   assert.equal(Object.values(s.follow.after).reduce((a, c) => a + c.n, 0), s.follow.tested);
   close(Object.values(s.follow.after).reduce((a, c) => a + c.costPerWorld, 0), s.follow.costPerWorld, 1e-9);
