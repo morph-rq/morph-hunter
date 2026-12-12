@@ -1,0 +1,18 @@
+harsh, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  12  went at once  36, lost 30,    £1,633  after tests  43, lost 32,   £11,696
+no warning                  298  worth taking  12  went at once  35, lost 29,    £2,103  after tests  42, lost 31,   £12,167
+note:base-rate               47  worth taking   1  went at once   4, lost  3,     −£245  after tests   4, lost  3,     −£245
+note:contradiction           56  worth taking   1  went at once   5, lost  4,     −£445  after tests   5, lost  4,     −£445
+note:promotional-only        15  worth taking   1  went at once   2, lost  2,     −£691  after tests   3, lost  2,    £5,779
+note:single-origin          166  worth taking   3  went at once  17, lost 16,   −£2,797  after tests  20, lost 18,   −£2,063
+note:stale                   12  worth taking   1  went at once   2, lost  1,      £365  after tests   2, lost  1,      £365
+note:unmeasured             270  worth taking   8  went at once  36, lost 30,    £1,633  after tests  39, lost 32,    £2,366
+warn:affordable-loss          1  worth taking   0  went at once   0, lost  0,        £0  after tests   0, lost  0,        £0
+warn:too-good                 1  worth taking   0  went at once   1, lost  1,     −£470  after tests   1, lost  1,     −£470
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   35  lost 29     £2,103  (none)
+    1  lost  1      −£470  warn:too-good
+
+Evidence asked for at the first verdict: tier 0 on 144, tier 1 on 88, tier 2 on 68; not valued 33.
+exit 0

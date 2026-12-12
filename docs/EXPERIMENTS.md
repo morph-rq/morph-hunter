@@ -1100,3 +1100,74 @@ makes better decisions is not known, and this benchmark cannot say. What the tes
 longer says it survived checks it did not pass; each of the nine warnings changes the verdict in the way the table
 says; each note names the mechanism that counts it, and each of those mechanisms has a test that shows it acting.
 
+
+### E11. Hours are not money at risk: plan, written before the run (12 December 2026)
+
+**The fault (critique §3.4).** The rate a person charges clients is recorded as the confirmed worth of a spare hour.
+Hours are then priced at it and added into the wealth the person is taken to be risking. A plan that takes 100
+hours from someone with £800 saved is counted as ruin with probability 1 although not a pound of the £800 is
+touched. The evidence asked for is set by hours plus cash divided by savings. And the demo tells a freelance
+bookkeeper that their own trade is "not worth it", on a price for their evenings that they never gave.
+
+**Where it shows on the benchmark today.** `node bench/by-finding.ts`, development seeds 1 to 150, at commit
+`e58c4d8` (tables kept in `bench/records/track-a-v2-dev-seeds-1-150-hours-before-*.txt`):
+
+| | Usual | Person differs | Harsh |
+|---|---|---|---|
+| Valued opportunities | 267 | 264 | 267 |
+| Average above zero, worth to the person at or below zero | 12 | 14 | 6 |
+| of those, turned down for risk outright | 1 | 3 | 2 |
+| Evidence asked for: none beyond the estimate (tier 0) | 113 | 106 | 111 |
+| a second source or a test (tier 1) | 87 | 88 | 88 |
+| demand tested with real buyers as well (tier 2) | 67 | 70 | 68 |
+| Go-aheads at tier 0, 1, 2 | 31, 7, 0 | 32, 13, 0 | 30, 6, 0 |
+
+The six turned down for risk were looked at: one was really worth taking (£4,997); the other five lose between £179
+and £1,392. The benchmark's person always values a spare hour at the rate they charge, because the truth charges
+their hours at that rate. So the benchmark has nobody the fault hurts. It can show whether the repair does harm to
+a person for whom the billing rate is the right price, and nothing else.
+
+**The repair, decided on the fault and not on those six.**
+
+1. *Risk is taken on money.* The allowance for risk is worked out on the cash results against the person's
+   capital; their hours are then charged at what an hour is worth to them, at the average. Had the hours been sold
+   elsewhere instead, the person would have that money for certain in both cases, so it is not part of the gamble.
+   Ruin means the money is gone.
+2. *What is at stake before the first exit is money, with hours beside it.* The evidence asked for is set by the
+   larger of two shares: the money against the person's capital, and the hours against a year of the hours they
+   have spare. The same two lines are kept for both (a twentieth, a fifth). The share of a year's spare hours is
+   the same whatever an hour is worth, so no price for time enters it. The lines are a judgement, as they were.
+3. *A loss larger than the person can afford* is a loss of money, and is compared in money.
+4. *A billing rate is what a client pays.* It is kept as the most a spare hour could be worth: the estimate still
+   charges time at it, so a go-ahead holds at any lower worth, and it is marked as inferred, with a range down to
+   nothing. Where the answer is "no" at the rate and would be "yes" if the hours cost the person nothing, no "no"
+   is given: the verdict waits on the person, it says the worth of an hour below which it pays, and the question is
+   asked. The worth of a spare hour that a person states is its own fact and is taken as confirmed.
+5. *What it pays for each hour* is shown beside the hours.
+
+**A change to the benchmark's runner, made with the repair.** The benchmark's person now answers the question about
+the worth of a spare hour, with the rate they charge, which is the price the truth has always put on their hours.
+Worlds, pages and truth are unchanged, so results still pair by seed. Until now that person answered only questions
+about an opportunity's own figures.
+
+**Predictions.**
+
+- (1) can only raise what an opportunity is worth to the person, never lower it. So no go-ahead is lost to it, and
+  at most 12, 14 and 6 opportunities change verdict because of it. Most of those were already sent to a test and
+  stay there; the six turned down for risk move to a test or a go-ahead.
+- Those six lose money five times in six. So (1) is expected to cost a little on this benchmark: at the first
+  verdict between −£1,300 and £0 in the usual setting, −£1,600 to +£5,000 where the person differs, −£500 to £0 in
+  the harsh one. It is made because the rule it replaces says something false about the person's money.
+- (2) lowers the evidence asked for on more opportunities than it raises it on, at least two to one: a typical
+  first stage takes 20 to 60 hours, which at £30 an hour is a sixth of typical savings and a twentieth of a year's
+  spare hours. Verdicts that wait on a second source or a test (28, 28 and 16 today) fall, and go-aheads at the
+  first verdict rise by 5 to 20 in each setting. E10 found that go-aheads on a single source lose more often than
+  the rest, so what those extra go-aheads earn is expected to be near zero in the usual setting and below zero in
+  the harsh one. If the fall is more than noise, it is recorded as it is and (2) is looked at again on its merits,
+  not undone to get the number back.
+- (3) moves nothing: the three opportunities with that warning are turned down for other reasons.
+- (4) changes no go-ahead, because the estimate is as before. Opportunities turned down at the rate that would pay
+  if the hours were free get the question; the person answers with their rate; the answer is "no" as before. That
+  costs one question in those worlds and may push another question to a later round. The number of such worlds is
+  not predicted; it is counted.
+- After tests, the direction is not predicted.

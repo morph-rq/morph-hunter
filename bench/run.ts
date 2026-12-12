@@ -64,6 +64,8 @@ export type ItemRow = {
   advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null };
   /** The audit findings that stood beside the first verdict, as "severity:audit", each once. */
   findings: string[];
+  /** How much evidence the first verdict asked for (0, 1 or 2), and what it counted as at stake: money, and hours where they are counted apart. */
+  bar: { tier: number; stake: number | null; hours: number | null } | null;
 };
 
 export type WorldRow = {
@@ -219,6 +221,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent", findings: standing(f) },
       advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null },
       findings: standing(a),
+      bar: a ? { tier: a.bar.tier, stake: a.bar.stake, hours: (a.bar as { hours?: number | null }).hours ?? null } : null,
     };
   });
 
