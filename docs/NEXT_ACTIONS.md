@@ -26,7 +26,10 @@ Working rules for whoever picks this up:
 7. Done. A figure only a seller backs is set aside: no part of the estimate, the usual range where the template
    has one, and otherwise a verdict that names the test which measures it; the person's result becomes the belief.
    Experiment E6.
-8. Pooling of evidence with the usual range (detail in item 2 of the next list).
+8. Done. Pages are read as estimates of the market's figure, the person's own figure gets a spread around it, and
+   a usual range and the pages are weighed by which is likelier wrong (`src/genome/pool.ts`). Experiment E7:
+   ranges hold the truth as often as they say where people differ from the market, too often where they do not;
+   money earned did not move; close-call tests more than doubled.
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
 10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for
     unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
@@ -34,7 +37,10 @@ Working rules for whoever picks this up:
     (`docs/LIMITATIONS.md`). And from E5: a test asked for on a close call cost £6 to £9 a world and led to going
     ahead on 3 of 45 opportunities; the estimate should come down near break-even and should count the test's
     hours against the size of the payoff. Tune it on the `hunter-follow` arm, which is the only score that pays
-    for tests.
+    for tests. E7 raised the stakes: with the allowance for a person's own figure, close-call tests went from 17,
+    18 and 12 opportunities to 41, 32 and 26, cost £14 to £28 a world, and paid only where people really differ
+    from the market. This is now the largest known leak in the followed arm, and it comes before item 9 if only
+    one can be done.
 
 Found by E4 and not in the list above: every world of the benchmark has a first stage that is short and costs a
 few hundred pounds, so a wrong start is always cheap and caution is never put to the test. The generator needs
@@ -42,6 +48,21 @@ opportunities whose first stage is dear or cannot be undone (stock bought up fro
 version with the first two kept runnable. Also unmeasured: a system that advises when to stop a trial, or reads its
 results; the world's person stops by their own rule. The days a test takes are free in the benchmark, and the
 template for buying and reselling offers no test of the buying price.
+
+Found by E7 and not in the list above:
+
+- The benchmark never puts an honest-looking page that is badly wrong against a usual range that is right, nor a
+  usual range that does not apply against pages that are right. Until it does, the weighing in `pool.ts` is
+  checked by hand-built cases only. Add both as a setting of the generator (a new version, the old ones kept
+  runnable), with the size and direction of the error drawn from ranges written down before the pooling is run on
+  them.
+- The allowance for a person's own figure is one declared number per scale. It should be learned: every resolved
+  test is a pair (what the pages said, what the person measured), and the spread of those pairs is the allowance.
+  `src/learn` has the registry; nothing feeds this back yet. Until then, mark more template inputs that are the
+  same for everyone (`ownSpread: 0`), as the posted buying price and today's market price already are.
+- The plain rule's simulated average rises with wider ranges because a staged plan can be stopped, so `sim-mean`
+  went ahead on 10 to 14 more losing opportunities. Any future comparison "against the plain rule" has to be read
+  beside the paired before-and-after comparison (`bench --compare`), or a fall in the rival will pass for a gain.
 
 Items 1 to 4 change no benchmark number. Items 5 to 9 do: tune on development seeds only, confirm once on seeds from
 20,001. From item 5 on, every run is scored against the second truth unless it says otherwise; the records of E1 to
@@ -61,7 +82,8 @@ development 1 to 150, held-out 10,001 to 10,300. The next confirmation run start
    - Benchmark: a two-step score. When the verdict is `test-first`, the person pays the test's cost, sees a noisy
      reading of their true figure, and the system decides again. `insufficient-evidence` gets the same treatment for
      the questions it asks.
-2. **Tell a person's own figure from the market's.** `ground()` takes the pooled market average as the person's own
+2. **Tell a person's own figure from the market's.** Done as a declared allowance (repair 8, E7); learning it from
+   outcomes is open, see above. As first written: `ground()` takes the pooled market average as the person's own
    outcome. Where people differ from the average, the true value was inside the stated 10–90% range 49% of the time.
    Add a between-person spread to the range for a quantity taken from market pages (a prior per quantity kind, later
    learned from resolved forecasts), and keep the market's own uncertainty separate from it.

@@ -83,8 +83,25 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   checked baggage") is understood only where the question lists the setting it is asked about. A yes-or-no
   claim loses half its weight in a year, whatever the subject; a law that has been in force for ten years
   deserves a longer memory than a marketplace rule, and the product does not yet tell them apart.
-- **The usual range barely counts against one page,** and a result described as "widened to cover both" can contain
-  neither.
+- **How far a page is believed against a usual range rests on numbers nobody measured.** The pooling
+  (`src/genome/pool.ts`, ADR 0005 as amended) gives a usual range an 80% chance of describing the market in front
+  of us, takes half of its spread to lie between one person and the next, allows 30% either way for a person's own
+  price where nothing is usual, and believes a kind of source by a fixed table (a forum post 55%, a market page
+  85%). Each is the author's judgement. The benchmark checks only the allowance for the person's own figure, and it
+  was written by the same author, who knows how far its people are made to differ from its markets (E7). Its worlds
+  hold no honest-looking page that is badly wrong and no usual range that does not apply, so the weighing of pages
+  against a usual range has been checked against hand-built cases and nothing else.
+- **Ranges are too wide for a person whose figure is the market's.** One allowance serves every world. Where the
+  benchmark's people do not differ from the market, a 10%-to-90% range from pages held the truth 94% of the time.
+  The practical cost is tests: an idea that does not pay at the market's figure is kept open in case the person's
+  own is better, and the system asked for a test on about 20 more opportunities in 300, nearly all of which the
+  test then turned down (E7). For a price everyone pays alike (an hour of a rented GPU, a posted fee) the default
+  is wrong unless the template says so; only two inputs do so far.
+- **A belief with three cases is kept as one range of one shape.** When pages and a usual range disagree the truth
+  is probably near one of them and not in between; the kept range covers both and puts its middle between them.
+  The report says so in words, and the simulation still draws from the single range.
+- **A source is believed at most 98%,** however many independent ones agree, and a person's own measurement of a
+  share whose belief came from this pooling is carried on as a list of points, not as a fitted shape.
 - **A billing rate is taken as the value of every spare hour,** and hours are counted as money at risk.
 - **Two opportunities with the same kind, title and question would still share a forecast.** The title is what the
   person sees, so they could not tell the two apart either; no case of it is known. A revised forecast is scored by

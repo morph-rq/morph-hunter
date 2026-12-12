@@ -610,3 +610,137 @@ the usual setting: each was a sales page written as a customer's forum post, and
 of the three lost money). Third, the price test in these worlds reads the person's true price with a known error, so one reading
 is very informative; a real "ask five people what they would pay" may not be. Development seeds only: the
 confirmation on fresh seeds (from 20,001) comes after repairs 8 and 9, once, for all of them together.
+
+### E7. Page evidence, the usual range and the person's own figure (12 December 2026)
+
+- **Question.** The critique reproduced three faults in how figures from pages become a range (3.3): one weak page
+  overturned a usual range, a "widened" range contained neither side, and a range that describes a market was used
+  as one person's own figure. E1 to E6 all showed the last of these as a number: where people differ from the
+  market, ranges taken from pages held the truth about half the time. With the pooling rebuilt, do the ranges hold
+  the truth as often as they say, and what does that do to the money?
+- **What changed in the product** (commit `1ffb327`, before any run below; ADR 0005, amendment). Pages are read as
+  estimates of the market's figure. The person's own figure is given a spread around it that no page can narrow,
+  and the wider range keeps the market's mean. A usual range and a set of pages are weighed as three cases (both
+  right, pages right and the usual range not about this market, pages wrong), by what kind of sources the pages are
+  and how many independent ones agree. The range kept is the range of "one of these cases".
+- **What changed in the benchmark.** Nothing in the worlds, the scoring or the rivals. The record now keeps each
+  policy's payoff in each world, and `bench --compare <earlier.json> --with <later.json>` gives the difference
+  world by world with a bootstrap interval, so two versions run on the same seeds are compared as pairs.
+- **Rule for reading.** As in E1. Development seeds guide work and support no claim.
+- **Commands.** `node src/cli/main.ts bench --split dev --worlds 150 --out <file>` on three versions of the code:
+  the commit before (`a37fe11`, with only the lines that write each world's payoff into the record added), the new
+  pooling, and the new pooling with the allowance for the person's own figure switched off (an ablation, run from a
+  script that sets `POOLING.ownShare` and `POOLING.ownSpread` to zero). Records:
+  `bench/records/track-a-v2-dev-seeds-1-150-before-pooling.*`, `…-pooling.*`, `…-pooling-no-own-spread.*`, and the
+  paired comparison in `…-pooling-compared.txt`. The "before" record reproduces E6 to the pound.
+- **A first look on 40 seeds** came before three corrections to the new code (a posted price was being given a
+  person-to-person spread, the figure quoted from a seller had moved, and the widened range was slightly too
+  wide). It showed the same picture as below and is not kept.
+
+**How often the 10%-to-90% range held the truth**, for inputs whose range came from pages (about 450 in each
+setting; a range that is right holds it 80% of the time):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Before | 85% | 51% | 83% |
+| New pooling, allowance off | 89% | 57% | 86% |
+| New pooling | 94% | 83% | 92% |
+
+In the dispersed setting, by quantity, before and after: take-up 57% to 81%, price 56% to 79%, hourly rate 55% to
+84%, share of time rented 39% to 87%. Ranges taken from the usual range alone are unchanged (81%, 80%, 63%).
+
+**Forecasts**, on the same opportunities in both runs (267, 264 and 267 of them):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Brier score of "will it lose money", before → after | 0.078 → 0.067 | 0.103 → 0.095 | 0.080 → 0.069 |
+| 90% range for the payoff held it | 90% → 93% | 88% → 91% | 74% → 78% |
+| 50% range held it | 52% → 53% | 45% → 45% | 30% → 31% |
+
+In the harsh setting the forecasts are still worse than always saying the base rate (0.069 against 0.026).
+
+**Payoff per world**, pounds, 95% interval, with E6's mean in brackets, then how many of 300 each went ahead on, how
+many of those lost money, and how many of the opportunities worth taking it took:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter` | 524 [507] (142 to 1,077) · 42, 21 lost · 21 of 51 | 955 [969] (274 to 2,062) · 50, 23 lost · 27 of 56 | −5 [5] (−114 to 152) · 40, 34 lost · 6 of 12 |
+| `hunter-follow` | 631 [636] (199 to 1,215) · 53, 25 lost · 28 of 51 | 1,649 [1,682] (670 to 2,966) · 65, 30 lost · 35 of 56 | 20 [30] (−118 to 200) · 44, 36 lost · 8 of 12 |
+| `sim-mean` | 540 [560] (120 to 1,128) · 99, 63 lost · 36 of 51 | 1,593 [1,628] (605 to 2,887) · 108, 65 lost · 43 of 56 | −89 [−53] (−240 to 105) · 78, 70 lost · 8 of 12 |
+| `sim-mean-follow` | 615 [612] (188 to 1,200) · 75, 40 lost · 35 of 51 | 1,663 [1,691] (672 to 2,956) · 84, 44 lost · 40 of 56 | −40 [0] (−184 to 147) · 64, 56 lost · 8 of 12 |
+| `all-trusted` | 480 [455] (97 to 1,038) · 53, 32 lost · 21 of 51 | 1,238 [1,205] (344 to 2,495) · 62, 34 lost · 28 of 56 | −47 [−32] (−165 to 112) · 47, 41 lost · 6 of 12 |
+| Opportunities tested, tests run, test cost a world | 63 [40], 71 [43], £44 [£25] | 59 [43], 70 [49], £33 [£22] | 41 [29], 48 [39], £25 [£23] |
+
+**The new pooling less the old, world by world** (95% interval; bold where it excludes zero):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter` | 17 (−17 to 71) | −14 (−48 to 16) | −9 (−27 to 6) |
+| `hunter-follow` | −5 (−43 to 47) | **−33 (−68 to −0)** | −11 (−29 to 7) |
+| `sim-mean` | −20 (−62 to 36) | **−34 (−73 to −2)** | **−35 (−64 to −9)** |
+| `sim-mean-follow` | 2 (−35 to 58) | −28 (−73 to 8) | **−40 (−71 to −16)** |
+| `all-trusted` | 25 (−34 to 106) | 33 (−30 to 115) | −15 (−35 to 6) |
+| `hunter`, allowance off, less the old | 3 (−5 to 15) | −1 (−5 to 3) | −8 (−19 to 0) |
+| `hunter-follow`, allowance off, less the old | −2 (−15 to 13) | −1 (−6 to 3) | −7 (−20 to 1) |
+
+The followed system less each of the others, as in E6, with E6's mean in brackets:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| less `hunter` (stopping at the first verdict) | 107 [129] (−31 to 331) | **693 [713] (81 to 1,587)** | 24 [26] (−31 to 117) |
+| less `sim-mean` | **91 [76] (45 to 143)** | 56 [54] (−61 to 191) | **109 [84] (65 to 158)** |
+| less `sim-mean-follow` | 16 [24] (−5 to 40) | −14 [−10] (−96 to 37) | **60 [30] (32 to 95)** |
+| less `all-trusted` | **151 [181] (2 to 385)** | **410 [476] (49 to 965)** | 67 [63] (−14 to 175) |
+| less `oracle` | **−589 (−919 to −320)** | **−470 (−694 to −292)** | **−310 (−547 to −149)** |
+
+**Tests, by why they were asked for** (opportunities tested, worth taking, went ahead and lost, test cost a world,
+earned a world after test costs; E6 in brackets):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Only a seller's figure | 8 [8] · went on 2 (1 lost) · £5 · +£88 [+£92] | 15 [15] · went on 8 (3 lost) · £10 · +£597 [+£599] | 8 [8] · went on 1 (0 lost) · £7 · +£37 [+£36] |
+| Second source | 14 [15], 9 worth taking · went on 8 (2 lost) · £10 · +£49 [+£47] | 12 [10], 4 worth taking · went on 6 (4 lost) · £6 · +£40 [+£117] | 7 [9], 1 worth taking · went on 3 (2 lost) · £4 · +£2 [−£1] |
+| Close call | **41 [17]**, 3 worth taking · went on 1 (1 lost) · £28 [£10] · **−£29 [−£10]** | **32 [18]**, 6 worth taking · went on 1 (0 lost) · £17 [£7] · **+£56 [−£3]** | **26 [12]**, 0 worth taking · went on 0 · £14 [£9] · **−£14 [−£9]** |
+
+Verdicts at the first look, of 300, before → after: rejected 191 → 170, 191 → 172, 208 → 194; "test first" 40 → 63,
+43 → 59, 29 → 41; go ahead in stages 44 → 42, 47 → 50, 38 → 40; not enough evidence unchanged (25, 19, 25).
+
+**Reading.**
+
+1. The ranges now say what they mean where it mattered. Where people differ from the market, a range taken from
+   pages held the truth 51% of the time and now holds it 83% of the time, against the 80% it claims. The forecasts
+   of losing money improved in all three settings on the same opportunities.
+2. The ranges are now too wide where a person's figure is the market's: 94% and 92% against a claimed 80%. The
+   system cannot tell from pages which kind of world it is in, and the allowance is one number for all of them.
+3. The money did not move. At its first verdict the system earns £17 more, £14 less and £9 less a world, and no
+   interval excludes zero. Followed to the end it earns £5, £33 and £11 less; the middle interval just excludes
+   zero (−£68 to −£0). On development seeds that is a reason to look, and I did (points 4 and 5); it is not shown
+   that the repair costs money, and it is certainly not shown that it earns any.
+4. What the wider ranges changed is the number of tests. An idea that does not pay at the market's figure may pay
+   at the person's own, and a plan that can be stopped after a cheap first step is worth something under that
+   belief, so about 20 opportunities in each setting moved from "rejected" to "test first". Close-call tests more
+   than doubled (17 to 41, 18 to 32, 12 to 26). Where people really differ from the market those tests paid for
+   themselves (+£56 a world, from one opportunity that turned out well); where they do not differ, the test found
+   only that the market's figure was the person's too, at £14 to £28 a world. This is the cost of not knowing
+   which world one is in, paid in tests.
+5. The plain rule fell, and that is the repair's doing too. The plain rule reads the same ranges and goes ahead
+   when the simulated average is positive. With wider ranges that average is positive more often, so it went
+   ahead on 14, 12 and 10 more opportunities and nearly all of them lost money. The system's lead over the plain
+   rule grew in the usual and harsh settings (£76 to £91, £84 to £109) for that reason alone. **That is not the
+   system getting better.** The comparison that says what the repair did to the system is the paired one in
+   point 3.
+6. The ablation separates the two parts. With the allowance off, the three-case weighing alone moves nothing
+   (within £8 a world everywhere, coverage 89%, 57%, 86%). So everything measured here is the allowance, and
+   **the benchmark does not test the weighing at all**: its honest pages are written near the truth and the truth
+   is drawn from the usual range, so the two almost never disagree. The first two faults of critique 3.3 are fixed
+   against the hand-built cases that reproduced them and against unit tests, and nothing more is known.
+
+**What this cannot show.** Whether 30% either way is the right allowance for a price, or half the usual spread
+for a share. I chose those numbers, I wrote the generator, and I know that its people differ from its markets by
+35% for amounts and 0.6 in log-odds for shares. I did not set the defaults from those values and did not move them
+after the first look at coverage, but they are a judgement made by someone who had seen the answer, and the 83%
+above is worth correspondingly less. A fair check needs worlds whose dispersion I do not choose, or real outcomes.
+It also cannot show that the three-case weighing is right, for the reason in point 6: that needs worlds with an
+honest-looking page that is wrong, and a usual range that does not apply. Both are in `docs/NEXT_ACTIONS.md`.
+Development seeds only: the confirmation on fresh seeds (from 20,001) comes after repair 9, once, for repairs 5
+to 9 together.

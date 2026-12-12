@@ -1,5 +1,5 @@
 // How figures found on pages become a range for one person's own figure. Pure arithmetic, no model and no network.
-// See docs/adr/0005-economic-world-model.md, "Amended 12 December 2026".
+// See docs/adr/0005-world-model.md, "Amended 12 December 2026".
 //
 // Three things the first version got wrong are settled here (docs/CRITIQUE.md 3.3):
 //

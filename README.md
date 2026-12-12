@@ -88,13 +88,15 @@ and where people differ from the market's average (£847 less), and more only wh
 ranges say (£95 more). Telling sources apart has not been shown to earn anything. That held-out run is the only one
 a claim can rest on, and it is of the first version.
 
-Three later runs on development worlds guide the work and support no claim. Two did not change the order: one where
+Four later runs on development worlds guide the work and support no claim. Two did not change the order: one where
 a short trial shows only a noisy sample instead of every true figure (E4), and one where each test the system asks
 for is run, paid for and reported back (E5). The third did (E6): once a figure that only a seller gives is set aside
 and the test that would measure it is named, the system with its advice followed to the end earned about as much as
 the plain rule where people differ from the market (£54 a world more, with an interval from −63 to 189) and a
-little more in the other two settings. Stopped at its first verdict it earned what it did before. A run on worlds
-never used before will say whether that holds. The benchmark itself is weak evidence either way: in its worlds a
+little more in the other two settings. Stopped at its first verdict it earned what it did before. The fourth (E7) rebuilt how figures from
+pages become a range for one person: where people differ from the market the ranges now hold the truth 83% of the
+time against the 80% they claim (51% before), the money earned did not move, and the system asks for more tests,
+most of which end in a no. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
 wrong start is always cheap (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything
 is made here.
 

@@ -3,6 +3,39 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Pages describe a market; a usual range can be wrong too (repair 8)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **In the product.** Three faults the critique reproduced (3.3) are gone. A figure found on pages is an estimate
+  of the market's figure; the person's own figure gets a spread around it that no number of pages narrows, and the
+  wider range keeps the market's mean. A usual range and the pages are weighed as three cases (both right, the
+  pages right and the usual range not about this market, the pages wrong) by what kind of sources the pages are and
+  how many independent ones agree. The range kept is that of "one of these cases", so when the two cannot both be
+  right it reaches both, and the report says in a sentence what each says and what chance the pages were given.
+  One forum post at 20% against a usual 2% now gives 0.6% to 19%, marked as a conflict; it used to give 13% and say
+  nothing. A template can say an input is the same for everyone (a posted price is). Verified:
+  `tests/pool.test.ts` (six tests), `tests/genome.test.ts`, `tests/world.test.ts` (how far a set of sources is
+  believed), `tests/report.test.ts` and `tests/web.test.ts` (the sentence a person reads), `tests/pipeline.test.ts`.
+  Six of the new tests fail on the commit before, as they should.
+- **A verdict that changed, and why.** The demonstration's bookkeeper at £28 an hour used to be told no. The
+  market's price does not pay at that rate, but their own price may lie above it and asking five buyers is cheap,
+  so the answer is now "test first: ask five buyers what they pay". The test in `tests/pipeline.test.ts` says so.
+- **In the benchmark.** The record keeps each policy's payoff in each world, and `bench --compare` puts two runs on
+  the same seeds side by side as pairs. Verified: `tests/bench.test.ts`.
+- **What it showed** (E7 in `docs/EXPERIMENTS.md`, development seeds 1 to 150, the commit before against this one
+  on the same worlds). Where people differ from the market, a range taken from pages held the truth 51% of the time
+  before and 83% now, against the 80% it claims. Where they do not differ it is now too wide (94%). Forecasts of
+  losing money improved in all three settings. The money did not move: £17 more, £14 less and £9 less a world at
+  the first verdict, no interval excluding zero; £5, £33 and £11 less with the advice followed, the middle one
+  just excluding zero. The system asks for a test on about 20 more opportunities in 300, and outside the setting
+  where people really differ those tests only cost money.
+- **Not verified, and said so in E7.** The weighing of pages against a usual range: an ablation showed the
+  benchmark never exercises it, so it stands on hand-built cases alone. The size of the allowance: I chose it
+  knowing how the benchmark's people differ from its markets. That the plain rule fell is the repair's doing and
+  not a gain for the system.
+- The whole suite: 403 tests, `npm test` exit 0, type check clean.
+
 ## 2026-12-12. A seller's figure is set aside, and the test that replaces it is named (repair 7)
 
 Branch `claude/review-and-refine`, pull request #2.
