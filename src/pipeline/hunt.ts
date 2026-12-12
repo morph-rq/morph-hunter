@@ -16,7 +16,7 @@ import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
 import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import { money } from "../verify/audit.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
-import { quantityOrder, readingOf, simulate, type SimOptions } from "../econ/simulate.ts";
+import { quantityOrder, readingOf, simulate, type SimOptions, type SimResult } from "../econ/simulate.ts";
 import { evaluate } from "../econ/expr.ts";
 import { distQuantile, type Dist } from "../econ/dist.ts";
 import { clearOf, evppiEstimate } from "../decision/voi.ts";
@@ -70,8 +70,17 @@ export type Assessed = Assessment & {
   strategy: string;
   /** What set the proposal off, in words the person can check. */
   why: string;
-  /** A change to one of its own settings that made it clearly better, if one was found. */
-  improved?: { setting: string; to: number; gain: number };
+  /**
+   * A change to one of its own settings that made it clearly better, if one was found. `assumes` lists figures of the
+   * person's own that the change turns on and that they chose not to give: it was made on what was assumed for them.
+   */
+  improved?: { setting: string; to: number; gain: number; assumes?: SettingAsk[] };
+  /**
+   * A change to a setting that looked clearly better and was not made, because whether it is better turns on a
+   * figure the person knows and has not been asked for. The setting stays as it was and the figure is asked for
+   * first (ADR 0015).
+   */
+  heldBack?: { setting: string; to: number; gain: number; asks: SettingAsk[] };
   /**
    * A setting that looked clearly better still and was not taken, because at that size the verdict would be a lower
    * one: what it would add over the figures shown, what it would need first, and what it puts in before the first
@@ -85,6 +94,9 @@ export type Assessed = Assessment & {
   /** Inputs whose usual range was moved by how earlier forecasts turned out. */
   learned: Learned[];
 };
+
+/** A figure of the person's own that the choice of a setting turns on: what was assumed for it, and what knowing it is worth to that choice. */
+export type SettingAsk = { key: string; quantity: string; label: string; unit: string; about: number; worth: number };
 
 export type Question = {
   id: string;
@@ -247,6 +259,38 @@ function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions)
   return Math.max(0, informed - uninformed);
 }
 
+/**
+ * What an answer has to be worth before the person is asked for it: a few minutes of theirs, or a small part of the
+ * best thing in hand, whichever is more.
+ */
+function askingBar(valued: Assessed[], inputs: DecisionInputs): number {
+  const best = Math.max(0, ...valued.map((a) => a.valuation!.certaintyEquivalent));
+  return Math.max(inputs.hourlyValue.value * 0.05, best * 0.03);
+}
+
+/** A figure the person could give and has not: theirs to know, not yet said, not yet measured by a test of their own. */
+const askable = (q: Quantity): boolean => !!q.userKnows && q.formula === undefined && q.basis !== "user" && q.basis !== "tested" && !!q.dist && q.dist.kind !== "fixed";
+
+/**
+ * The figures of the person's own that the choice between a plan as it stands and the same plan with one setting
+ * changed turns on. The two are simulated on the same draws, so for each such figure the worth of knowing it before
+ * choosing can be read off: it is above nothing only where one setting is better at some values of the figure and
+ * the other at others. A figure is named when that worth is above the bar for asking and clear of its own noise.
+ */
+function settingAsks(a: Assessed, changed: SimResult, bar: number): SettingAsk[] {
+  const here = a.sim!;
+  if (changed.n !== here.n) return [];
+  const asks: SettingAsk[] = [];
+  for (const [name, q] of Object.entries(a.genome.quantities)) {
+    const draws = here.inputs[name];
+    if (!askable(q) || !draws) continue;
+    const known = evppiEstimate([here.npv, changed.npv], draws);
+    if (!clearOf(known, bar)) continue;
+    asks.push({ key: answerKey(a.genome, name), quantity: name, label: q.label, unit: q.unit ?? "", about: distQuantile(q.dist!, 0.5), worth: known.value });
+  }
+  return asks.sort((x, y) => y.worth - x.worth);
+}
+
 /** The questions worth putting to the person, the needed ones first. Exported so that a test can reach it. */
 export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
   const live = all.filter((a) => !a.findings.some((f) => f.severity === "block"));
@@ -269,6 +313,21 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
     }
   }
   needed.push(...[...blocked.values()].sort((a, b) => b.bearsOn.length - a.bearsOn.length));
+
+  // 1b. A figure of theirs that a change to a plan's setting waits on: the change is not made until they say.
+  for (const a of valued) {
+    if (!a.heldBack) continue;
+    const h = a.heldBack;
+    for (const x of h.asks) {
+      const prior = needed.find((n) => n.id === `input:${x.key}`);
+      if (prior) { if (!prior.bearsOn.includes(a.genome.title)) prior.bearsOn.push(a.genome.title); continue; }
+      needed.push({
+        id: `input:${x.key}`, target: { kind: "input", key: x.key, quantity: x.quantity }, text: `Can you tell me ${x.label}?`,
+        why: `I assumed about ${round(x.about)}. At that figure, changing "${h.setting}" to ${round(h.to)} would make "${a.genome.title}" look better; at another it would cost you. I have left the setting as it is until you say.`,
+        unit: x.unit, worth: x.worth, bearsOn: [a.genome.title],
+      });
+    }
+  }
 
   // 2. Facts about the person that every valuation rests on and that are missing outright.
   const timeHeavy = valued.filter((a) => a.sim!.summary.meanHours >= TIME_MATTERS_HOURS);
@@ -319,8 +378,7 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
 
   // 3. Things assumed or inferred, asked about only when the answer could change what is worth doing.
   const cheap: SimOptions = { n: Math.min(sim.n ?? 4000, 1000), seed: sim.seed };
-  const best = Math.max(0, ...valued.map((a) => a.valuation!.certaintyEquivalent));
-  const bar = Math.max(inputs.hourlyValue.value * 0.05, best * 0.03);
+  const bar = askingBar(valued, inputs);
   const profileQuestions: { key: "hourlyValue" | "weeklyHours"; tag: string; resource: ResourceKind; text: string; unit: string }[] = [
     { key: "hourlyValue", tag: SPARE_HOUR, resource: "time", text: "What is an hour of your spare time worth to you?", unit: `${inputs.currency} per hour` },
     { key: "weeklyHours", tag: "time.weekly", resource: "time", text: "How many hours a week could you give this?", unit: "hours a week" },
@@ -339,18 +397,19 @@ export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOp
   for (const a of valued) {
     const zero = new Float64Array(a.sim!.n);
     for (const [name, q] of Object.entries(a.genome.quantities)) {
-      if (!q.userKnows || q.formula !== undefined || q.basis === "user" || q.basis === "tested" || !q.dist || q.dist.kind === "fixed") continue;
+      if (!askable(q)) continue;
       // The worth is an estimate from the simulation's own draws. A question is put only when it is above the bar
       // and cannot be put down to noise: a figure the payoff does not read scores above zero in about half of runs.
       const known = evppiEstimate([a.sim!.npv, zero], a.sim!.inputs[name]);
       if (!clearOf(known, bar)) continue;
       const worth = known.value;
       const key = answerKey(a.genome, name);
+      if (needed.some((n) => n.id === `input:${key}`)) continue;
       const same = optional.find((o) => o.id === `input:${key}`);
       if (same) { same.worth = (same.worth ?? 0) + worth; same.bearsOn.push(a.genome.title); continue; }
       optional.push({
         id: `input:${key}`, target: { kind: "input", key, quantity: name }, text: `Can you tell me ${q.label}?`,
-        why: `I assumed about ${round(distQuantile(q.dist, 0.5))}, and the real figure could change whether "${a.genome.title}" is worth doing.`, unit: q.unit ?? "", worth, bearsOn: [a.genome.title],
+        why: `I assumed about ${round(distQuantile(q.dist!, 0.5))}, and the real figure could change whether "${a.genome.title}" is worth doing.`, unit: q.unit ?? "", worth, bearsOn: [a.genome.title],
       });
     }
   }
@@ -522,7 +581,12 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   step("trial", "Put each on trial", `worth a first stage: ${count("pursue-staged")}; test first: ${count("test-first")}; watch: ${count("monitor")}; not enough evidence: ${count("insufficient-evidence")}; rejected: ${count("reject")}.`);
 
   // 8. Improvement: a setting of the opportunity's own (a price, a volume) that makes it clearly better.
-  let improvedCount = 0;
+  // A change that is better at a figure assumed for the person, and worse at another figure they might give, is
+  // not made on the assumption: it is held, and the figure is asked for first. Someone who has said they would
+  // rather not give it is not kept waiting; the change is then made, and the report says what it rests on.
+  const declined = new Set(options.declined ?? []);
+  const askBar = askingBar(assessed.filter((a) => a.sim !== null && !a.findings.some((f) => f.severity === "block")), inputs);
+  let improvedCount = 0, heldCount = 0;
   assessed = assessed.map((a) => {
     if (!a.sim || RANK[a.verdict] < RANK["test-first"] || !(a.genome.levers?.length)) return a;
     const ctx = econContext(inputs);
@@ -532,7 +596,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     // One whose verdict would be lower is not taken, and is not dropped in silence either: the best of those is
     // named with what it would need, so the person knows a larger plan was looked at and why it is not the advice.
     const ranked = leverVariants(a.genome)
-      .map((g) => ({ g, ce: value(simulate(g, ctx, sim), inputs).certaintyEquivalent }))
+      .map((g) => { const s = simulate(g, ctx, sim); return { g, s, ce: value(s, inputs).certaintyEquivalent }; })
       .filter((v) => v.ce > clear).sort((x, y) => y.ce - x.ce);
     let over: { setting: string; to: number; ce: number; needs: string[]; hours: number | null; stake: number | null } | null = null;
     const pair = (x: number | null, y: number | null | undefined): [number, number] | null => (x !== null && y !== null && y !== undefined ? [x, y] : null);
@@ -547,12 +611,23 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
         over ??= { setting: lever.label, to, ce: better.valuation?.certaintyEquivalent ?? v.ce, needs: better.bar && !better.bar.met ? better.bar.gaps : better.reasons.slice(0, 1), hours: better.bar?.hours ?? null, stake: better.bar?.stake ?? null };
         continue;
       }
+      const gain = better.valuation!.certaintyEquivalent - current;
+      const asks = settingAsks(a, v.s, askBar), waiting = asks.filter((x) => !declined.has(`input:${x.key}`));
+      if (waiting.length > 0) {
+        heldCount++;
+        return { ...a, heldBack: { setting: lever.label, to, gain, asks: waiting }, ...passed(a) };
+      }
       improvedCount++;
-      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, learned: a.learned, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current }, ...passed(better) };
+      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, learned: a.learned, improved: { setting: lever.label, to, gain, ...(asks.length ? { assumes: asks } : {}) }, ...passed(better) };
     }
     return over ? { ...a, ...passed(a) } : a;
   });
-  if (improvedCount > 0) step("improve", "Tried each survivor's own settings", `${plural(improvedCount, "candidate")} improved by changing one setting.`);
+  if (improvedCount + heldCount > 0) {
+    step("improve", "Tried each survivor's own settings", [
+      improvedCount ? `${plural(improvedCount, "candidate")} improved by changing one setting.` : "",
+      heldCount ? `${plural(heldCount, "change")} held until you give a figure of your own that ${heldCount === 1 ? "it turns" : "they turn"} on.` : "",
+    ].filter(Boolean).join(" "));
+  }
 
   // 9. What fits together.
   const ready = assessed.filter((a) => a.verdict === "pursue-staged" && a.valuation!.certaintyEquivalent > 0);
@@ -567,7 +642,6 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${valuedTests ? `, ${plural(valuedTests, "small test")} worth running` : ""}${tests.length - valuedTests ? `, ${plural(tests.length - valuedTests, "missing figure")} with a cheap way to find out` : ""}.`);
 
   // 10. What to ask, if anything.
-  const declined = new Set(options.declined ?? []);
   const questions = questionsFor(assessed, inputs, sim, (options.maxQuestions ?? 2) + declined.size).filter((q) => !declined.has(q.id)).slice(0, options.maxQuestions ?? 2);
   if (questions.length > 0) step("ask", "Worked out what is worth asking you", `${plural(questions.length, "question")}; everything else would not change the answer enough to be worth your time.`);
 
