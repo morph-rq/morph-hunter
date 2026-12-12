@@ -15,30 +15,47 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: what E13 and E14 left open (12 December 2026)
+## Now: what E13, E14 and E15 left open (12 December 2026)
 
 Learning from results is built and did nothing measurable in careers of twenty worlds (E13). The mislabelled
-figure it turned up is fixed (ADR 0014) and priced (E14): a few pounds a world, no gain shown. In order:
+figure it turned up is fixed (ADR 0014) and priced (E14). The system now asks before changing a setting on a
+figure the person knows (ADR 0015), and that moved one world in 450 (E15). Three small repairs in a row have
+earned nothing measurable. The benchmark's largest standing finding against the system is not small, so it comes
+first. In order:
 
-1. **Ask before changing a setting on a figure the person knows.** After a test result the system cut contacts
-   from 60 a month to 20 because, at its assumed hours per job, the buyers would not fit in the person's hours.
-   Hours per job is marked as something the person knows (`userKnows`), was never asked, and was about half the
-   assumption both times the cut lost money (£15,766 and £856; E14). When a lever move turns on an unmeasured
-   figure the person could give, the question should come first. Start in `src/pipeline/hunt.ts`, where the
-   improvement step and the questions are ordered. Tests first; measure on seeds from 50,001.
-2. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
+1. **The first verdict where the person differs from the market.** On two fresh ranges running, the system taken
+   at its first verdict earned less than "go ahead when the simulated average is positive" in the second setting
+   by more than chance (−£313 a world on seeds from 40,001, −£623 on seeds from 50,001), and with its tests run it
+   was not told apart from that rule on the later range. It says "test first" where going ahead would have paid.
+   Start by reading, on development seeds only, which rules hold back the plans the plain rule wins on in that
+   setting (the report's table "where the plain rule went ahead and the system did not" names them), and what a
+   go-ahead on the smallest setting beside the test would have earned there ("Go ahead small, and run this test
+   to grow", below). Write the plan and predictions before any run on seeds from 60,001. Do not tune on the two
+   ranges above: they are used.
+2. **Try a plan's settings before calling it too small.** The settings step skips a plan whose verdict is below
+   "test first". A plan worth £58 at 60 contacts was turned down as too small when its 20-contact version would
+   have cleared and truly paid £1,122 (practice seed 40,111, E15). Start in `src/pipeline/hunt.ts`, step 8.
+3. **A setting that turns on a figure the person cannot give.** ADR 0015 covers figures the person knows. A cut
+   that rests on a price or on repeat custom estimated too low is still made on the estimate (seed 40,131, £856
+   lost). The honest remedy is a test advised for the setting's sake, priced by the same value of information.
+4. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
    size of the stake. E14: eight demanded tests, none changed a decision. The value-of-information step already
    prices a test for this person; the bar should not ask for one that step says is not worth its cost.
-3. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
+5. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
    kind of figure (shares with shares), the way pages are pooled in `src/genome/pool.ts`.
-4. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
+6. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
    generated worlds was of a price. Find out whether that is the worlds or the rule.
-5. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
+7. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
    the generator has none, so E14 could only show its cost. Whoever builds this should say plainly that it is a
    case written by the author of the fix.
-6. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
+8. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
    it loses the name of the people it is typical for. Small; listed in `docs/LIMITATIONS.md`.
-7. Only then a longer careers experiment, planned first, on its own seeds.
+9. Only then a longer careers experiment, planned first, on its own seeds.
+
+Done from the earlier list: ask before changing a setting on a figure the person knows (ADR 0015, E15).
+
+Seeds used so far: 1 to 150 (development), 10,001 to 10,300, 20,001 to 20,150, 30,001 to 30,300, 40,001 to 40,150,
+50,001 to 50,150. **The next fresh range starts at 60,001.**
 
 ## Then: the order of repair from the critique
 
