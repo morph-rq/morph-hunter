@@ -23,7 +23,9 @@ Working rules for whoever picks this up:
    (`--truth 2`, the default; `--truth 1` is the first). Experiment E4.
 6. Done. A person's own test result updates the figure it measured, through every way in; the benchmark follows
    each test to the end as two arms (`hunter-follow`, `sim-mean-follow`). Experiment E5.
-7. A price that only a sales page backs falls back to the usual range instead of stopping the opportunity.
+7. Done. A figure only a seller backs is set aside: no part of the estimate, the usual range where the template
+   has one, and otherwise a verdict that names the test which measures it; the person's result becomes the belief.
+   Experiment E6.
 8. Pooling of evidence with the usual range (detail in item 2 of the next list).
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
 10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for

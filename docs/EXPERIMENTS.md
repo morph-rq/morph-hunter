@@ -489,3 +489,123 @@ noise; a real test can measure the wrong thing, or be read hopefully. The delay 
 hours are priced at the person's true value of an hour, which the system does not know. Three tests at most. Both
 the tests and the worlds were written by the same hand. Development seeds only: a confirmation on fresh seeds
 (from 20,001) comes after items 7 to 9, once, for all of them together.
+
+### E6. A seller's figure set aside, and the test that replaces it (12 December 2026)
+
+- **Question.** E3, E4 and E5 all put the system's largest deficit on one rule: an opportunity whose price only a
+  sales page printed was stopped as "not enough evidence", and nothing got past that. With the rule changed so that
+  the seller's figure is set aside and the test that would measure the real one is named, what does the system
+  earn, stopped at its first verdict and followed to the end?
+- **What changed in the product** (commit `1df2c28`, before any run below; ADR 0008, amendment). A figure that only
+  sources with something to sell give is no part of the estimate. A share keeps its usual range. A price has none,
+  so it stays open, and then: if the idea does not pay even with the seller's figure taken as it stands, it is
+  rejected; if measuring the real figure would cost more than the seller's claim is worth, it is rejected;
+  otherwise the verdict is "test first" and names the cheapest test that measures the price. The person's own
+  reading then becomes the estimate, with the error the plan states for that test.
+- **What changed in the benchmark.** One thing: the plain rule (`sim-mean`, `sim-mean-follow`) keeps reading every
+  page at its stated reliability, sales pages included, as it always did. Where the system set a figure aside, the
+  plain rule is scored on the simulation with that figure left in. Nothing else in the generator, the scoring or
+  the other rivals was touched.
+- **Rule for reading.** As in E1. Development seeds guide work and support no claim.
+- **Command.** `node src/cli/main.ts bench --split dev --worlds 150`. Records:
+  `bench/records/track-a-v2-dev-seeds-1-150-set-aside.*`.
+- **Check on what else moved.** `all-trusted`, `face-value`, `always-pursue` and `oracle` are identical to E5 in
+  all three settings, and so is the number of honest pages read. The plain rule is identical where people differ
+  from the market, and differs on 3 opportunities of 300 in the usual setting (£560 a world before and after) and
+  on a like handful in the harsh one (−£56 to −£53). I ran the earlier commit and this one side by side on the
+  usual setting to find those three. None is a change to the plain rule: each is an opportunity the system used to
+  stop and now carries through its later steps, and the plain rule reads the simulation those steps leave. In one
+  the system asked the person one more question (seed 93); in two it went on to choose how to set the opportunity
+  up, which it used to skip for a stopped one (seeds 141 and 150).
+
+**Payoff per world**, pounds, 95% interval, then how many of 300 each went ahead on, how many of those lost money,
+and how many of the opportunities worth taking it took. E5's figure for the mean is in brackets where it moved:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter` | 507 [510] (139 to 1,065) · 44, 23 lost · 21 of 51 | 969 [973] (292 to 2,064) · 47, 21 lost · 26 of 56 | 5 [9] (−107 to 155) · 38, 32 lost · 6 of 12 |
+| `hunter-follow` | 636 [548] (222 to 1,211) · 55, 27 lost · 28 of 51 | 1,682 [1,087] (704 to 2,982) · 64, 28 lost · 36 of 56 | 30 [−1] (−108 to 207) · 43, 35 lost · 8 of 12 |
+| `sim-mean` | 560 (147 to 1,138) · 85, 51 lost · 34 of 51 | 1,628 (636 to 2,914) · 96, 54 lost · 42 of 56 | −53 [−56] (−201 to 136) · 68, 60 lost · 8 of 12 |
+| `sim-mean-follow` | 612 [584] (197 to 1,189) · 70, 38 lost · 32 of 51 | 1,691 [1,628] (702 to 2,990) · 85, 44 lost · 41 of 56 | 0 [−26] (−139 to 184) · 54, 46 lost · 8 of 12 |
+| Opportunities tested, tests run, test cost a world | 40, 43, £25 | 43, 49, £22 | 29, 39, £23 |
+
+The system followed to the end, less each of the others (95% interval), with E5's mean in brackets:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| less `hunter` (stopping at the first verdict) | 129 [38] (−9 to 354) | **713 [114] (99 to 1,602)** | 26 [−10] (−31 to 118) |
+| less `sim-mean` | **76 [−11] (33 to 123)** | 54 [−540] (−63 to 189) | **84 [56] (46 to 127)** |
+| less `sim-mean-follow` | **24 [−36] (1 to 50)** | −10 [−541] (−101 to 57) | **30 [25] (13 to 51)** |
+| less `all-trusted` | **181 [93] (7 to 432)** | **476 [−118] (112 to 1,052)** | 63 [32] (−16 to 171) |
+| less `oracle` | **−584 (−928 to −314)** | **−437 (−663 to −256)** | **−300 (−542 to −140)** |
+
+Stopped at its first verdict the system is where it was: against the plain rule −£54 (−299 to 95), **−£659
+(−1,461 to −56)** and +£58 (−70 to 147) a world.
+
+**What became of the opportunities the old rule stopped** (15, 23 and 15 of them in E5):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Now "test first", naming the test that measures the price | 8 | 15 | 8 |
+| of those, worth taking | 2 | 7 | 1 |
+| after the test: went ahead (lost money) | 1 (0) | 7 (2) | 1 (0) |
+| after the test: rejected, though worth taking | 1 | 1 | 0 |
+| still "test first" after three tests | 0 | 0 | 1 |
+| tests cost, a world | £5 | £10 | £8 |
+| earned on them after test costs, a world | **+£92** | **+£599** | **+£36** |
+| the plain rule on the same ones: went ahead (lost money), earned a world | 8 (6), +£66 | 15 (9), +£534 | 8 (7), +£8 |
+
+The rest of the old 15, 23 and 15 had a seller's figure only for a share, which now keeps its usual range. In the
+usual setting that is 7 opportunities: 4 rejected on the estimate, 1 "test first" for want of a second source, and
+2 the system now goes ahead on at its first verdict. Both of those lost money (£124 and £397), which is the whole
+of the small fall in the `hunter` row.
+
+**By why the test was asked for**, as in E5, with the new reason beside the two old ones (opportunities tested,
+worth taking, went ahead and lost, test cost a world, earned a world after test costs):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Only a seller's figure | 8, 2 worth taking · went on 1 (0 lost) · £5 · **+£92** | 15, 7 worth taking · went on 7 (2 lost) · £10 · **+£599** | 8, 1 worth taking · went on 1 (0 lost) · £8 · **+£36** |
+| Second source | 15, 10 worth taking · went on 10 (4 lost) · £10 · +£47 | 10, 4 worth taking · went on 7 (4 lost) · £5 · +£117 | 9, 1 worth taking · went on 4 (3 lost) · £6 · −£1 |
+| Close call | 17, 1 worth taking · went on 0 · £10 · −£10 | 18, 4 worth taking · went on 3 (1 lost) · £7 · −£3 | 12, 0 worth taking · went on 0 · £9 · −£9 |
+
+**Forecasts.** The system no longer forecasts a payoff for an opportunity whose price it has only from a seller, so
+it made fewer forecasts (267, 264 and 267, against 275, 281 and 275), and the Brier score of "will it lose money"
+is lower: 0.078, 0.103 and 0.080, against 0.096, 0.117 and 0.098. The two sets of forecasts are not the same
+opportunities, so this is a description, not a like-for-like gain: the forecasts dropped were the ones built on a
+seller's figure. In the harsh setting the forecasts are still worse than always saying the base rate (0.080 against
+0.026), as before. Ranges for inputs taken from pages where people differ from the market still hold the truth
+only 51% of the time (repair 8).
+
+**Reading.**
+
+1. The deficit E3 found is closed on these seeds, in the arm where the advice is followed. Where people differ from
+   the market the followed system was £540 a world behind the plain rule in E5 and is £54 ahead here, with an
+   interval that includes zero (−63 to 189); against the plain rule given the same tests it is £10 behind (−101 to
+   57). So: no difference shown, where there was a large one.
+2. In the usual and the harsh setting the followed system is ahead of the plain rule and of the plain rule with
+   the same tests, and those four intervals exclude zero. They are small leads (£24 to £84 a world) on development
+   seeds, found after the rule was changed with these same seeds in view. By the rule for reading they are a
+   reason to run the confirmation, not a result.
+3. The money came from where E3 said it was. Of the opportunities a seller alone had priced, a third to a half
+   were worth taking where people differ from the market, and one reading of the real price was enough to tell
+   which: the system went ahead on 7 of 15, lost money on 2, and kept £599 a world after paying for the tests. The
+   plain rule, believing the page, went ahead on all 15 and lost money on 9.
+4. Stopped at its first verdict the system earns what it did before, because "test first" is scored as not going
+   ahead. The gain is entirely in the person doing the test. A person who will not test gets from this repair an
+   answer that says why and what to do, and no more money than before.
+5. Tests asked for on a close call still cost more than they return (−£10, −£3, −£9 a world). That is repair 10,
+   unchanged.
+6. Treating a seller's share as no evidence at all let two bad opportunities through in the usual setting. Two is
+   too few to judge the rule on; it is recorded so that the confirmation run can be read for it.
+
+**What this cannot show.** Everything E5 could not: an honest person, a test that measures what it says, no cost
+for the days a test takes, hours priced at a value the system is not told. And three things of its own. First, the
+generator's sales pages inflate the price by 2.5 to 6 times, always upward, and the system's rule "if it does not
+pay even on the seller's figure, drop it" leans on that direction; a seller who understates is not in these worlds.
+Second, the system recognises a sales page by its declared kind or its wording, and the generator's sales pages
+are of three kinds written by the same hand as the recogniser; on 3 of 15 opportunities in each setting the
+system still went ahead at its first verdict on a price that only a sales page printed, because that page read
+soberly. Third, the price test in these worlds reads the person's true price with a known error, so one reading
+is very informative; a real "ask five people what they would pay" may not be. Development seeds only: the
+confirmation on fresh seeds (from 20,001) comes after repairs 8 and 9, once, for all of them together.

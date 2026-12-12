@@ -23,8 +23,7 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Telling sources apart has not been shown to earn anything.** The system with every page trusted earned the same
   in every setting. It does stay off opportunities whose only price is on a sales page (8 of 96, against 73 of 96 for
   a spreadsheet that takes figures as printed).
-- **A test cannot be followed through.** The product can recommend a small test and value it, and has no way to take
-  the result back in. `test-first` and `insufficient-evidence` are dead ends today.
+- **A test could not be followed through** when those runs were made. Fixed since (repairs 6 and 7; E5 and E6).
 - **The market's average stands in for the person's own figure.** Ranges for inputs taken from pages are too narrow
   when people differ from the average.
 - **Payoff forecasts are too high when the world is worse than the usual ranges.**
@@ -50,6 +49,15 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   and none for the buying price, so a strong result on one leaves the other without a second source. And a figure
   that many pages agree on barely moves on a small test of your own, though your own figure may honestly differ
   from the market's (repair 8).
+- **A seller's figure is set aside by who published it, and that label is a guess.** A page counts as a seller's
+  by its declared kind or by sales wording; an honest page that reads like an advertisement is set aside with the
+  rest, and an advertisement that reads soberly is not. When every figure for an input is set aside, the product
+  says so and names a test; it does not say how far from the truth sellers' figures usually are, because nothing
+  here has measured that. The test it names is the cheapest that measures the input, not the most informative, and
+  its worth is not put in money. One reading of the person's own then replaces the seller's figure entirely, with
+  the error the plan states for that test, however rough the reading really was. "Even the seller's own figure
+  does not pay" rejects on a figure the product itself calls unreliable; it is used only as an upper limit, which
+  is wrong for a seller who understates.
 - **A test is recommended more often than it pays.** In E5, tests asked for on a close call cost £6 to £9 a world
   and led to going ahead on 3 of 45 opportunities; the estimate of what a test is worth is too high near
   break-even, and it does not see that on a small opportunity the hours of the test can exceed the whole payoff
