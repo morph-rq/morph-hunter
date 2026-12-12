@@ -502,7 +502,10 @@ test("a career's world with nothing handed on earns what the main benchmark's fo
   assert.ok(seen.readingSd > 0, "a count over the stage's goes, with the doubt a count has");
   const range = step.ranges.find((r) => r.name === "utilisation")!;
   assert.equal(range.grounded, false);
+  assert.equal(range.usual, true, "no page settled it and the person gave no figure: it rests on what is usual");
   assert.equal(range.moved, 0);
+  const answered = (await careerWorld(11, "matched", 200)).ranges.find((r) => r.name === "conversion")!;
+  assert.deepEqual([answered.grounded, answered.usual], [false, false], "a share the person gave themselves does not rest on what is usual");
 });
 
 test("results handed on move the next world's range once there are three of a kind, and not before", async () => {
@@ -518,7 +521,7 @@ test("results handed on move the next world's range once there are three of a ki
 });
 
 test("careers are summed up career by career: the gain, where lessons pointed, the ranges and the decisions", () => {
-  const step = (seed: number, earned: number, inside: boolean, goAheads = 1, losers = 0): Step => ({ seed, earned, goAheads, losers, tests: 1, observations: [], ranges: [{ name: "utilisation", lo: 0.2, hi: 0.4, truth: inside ? 0.3 : 0.1, grounded: false, moved: 0 }, { name: "conversion", lo: 0.1, hi: 0.2, truth: 0.5, grounded: true, moved: 0 }] });
+  const step = (seed: number, earned: number, inside: boolean, goAheads = 1, losers = 0): Step => ({ seed, earned, goAheads, losers, tests: 1, observations: [], ranges: [{ name: "utilisation", lo: 0.2, hi: 0.4, truth: inside ? 0.3 : 0.1, grounded: false, usual: true, moved: 0 }, { name: "conversion", lo: 0.1, hi: 0.2, truth: 0.5, grounded: true, usual: false, moved: 0 }, { name: "conversion", lo: 0.1, hi: 0.2, truth: 0.15, grounded: false, usual: false, moved: 0 }] });
   const lesson = (key: string, shift: number, inForce: boolean, results: number): Lesson => ({ key, template: key.split(":")[0], quantity: key.split(":")[1], label: key, scale: "logit", results, outcomes: results, tests: 0, shift, sd: 0.2, usualSd: 0.6, inForce });
   const career = (firstSeed: number, gain: number, lessons: Lesson[]): Career => ({
     regime: "harsh", firstSeed, lessons,
@@ -545,7 +548,8 @@ test("careers are summed up career by career: the gain, where lessons pointed, t
   close(use.meanResults, 4, 1e-9);
   assert.deepEqual([clients.inForce, clients.down, clients.up, clients.meanShift], [0, 0, 0, 0], "a lesson not in force moved nothing, and counts as no shift");
   assert.equal(s.rangesFrom, 8);
-  assert.deepEqual([s.ranges.learning.n, s.ranges.learning.inside], [9, 1], "only ranges resting on what is usual, from world 8 on");
+  assert.deepEqual([s.ranges.learning.n, s.ranges.learning.inside], [9, 1], "only ranges resting on what is usual, from world 8 on: not one a page settled, and not one the person answered");
+  assert.equal(summariseCareers([career(1, 30, [])], "harsh", 200, 6).ranges.fresh.n, 5, "the world the ranges are scored from can be set");
   assert.deepEqual([s.ranges.fresh.n, s.ranges.fresh.inside, s.ranges.fresh.below], [9, 0, 1]);
   assert.deepEqual(s.decisions, { learning: { goAheads: 27, losers: 18, tests: 27 }, fresh: { goAheads: 27, losers: 27, tests: 27 } });
   const said = renderCareers(s);
@@ -570,13 +574,13 @@ test("a career is one run until a lesson is in force, and the command runs caree
     await assert.rejects(run({ careers: true }), /--careers <how many> is a whole number/);
     await assert.rejects(run({ careers: "1", length: "1" }), /--length is at least 2/);
     await assert.rejects(run({ careers: "1", regime: "mild" }), /--regime is one of/);
+    await assert.rejects(run({ careers: "1", "ranges-from": "1" }), /--ranges-from is the world/);
   } finally { console.log = log; }
   const said = lines.join("\n");
   assert.match(said, /learning from results against not learning/);
   assert.match(said, /Careers, harsh: 1 of 3 worlds, seeds 1 to 3, 200 draws\./);
   const record = JSON.parse(readFileSync(out, "utf8"));
   rmSync(dir, { recursive: true, force: true });
-  assert.equal(record.experiment, "E13");
   assert.equal(record.perCareer.length, 1);
   assert.deepEqual(record.perCareer[0].learning, c.learning.map((s) => s.earned));
   assert.equal(record.summaries[0].money.worlds, 2);

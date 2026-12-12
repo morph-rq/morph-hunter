@@ -53,7 +53,7 @@ Options
                        (bench) which worlds, and which account of a trial they are scored against; see bench/run.ts
   --compare <record> --with <record>
                        (bench) two records written with --out, compared world by world; nothing is run
-  --careers <n> --length <worlds> --from <seed> --n <draws> --regime <name> --out <file>
+  --careers <n> --length <worlds> --from <seed> --n <draws> --regime <name> --ranges-from <world> --out <file>
                        (bench) runs of worlds met by one system, learning from results against not learning;
                        see bench/careers.ts
   --timeout <seconds> --only <ids> --out <file>
@@ -85,7 +85,7 @@ export type Args = { command: string; rest: string[]; flags: Record<string, stri
 
 export function parseArgs(argv: string[]): Args {
   const flags: Record<string, string | true> = {}, rest: string[] = [];
-  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "careers", "length", "model", "base", "provider", "timeout", "only"]);
+  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "careers", "length", "ranges-from", "model", "base", "provider", "timeout", "only"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {

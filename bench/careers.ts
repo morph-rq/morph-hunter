@@ -29,7 +29,8 @@ export const CAREER_LENGTH = 20;
 /** The inputs that have both a forecast and a usual range in these worlds: all that can be learned here. */
 export const LEARNABLE = ["utilisation", "conversion"] as const;
 
-export type RangeRow = { name: string; lo: number; hi: number; truth: number; grounded: boolean; moved: number };
+/** `usual`: the range rests on what is usual for such a venture alone. No page was read for it and the person gave no figure of their own. */
+export type RangeRow = { name: string; lo: number; hi: number; truth: number; grounded: boolean; usual: boolean; moved: number };
 
 export type Step = {
   seed: number;
@@ -63,7 +64,8 @@ export async function careerWorld(seed: number, regime: Regime, n: number, versi
     for (const name of LEARNABLE) {
       const q = a.genome.quantities[name];
       if (!q?.dist || q.dist.kind === "fixed" || !(name in item.truth)) continue;
-      ranges.push({ name, lo: distQuantile(q.dist, 0.1), hi: distQuantile(q.dist, 0.9), truth: item.truth[name], grounded: a.grounded.some((g) => g.quantity === name), moved: q.learned?.shift ?? 0 });
+      const grounded = a.grounded.some((g) => g.quantity === name);
+      ranges.push({ name, lo: distQuantile(q.dist, 0.1), hi: distQuantile(q.dist, 0.9), truth: item.truth[name], grounded, usual: !grounded && q.basis === "reference-class", moved: q.learned?.shift ?? 0 });
     }
   }
 
@@ -135,7 +137,7 @@ export type CareerSummary = {
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 const none: Interval = { mean: NaN, lo: NaN, hi: NaN };
 
-export function summariseCareers(careers: Career[], regime: Regime, draws: number): CareerSummary {
+export function summariseCareers(careers: Career[], regime: Regime, draws: number, rangesAt = 8): CareerSummary {
   const length = careers[0]?.learning.length ?? 0;
   const perCareer = (pick: (c: Career, i: number) => number, from: number, to: number): Interval => {
     if (to <= from || careers.length === 0) return none;
@@ -158,8 +160,8 @@ export function summariseCareers(careers: Career[], regime: Regime, draws: numbe
     };
   });
 
-  const rangesFrom = Math.min(8, Math.max(2, length));
-  const onUsual = (arm: "learning" | "fresh") => coverage(careers.flatMap((c) => c[arm].slice(rangesFrom - 1).flatMap((s) => s.ranges.filter((r) => !r.grounded))));
+  const rangesFrom = Math.min(Math.max(2, rangesAt), Math.max(2, length));
+  const onUsual = (arm: "learning" | "fresh") => coverage(careers.flatMap((c) => c[arm].slice(rangesFrom - 1).flatMap((s) => s.ranges.filter((r) => r.usual))));
   const decided = (arm: "learning" | "fresh") => {
     const steps = careers.flatMap((c) => c[arm].slice(1));
     return { goAheads: steps.reduce((t, s) => t + s.goAheads, 0), losers: steps.reduce((t, s) => t + s.losers, 0), tests: steps.reduce((t, s) => t + s.tests, 0) };
@@ -199,13 +201,14 @@ export function renderCareers(s: CareerSummary): string {
   return lines.join("\n");
 }
 
-/** `hunter bench --careers <how many> [--length 20] [--from <seed>] [--regime <name>|all] [--n <draws>] [--truth 1|2] [--out <file>]` */
+/** `hunter bench --careers <how many> [--length 20] [--from <seed>] [--regime <name>|all] [--n <draws>] [--truth 1|2] [--ranges-from 8] [--out <file>]` */
 export async function careers(args: Args): Promise<void> {
   const flag = (name: string): string | undefined => (typeof args.flags[name] === "string" ? (args.flags[name] as string) : undefined);
   const count = Number(flag("careers")), length = Number(flag("length") ?? CAREER_LENGTH), firstSeed = Number(flag("from") ?? 1), draws = Number(flag("n") ?? 1000);
-  const which = flag("regime") ?? "all";
+  const which = flag("regime") ?? "all", rangesAt = Number(flag("ranges-from") ?? 8);
   const regimes = which === "all" ? REGIMES : REGIMES.filter((r) => r === which);
   if (regimes.length === 0) throw new Error(`--regime is one of: ${REGIMES.join(", ")}, all`);
+  if (!(Number.isInteger(rangesAt) && rangesAt >= 2)) throw new Error("--ranges-from is the world of a career from which ranges are scored, 2 or later");
   if (!(Number.isInteger(count) && count >= 1 && Number.isInteger(length) && length >= 2 && Number.isInteger(firstSeed) && firstSeed >= 0 && Number.isInteger(draws) && draws >= 100)) throw new Error("--careers <how many> is a whole number, --length is at least 2, --from is a whole number, and --n is at least 100");
   const version = (args.flags.truth === undefined ? 2 : Number(flag("truth"))) as TruthVersion;
   if (!TRUTH_VERSIONS.includes(version)) throw new Error("--truth is 1 (a trial stage shows everything) or 2 (it shows a sample)");
@@ -215,7 +218,7 @@ export async function careers(args: Args): Promise<void> {
   for (const regime of regimes) {
     const run: Career[] = [];
     for (let c = 0; c < count; c++) run.push(await runCareer(regime, firstSeed + c * length, length, draws, version));
-    const summary = summariseCareers(run, regime, draws);
+    const summary = summariseCareers(run, regime, draws, rangesAt);
     summaries.push(summary);
     for (const c of run) perCareer.push({
       regime, firstSeed: c.firstSeed, learning: c.learning.map((s) => s.earned), fresh: c.fresh.map((s) => s.earned),
@@ -226,7 +229,7 @@ export async function careers(args: Args): Promise<void> {
   const out = flag("out");
   if (out) {
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, JSON.stringify({ track: "A-careers", experiment: "E13", truthVersion: version, firstSeed, careers: count, length, draws, summaries, perCareer }, null, 2) + "\n");
+    writeFileSync(out, JSON.stringify({ track: "A-careers", truthVersion: version, firstSeed, careers: count, length, draws, summaries, perCareer }, null, 2) + "\n");
     console.log(`Summary written to ${out}`);
   }
 }
