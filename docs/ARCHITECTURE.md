@@ -160,7 +160,10 @@ automated change may touch.
 Built: the forecast registry, resolution, Brier and log scores, calibration by bins, and lessons from results
 (ADR 0013): three results of a kind shift where the next usual range for that figure starts, within bounds, before
 evidence is read. Planned: the recalibration map in use, strategy statistics. Experiment E13 found the lessons
-change almost nothing in twenty generated worlds, for want of results. The protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
+change almost nothing in twenty generated worlds, for want of results. Every input carries where it came from,
+and "the person's own" means the person said it and nothing else (ADR 0014): a number the plan picked is a
+choice, and a range swapped in because of something the person has is what is typical for such people, named so
+and tested like any other unmeasured figure. The protection is structural for now: `tests/protected.test.ts` checks that `src/learn` cannot import the permission code.
 
 ### pipeline and report
 `hunt()` runs the vertical slice: conversation → profile → discovery → evidence → verification → simulation and

@@ -2022,3 +2022,73 @@ already computes, and not whether to put the false label back.
 **What this cannot show.** Whether a real person with clients converts better than a stranger, or by how much: the
 kinder range is the template author's, and in these worlds the truth is drawn from that same range, so the
 benchmark flatters it. Generated worlds, by the system's author.
+
+### E14, result: the truer label costs a few pounds a world, and the test it asks for bought nothing here (12 December 2026)
+
+Seeds 40,001 to 40,150, never run before, run once: before (`bcfb36e`) and after (`ad6e7e0`), 1,000 draws, all
+three settings. Records: `bench/records/e14-track-a-v2-seeds-40001-40150-*`. Payoff per world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| The system, no tests | £777, £747 | £1,564, £1,444 | £56, £43 |
+| The system, tests followed | £926, £918 | £2,101, £2,099 | £14, £12 |
+| The plain rule, tests followed | £906, £899 | £2,091, £2,089 | −£34, −£36 |
+| The plain rule, no tests | £681, £681 | £1,756, £1,756 | −£148, −£148 |
+| Paired difference, no tests (95% interval) | −£29 (−£88 to £0) | −£120 (−£311 to £0) | −£12 (−£37 to £0) |
+| Paired difference, tests followed | −£8 (−£22 to £0) | −£2 (−£5 to £0) | −£2 (−£5 to £0) |
+| Went ahead, no tests | 54, 53 | 49, 47 | 43, 42 |
+| Went ahead with tests, of which at a loss | 77, 18 both times | 81, 18 both times | 62, 41 both times |
+| Tests run | 93, 96 | 106, 109 | 89, 91 |
+| Worlds where anything changed | 3 | 3 | 2 |
+
+Against what I wrote down beforehand:
+
+| # | Prediction | Result |
+| --- | --- | --- |
+| 1 | At most 8 worlds of 150 change in each setting | Held: 3, 3 and 2 |
+| 2 | Without tests: no more go-aheads, at most 4 fewer | Held: 1, 2 and 1 fewer |
+| 3 | With tests: go-aheads within 2 of before, test spending up by under £6 a world | Held: the same counts; up £2.08, £2.88 and £1.73 |
+| 4 | With tests, usual and harsh: between −£10 and +£5 a world | Held: −£8 and −£2 |
+| 5 | Second setting: all but two changed worlds change by under £200; a large change, if any, comes from a setting changed after the new test | Held: −£38, −£64 and −£204, each the price of the test. The large one turned up in the usual setting instead (−£908, seed 40,131), from where I said: contacts cut from 60 to 20 after the test |
+| 6 | The plain rule with tests moves with the system, gap changes by under £5 | Held: the gap did not change at all |
+| 7 | Without tests, plans newly held back mostly would have paid in the first two settings; in the harsh one losers at least as often as winners | First half held: 3 of 3 would have paid (£4,394, £7,402, £10,618). **Second half failed**: the one plan held back in the harsh setting would have paid £1,850 |
+
+**Read by the letter**, neither thing I said would count against the bar's new demand happened: every interval
+with tests followed reaches £0, and not one more plan went ahead at a loss. I do not think the letter is the
+honest reading. The intervals reach £0 only because so few worlds change that a resample can miss them all. Every
+world that changed, changed for the worse, in the practice run and in this one.
+
+**What it says.**
+
+- *The forecast did not move.* The plain rule without tests earned the same to the pound in every world. What
+  changed is what the system asks for before it says yes.
+- *For someone who will not run the test, the caution costs.* Four plans were held back that used to go ahead, and
+  all four would have paid. That is £12 to £120 a world, carried by two or three worlds in 150.
+- *For someone who runs it, the test bought nothing.* Eight more tests were run across the three settings, at £38
+  to £204 each. None turned a go-ahead into a pass or a pass into a go-ahead. In the harsh setting one of them
+  (seed 40,121) was run on a plan that then went ahead and lost money anyway.
+- *Twice the test's result led the system to cut contacts from 60 a month to 20, and both times the cut lost
+  money*: £15,766 in practice world 124 and £856 in world 40,131. In both, the jobs took about half the hours the
+  system assumed. Hours per job is a figure the person knows and the system never asked for before cutting.
+  (In a third world, 40,121, the same cut was right, and was made before and after alike.)
+
+**Why the test could not pay here.** In these worlds a person who has clients has a true share drawn from the very
+range the system assumes for them. A test of thirty contacts, weighed against a range worth forty-four, seldom
+moves the answer far enough to change a verdict. The benchmark has nobody whom the system wrongly takes to have
+buyers, which is the person the test is for. So this run prices the caution and cannot show its use. I wrote that
+down as a limit beforehand; it turned out to be the whole story.
+
+**What stays, and why.** The label stays: it was never up for a vote. The demand for a test stays too, for now,
+on a weaker footing than I would like. The reason is consistency and nothing measured: every other figure nobody
+has measured is treated this way once enough is at stake, and an exception for the one figure the template's
+author felt hopeful about is how the fault arose. The cost is on record: about £2 to £8 a world for someone who
+follows the advice, more for someone who does not, and no gain shown.
+
+**What should change next**, none of it done: (1) before a setting is changed because of a figure the person
+could simply tell us, ask them; (2) let the evidence bar's demand answer to what the test is worth to this
+person, which the value-of-information step already works out, instead of to the size of the stake alone;
+(3) a benchmark person who is wrongly taken to have clients. If I build (3), it is a test written by the author
+of the fix for the fix, and has to be read that way.
+
+**What this cannot show.** As planned: whether a real person with clients converts better than a stranger, or by
+how much. Generated worlds, by the system's author, in which the assumed range is the truth.

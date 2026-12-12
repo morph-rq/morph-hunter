@@ -26,9 +26,20 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **A lesson from three results is mostly noise.** Where there was nothing to learn, most careers still ended
   with a small lesson in force, as often up as down. It is bounded and shown, and that is all that can be said
   for it.
-- **An assumed figure is shown as the person's own.** For someone with an audience the share of contacts who buy
-  is replaced by a higher declared one and labelled as theirs. In the harsh practice worlds the truth lay under
-  that range in 23 cases of 39. Not fixed.
+- **A kinder range for people who have buyers is the template author's guess.** It is no longer shown as the
+  person's own (ADR 0014): the report names it as what is typical for people who start with buyers, and asks for
+  a test of thirty contacts where enough is at stake. But the range itself is unmeasured, and it is firm: it
+  weighs as much as forty-four contacts, so a test of thirty in which nobody buys still leaves about 5% and can
+  still end in a go-ahead. In the harsh practice worlds the truth lay under it in 23 cases of 39.
+- **The test it asks for has not been shown to help.** Experiment E14: eight such tests on fresh worlds, none
+  changed a decision, and each cost £38 to £204. The generated worlds draw the truth from the assumed range, so
+  they could not show a gain. The demand stays for consistency, not on evidence.
+- **A setting is changed on a figure nobody measured, without asking.** After a test the system cut contacts from
+  60 a month to 20 on an assumed hours per job. The person knows that figure and was not asked. Twice in E14 the
+  cut lost money. The system picks a setting once; it does not say "start here and raise it when you know how
+  long a job takes", and a plan cannot change once started in the benchmark.
+- **A joined plan forgets who a range is typical for.** When two plans are joined, a range carried over from one
+  of them is marked as a bare assumption and loses the name of the people it describes.
 
 ## What the confirmation run showed (C1 in `docs/EXPERIMENTS.md`, fresh seeds, after repairs 5 to 10, 9 and E12)
 

@@ -15,24 +15,30 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: what E13 left open (12 December 2026)
+## Now: what E13 and E14 left open (12 December 2026)
 
-Learning from results is built and did nothing measurable in careers of twenty worlds (`docs/EXPERIMENTS.md`,
-E13). In order:
+Learning from results is built and did nothing measurable in careers of twenty worlds (E13). The mislabelled
+figure it turned up is fixed (ADR 0014) and priced (E14): a few pounds a world, no gain shown. In order:
 
-1. **Stop marking an assumed figure as the person's own.** `adapt` in `src/genome/ops.ts` gives every `ifOwned`
-   replacement `basis: "user"`. The person said they have the thing; they did not give the figure. Everywhere
-   that reads `basis === "user"` then treats it as their word: no evidence is looked for, no question is asked
-   (`src/pipeline/hunt.ts`), the audits pass it, the report labels it theirs, and the learner leaves it alone. It
-   should be a usual range *for people who have that thing*: shown as an assumption with its reason, askable,
-   learnable under its own key, and still not overwritten by pages about strangers. Write the tests first, and
-   measure before and after on seeds not yet used (40,001 on), since the benchmark's commonest service case
-   changes.
-2. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
+1. **Ask before changing a setting on a figure the person knows.** After a test result the system cut contacts
+   from 60 a month to 20 because, at its assumed hours per job, the buyers would not fit in the person's hours.
+   Hours per job is marked as something the person knows (`userKnows`), was never asked, and was about half the
+   assumption both times the cut lost money (£15,766 and £856; E14). When a lever move turns on an unmeasured
+   figure the person could give, the question should come first. Start in `src/pipeline/hunt.ts`, where the
+   improvement step and the questions are ordered. Tests first; measure on seeds from 50,001.
+2. **Let the evidence bar's demand for a test answer to what the test is worth.** Today the demand follows the
+   size of the stake. E14: eight demanded tests, none changed a decision. The value-of-information step already
+   prices a test for this person; the bar should not ask for one that step says is not worth its cost.
+3. **Let one result teach about more than its own figure.** A lesson per figure per template starves. Pool by
    kind of figure (shares with shares), the way pages are pooled in `src/genome/pool.ts`.
-3. **Advise a test of a share when the value of information says so.** Today every advised test in the generated
-   worlds is of a price. Find out whether that is the worlds or the rule.
-4. Only then a longer careers experiment, planned first, on its own seeds.
+4. **Advise a test of a share when the value of information says so.** Before the fix every advised test in the
+   generated worlds was of a price. Find out whether that is the worlds or the rule.
+5. **A benchmark person who is wrongly taken to have clients.** The test of thirty contacts exists for them and
+   the generator has none, so E14 could only show its cost. Whoever builds this should say plainly that it is a
+   case written by the author of the fix.
+6. **A joined plan still marks a carried-over range as a bare assumption** (`recombine` in `src/genome/ops.ts`):
+   it loses the name of the people it is typical for. Small; listed in `docs/LIMITATIONS.md`.
+7. Only then a longer careers experiment, planned first, on its own seeds.
 
 ## Then: the order of repair from the critique
 

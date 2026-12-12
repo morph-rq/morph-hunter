@@ -3,6 +3,31 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Only what the person said is shown as said, and what that costs
+
+Same branch, `claude/learn-from-outcomes`, after the entry below.
+
+- **The fault** (found during E13). For someone taken to have clients, the template swaps in a kinder share of
+  contacts who buy. `adapt` marked that range as the person's own word. The report said "you told me" beside a
+  figure nobody gave, no check asked for it to be measured, the unfavourable case left it alone and the learner
+  would not touch it.
+- **Fixed** (ADR 0014, commit `ad6e7e0`). "The person's own" now means the person said it and nothing else. The
+  swapped-in range is what is typical for people who start with that thing, and is named so in the report. Pages
+  about cold contact do not speak to it. It is stressed, and where enough is at stake the system asks for a test
+  of thirty contacts first; the person's result then replaces the assumption. Lessons about it are kept apart
+  from lessons about strangers. A fixed number the plan picked, such as contacts a month, is now labelled "the
+  plan's choice, yours to change" instead of the person's.
+- **Measured.** Experiment E14, predictions written first, before and after on 150 worlds never run before. The
+  fix touches two or three worlds in 150. The forecast does not move. Someone who follows the advice pays for one
+  more test and earns £2 to £8 a world less; someone who will not test is held back from four plans, all of which
+  would have paid. Of eight new tests none changed a decision. Six of seven predictions held; the one that said
+  the plans held back in the harsh setting would be losers failed.
+- **Found on the way, not fixed.** After a test result the system cut contacts from 60 a month to 20 on an
+  assumed hours per job, without asking the person, who knows it. Twice that cut lost money. Next action 1.
+- **Verified.** 480 tests declared, 480 reported, none failing (`npm run test:counted`), type check clean. Not
+  verified: that asking for the test helps anyone. In these worlds it cannot, because the assumed range is the
+  truth there.
+
 ## 2026-12-12. Learning from results: built, tested, and found to do nothing measurable yet
 
 Branch `claude/learn-from-outcomes`, from `main`.
@@ -25,9 +50,9 @@ Branch `claude/learn-from-outcomes`, from `main`.
   later worlds and by £3, −£0 and £1 a world in the three settings. Of seven predictions the three that said
   learning would do something failed, and the four that held did so because nothing moved. A career leaves one
   to three results it can learn from, and a lesson needs three.
-- **Found on the way, not yet fixed.** When a person has an audience, the template swaps in a higher share of
+- **Found on the way** (fixed since, entry above). When a person has an audience, the template swaps in a higher share of
   contacts who buy and marks it as *the person's own figure*. They never gave it. The report shows it as theirs,
-  no question is asked about it, and nothing can be learned about it. Next action 1.
+  no question is asked about it, and nothing can be learned about it.
 - **Also found.** The arm's own measure of "ranges resting on what is usual" was miscounted on the practice
   seeds, and a first start on the fresh seeds was stopped before any of it was read. Both are in the experiment's
   record.
