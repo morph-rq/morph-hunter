@@ -86,7 +86,7 @@ type Run = { result: HuntResult; world: World; rounds: number; asked: string[]; 
  * One conversation: the system hunts, the person answers what it asks about their own things, and it hunts again.
  * Given what an earlier conversation built up, it carries on from there.
  */
-async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Held): Promise<Run> {
+export async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Held): Promise<Run> {
   if (!held) {
     held = { store: new ProfileStore(null), world: new World(null), answers: new Answers(null), results: new Results(null) };
     held.store.ingest(w.message);

@@ -1171,3 +1171,92 @@ about an opportunity's own figures.
   costs one question in those worlds and may push another question to a later round. The number of such worlds is
   not predicted; it is counted.
 - After tests, the direction is not predicted.
+
+### E11, first measurement: the valuation as planned was wrong (12 December 2026)
+
+Code at `daa7804`, measured with `node bench/by-finding.ts` on development seeds 1 to 150 against the rows of
+`e58c4d8`. Tables: `bench/records/track-a-v2-dev-seeds-1-150-hours-step1-*.txt`.
+
+| | Usual | Person differs | Harsh |
+|---|---|---|---|
+| Go-aheads at the first verdict, before → after | 38 → 40 | 45 → 39 | 36 → 32 |
+| Earned at the first verdict, before → after | £80,390 → £64,384 | £143,482 → £97,071 | £1,633 → £2,639 |
+| Earned after tests, before → after | £123,971 → £103,219 | £252,882 → £194,600 | £11,696 → £12,794 |
+| Turned down for risk with the average above zero | 1 → 9 | 3 → 14 | 2 → 9 |
+| of those, really worth taking | 0 → 4 | 1 → 5 | 0 → 1 |
+| Evidence asked for: tier 0, 1, 2 (valued opportunities) | 113, 87, 67 → 227, 40, 0 | 106, 88, 70 → 222, 42, 0 | 111, 88, 68 → 225, 42, 0 |
+| Verdicts waiting on a second source or a test | 28 → 3 | 28 → 5 | 16 → 4 |
+| Opportunities with another verdict | 46 | 48 | 31 |
+
+**Prediction "(1) can only raise what an opportunity is worth, so no go-ahead is lost to it": Wrong.** Go-aheads
+were lost to it in every setting, among them the two largest earners that changed (usual seed 71, a translation
+service really worth £11,713; person differs seed 41, photography worth £10,958 after its test). All six of the
+named opportunities turned down for risk stayed turned down, with a lower worth than before (seed 105: −£1,170
+became −£14,324 on an average of +£4,160).
+
+**The cause, found by reading the draws of twelve of the opportunities that lost their go-ahead**
+(`/tmp` probe, not kept; twelve opportunities, capital set to £2,000, £5,000, £15,000 and £40,000). None of the
+twelve can lose money in any draw. In each, takings and hours rise together: a fixed-price service that sells well
+takes many hours and brings in much money, and one that sells nothing takes few hours and brings in nothing. Rule
+(1) worked out the allowance for risk on the takings before the hours, and then charged the hours at their
+average. Takings before hours are spread far wider than takings after hours, and against small savings a wide
+spread of gains is given a large allowance. So the allowance was taken on money the person only receives in the
+outcomes where they also work the hours, and the hours were then charged in full on top. The seed 71 service, with
+no draw that loses a pound, came out "not worth the risk".
+
+That is not a matter of degree. A valuation should keep this rule: *if in every outcome the takings cover the
+hours at the person's own price, the thing is not worth less than nothing*. Rule (1) breaks it. The rule it
+replaced kept it, and broke a different one (hours could ruin a person). The sentence in the plan, "had the hours
+been sold elsewhere instead, the person would have that money for certain in both cases", was false: the hours are
+not a fixed amount, they depend on how the work goes.
+
+**The other predictions, as far as this measurement can say.**
+
+- (2), evidence asked for is lowered more often than raised, at least two to one: right (lowered on 141, 143 and
+  140; raised on 13, 12 and 12). Verdicts waiting on a second source or a test fall: right. Go-aheads at the first
+  verdict rise by 5 to 20 in each setting: **Wrong** as measured (+2, −6, −4), but the valuation fault removes
+  go-aheads at the same time, so this is measured again below.
+- No opportunity is asked for the highest evidence any longer (tier 2 on 67 before, on none now), and every one of
+  the 40, 42 and 42 at tier 1 is there for the share of the person's spare hours, none for money. That was not
+  predicted. It follows from what these opportunities are: none needs much money before its first exit.
+- Where the evidence was lowered and nothing else changed, eleven opportunities in the usual setting went ahead at
+  once that used to be tested first. Seven of them went ahead after their test before and earn slightly more now
+  (no test to pay for), three were turned down by their test and lose £2,017 between them now, one was wrongly
+  turned down by its test and earns £347 now. Net over the eleven, after tests: about −£725.
+- (3) moved nothing: right. (4): no verdict was left waiting on the person: right. The question about a spare hour
+  was asked in most worlds, not only where a verdict waited on it, because a rate now gives the hourly worth a
+  range and the existing rule for asking about a ranged figure applies to it. That was not planned.
+
+The measurement is kept as it is. Nothing of it supports a claim.
+
+### E11, second step: plan, written before the change (12 December 2026)
+
+**The rule that replaces (1).** For each outcome, split what the person ends up with into a part that is weighed
+against their savings and a part that is only charged for:
+
+- where the takings more than cover the hours, the part weighed is the gain after the hours (as before the repair);
+- where money is lost, the part weighed is the money lost, and the hours are charged beside it at their price;
+- where money comes in but not enough to pay for the hours, no money is lost: the part weighed is nothing, and the
+  shortfall is charged at its price.
+
+In symbols, with `cash` the money result and `net` the result after hours: weighed = `max(net, min(cash, 0))`,
+charged = `net − weighed`. Worth = certainty equivalent of the weighed part against capital, plus the average of
+the charged part. Three things follow, and each gets a test: it is never below zero where every outcome covers the
+hours; it never falls when any outcome gets better (more money or fewer hours); and only money lost can be ruin.
+Its average is the average after hours, so with no risk aversion nothing changes.
+
+Everything else of the repair stands as committed: (2) to (5), the question, and the change to the runner.
+
+**What I have already seen, so that the predictions are read for what they are.** The probe above also computed the
+new rule on the same twelve opportunities at four levels of capital: in 48 of 48 the worth was above the worth at
+`e58c4d8`, by £3 to £3,300. And the table above already shows what (2) does. So the predictions below are not blind.
+
+**Predictions, against the rows of `e58c4d8`.**
+
+- No go-ahead is lost to the valuation. Go-aheads can still be lost at the first verdict where (2) asks for more
+  evidence than before (a person with few spare hours): 12 or 13 opportunities in each setting.
+- Opportunities turned down for risk with the average above zero: no more than before (1, 3, 2).
+- Earned at the first verdict moves by between −£1,000 and +£8,000 in the usual setting, −£3,000 and +£15,000
+  where the person differs, −£2,500 and +£1,500 in the harsh one. After tests: −£3,000 to +£3,000, −£5,000 to
+  +£8,000, −£2,000 to +£1,500.
+- If what is earned after tests falls by more than that, it is recorded, and (2) is looked at again on its merits.
