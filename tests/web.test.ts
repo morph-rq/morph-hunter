@@ -678,6 +678,14 @@ test("each card shows the facts that matter for its kind", async () => {
   assert.ok(sold.words.includes("Not known. Nothing was assumed in its place.") && sold.words.includes("A usual share") && !sold.words.includes("Left out when short"));
   assert.equal(byTag(sold.node, "a").length, 0);
 
+  // Sources far from what is usual: the server's sentence is shown as it stands, and the page adds no flag of its own.
+  const CONFLICT = "The sources put this at about 85%, and what is usual for this kind of venture is about 22%. They cannot both be right. Going by what kind of sources these are and how many agree, they were given a 41% chance of being the ones that are right, and the range allows for either.";
+  const odd = draw({ ...evidence, inputs: [{ ...evidence.inputs[0], conflictsWithPrior: true, conflict: CONFLICT }] });
+  assert.equal(odd.words.split(CONFLICT).length - 1, 1);
+  assert.ok(!odd.words.includes("far from what is typical"), "the short flag is for a server that sent no sentence");
+  const bare = draw({ ...evidence, inputs: [{ ...evidence.inputs[0], conflictsWithPrior: true, conflict: undefined }] });
+  assert.ok(bare.words.toLowerCase().includes("the sources are far from what is typical, and the range allows for either"));
+
   // Sensitivity: each input with its two results in words, and a bar sized through the style object.
   const sensitivity = first("sensitivity");
   const s = draw(sensitivity);

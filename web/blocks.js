@@ -291,7 +291,7 @@ function evidenceInput(ctx, input) {
     capital(say(i.basisLabel, TITLE)) || (basis ? basis.words : ""),
     isNumber(i.origins) && i.origins > 0 ? count(i.origins, "independent origin", "independent origins") : "",
     i.stale === true ? "the newest report is old" : "",
-    i.conflictsWithPrior === true ? "the evidence is far from what is typical, so the range was widened" : "",
+    i.conflictsWithPrior === true && say(i.conflict) === "" ? "the sources are far from what is typical, and the range allows for either" : "",
     i.critical === true ? "the result depends on it" : "",
   ].filter((x) => x !== "");
   const quotes = list(i.sources).map((s) => sourceQuote(ctx, s)).filter((x) => x !== null);
@@ -303,6 +303,7 @@ function evidenceInput(ctx, input) {
     open ? el(doc, "p", { class: "input-basis" }, mark(doc, "dash"), "Not known. Nothing was assumed in its place.") : null,
     !open && flags.length ? el(doc, "p", { class: "input-basis" }, mark(doc, basis ? basis.mark : "dash"), sentence(flags.join("; "))) : null,
     para(ctx, sentence(capital(say(i.note))), "input-note"),
+    para(ctx, sentence(capital(say(i.conflict))), "input-note"),
     para(ctx, sentence(capital(say(i.aside))), "input-note"),
     quotes.length ? el(doc, "ul", { class: "quote-list" }, quotes.map((q) => el(doc, "li", null, q))) : null);
 }

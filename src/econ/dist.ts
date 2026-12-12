@@ -1,7 +1,7 @@
 // Probability distributions for uncertain quantities. Every distribution is sampled through its inverse
 // cumulative distribution from one uniform per draw, so draws can be stratified and shared between models.
 
-import { PhiInv, betaIncInv } from "../core/math.ts";
+import { PhiInv, betaIncInv, logit, sigmoid } from "../core/math.ts";
 import { stratifiedUniforms } from "../core/rng.ts";
 
 export type Dist =
@@ -14,6 +14,8 @@ export type Dist =
   | { kind: "lognormal"; p10: number; p90: number }
   /** A rate in [0,1]: `a` pseudo-successes and `b` pseudo-failures. */
   | { kind: "beta"; a: number; b: number }
+  /** A share strictly between 0 and 1, normal in its log-odds; given by its 10th and 90th percentiles. */
+  | { kind: "logitnormal"; p10: number; p90: number }
   | { kind: "bernoulli"; p: number }
   | { kind: "discrete"; values: number[]; weights: number[] };
 
@@ -29,6 +31,7 @@ export function validateDist(d: Dist): string | null {
     case "normal": return fin(d.mean, d.sd) && d.sd >= 0 ? null : "normal needs a finite mean and sd ≥ 0";
     case "lognormal": return fin(d.p10, d.p90) && d.p10 > 0 && d.p90 >= d.p10 ? null : "lognormal needs 0 < p10 ≤ p90";
     case "beta": return fin(d.a, d.b) && d.a > 0 && d.b > 0 ? null : "beta needs a > 0 and b > 0";
+    case "logitnormal": return fin(d.p10, d.p90) && d.p10 > 0 && d.p90 < 1 && d.p90 >= d.p10 ? null : "logitnormal needs 0 < p10 ≤ p90 < 1";
     case "bernoulli": return fin(d.p) && d.p >= 0 && d.p <= 1 ? null : "bernoulli needs 0 ≤ p ≤ 1";
     case "discrete":
       return Array.isArray(d.values) && Array.isArray(d.weights) && d.values.length > 0 && d.values.length === d.weights.length &&
@@ -65,6 +68,11 @@ export function distQuantile(d: Dist, u: number): number {
       return Math.exp(mu + sigma * PhiInv(u));
     }
     case "beta": return betaIncInv(u, d.a, d.b);
+    case "logitnormal": {
+      const mu = 0.5 * (logit(d.p10) + logit(d.p90));
+      const sigma = (logit(d.p90) - logit(d.p10)) / (2 * Z90);
+      return sigmoid(mu + sigma * PhiInv(u));
+    }
     case "bernoulli": return u > 1 - d.p ? 1 : 0;
     case "discrete": {
       const total = d.weights.reduce((s, w) => s + w, 0);
@@ -142,6 +150,7 @@ export function scaleDist(d: Dist, k: number): Dist {
     case "lognormal": return { kind: "lognormal", p10: d.p10 * k, p90: d.p90 * k };
     case "discrete": return { kind: "discrete", values: d.values.map((v) => v * k), weights: d.weights };
     case "beta":
+    case "logitnormal":
     case "bernoulli": return d;
   }
 }

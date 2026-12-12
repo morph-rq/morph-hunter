@@ -6,12 +6,11 @@ import { BARRIERS, MECHANISMS } from "./types.ts";
 import type { Profile, Resource } from "../profile/types.ts";
 import type { World } from "../world/world.ts";
 import { type Dist, distQuantile, validateDist } from "../econ/dist.ts";
+import { pool } from "./pool.ts";
 import { dependencies, parse } from "../econ/expr.ts";
 import { BUILTINS, quantityOrder, streamLabel } from "../econ/simulate.ts";
-import { logit, sigmoid } from "../core/math.ts";
 import { contentId } from "../core/util.ts";
 
-const Z90 = 1.2815515655446004;
 
 export function finalise(draft: GenomeDraft, lineage: Lineage): Genome {
   const id = contentId("g", { draft, template: lineage.template, bindings: lineage.bindings, parents: lineage.parents });
@@ -166,13 +165,6 @@ export function adapt(genome: Genome, profile: Profile): { genome: Genome; fit: 
   return { genome: { ...g, id, lineage: { ...g.lineage, operator: "adapt", parents: [genome.id], template: genome.lineage.template ?? genome.id } }, fit };
 }
 
-type Scale = "log" | "logit" | "linear";
-function scaleOf(p10: number, p90: number, rate: boolean): Scale {
-  return rate && p10 > 0 && p90 < 1 ? "logit" : p10 > 0 ? "log" : "linear";
-}
-const to = (s: Scale, x: number): number => (s === "log" ? Math.log(x) : s === "logit" ? logit(x) : x);
-const from = (s: Scale, x: number): number => (s === "log" ? Math.exp(x) : s === "logit" ? sigmoid(x) : x);
-
 export type Grounding = {
   quantity: string;
   claim: string;
@@ -181,22 +173,32 @@ export type Grounding = {
   stale: boolean;
   /** How the value was formed. */
   how: "evidence" | "prior-and-evidence";
-  /** Evidence and prior more than three standard deviations apart. */
+  /** More likely than not, what the sources say and what is usual cannot both be right. */
   conflictsWithPrior: boolean;
+  /** The middle of the range kept for the person's own figure. */
   median: number;
+  /** What the sources say about the market, before anything else is weighed. */
+  sourcesSay: number;
+  /** The middle of the usual range, where there is one. */
+  usual?: number;
+  /** Where there is a usual range: the chance given to the sources being right about this market. */
+  believed?: number;
+  /** True when the range allows for the person's own figure lying away from the market's. */
+  allowsForOwn: boolean;
 };
 
 /**
  * A figure found for an input that only sellers vouch for. It is kept apart, not used: the input stays at what is
- * typical, or open where nothing is typical. `dist` is what taking the sellers at the world model's stated
- * reliability would have given, for showing the case as a seller puts it.
+ * typical, or open where nothing is typical. `median` is the figure the sellers give. `dist` is the case as they
+ * put it: the range for the person's own figure if the sellers were right about the market.
  */
 export type SetAside = { quantity: string; claim: string; dist: Dist; median: number; origins: number; sources: number };
 
 /**
- * Replace a genome's claim-backed inputs with what the world model knows. Where the genome carries a prior, the
- * prior and the evidence are combined by precision, so one weak report does not overturn a sound reference class
- * and strong evidence does.
+ * Replace a genome's claim-backed inputs with what the world model knows. Pages describe a market, so the range
+ * kept is for one person in that market and is wider than the market's own. Where the genome carries a usual
+ * range, the sources are weighed against it: one weak report does not overturn it, several good ones do, and
+ * where the two cannot both be right the range reaches both (src/genome/pool.ts).
  */
 export function ground(genome: Genome, world: World, now?: string): { genome: Genome; grounded: Grounding[]; setAside: SetAside[] } {
   const g: Genome = JSON.parse(JSON.stringify(genome)) as Genome;
@@ -206,33 +208,23 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
     const est = world.estimate(q.claim, now);
     if (!est) continue;
     const claim = world.claims.get(q.claim)!;
-    const isRate = claim.unit === "percent";
-    let dist = world.estimateDist(q.claim, now)!;
-    let how: Grounding["how"] = "evidence", conflict = false, median = est.median;
-    if (q.dist && q.dist.kind !== "fixed") {
-      const p10 = distQuantile(q.dist, 0.1), p50 = distQuantile(q.dist, 0.5), p90 = distQuantile(q.dist, 0.9);
-      const s = scaleOf(Math.min(p10, est.p10), Math.max(p90, est.p90), isRate || q.dist.kind === "beta");
-      const m0 = to(s, p50), sd0 = Math.max((to(s, p90) - to(s, p10)) / (2 * Z90), 1e-6);
-      const m1 = to(s, est.median), sd1 = Math.max((to(s, est.p90) - to(s, est.p10)) / (2 * Z90), 1e-6);
-      conflict = Math.abs(m1 - m0) / Math.sqrt(sd0 * sd0 + sd1 * sd1) > 3;
-      const w0 = 1 / (sd0 * sd0), w1 = 1 / (sd1 * sd1);
-      const m = (m0 * w0 + m1 * w1) / (w0 + w1);
-      // When they conflict, the truth is less certain than either says: widen to cover the gap.
-      const sd = Math.sqrt(1 / (w0 + w1)) * (conflict ? Math.abs(m1 - m0) / Math.sqrt(sd0 * sd0 + sd1 * sd1) / 3 : 1);
-      median = from(s, m);
-      const lo = from(s, m - Z90 * sd), hi = from(s, m + Z90 * sd);
-      if (s === "logit") {
-        const sdLin = Math.max((hi - lo) / (2 * Z90), 1e-5);
-        const nu = Math.max(2, (median * (1 - median)) / (sdLin * sdLin) - 1);
-        dist = { kind: "beta", a: median * nu, b: (1 - median) * nu };
-      } else if (s === "log") dist = { kind: "lognormal", p10: lo, p90: hi };
-      else dist = { kind: "normal", mean: median, sd: (hi - lo) / (2 * Z90) };
-      how = "prior-and-evidence";
-    }
+    const usual = q.dist && q.dist.kind !== "fixed" ? q.dist : null;
+    const pooled = pool({ usual, evidence: est, rate: claim.unit === "percent", backing: world.backing(q.claim, now) ?? 0.5, ...(q.ownSpread !== undefined ? { ownSpread: q.ownSpread } : {}) });
     // Someone with something to sell is the only voice: their figure is neither the estimate nor a reason to stop.
-    if (world.sellerOnly(q.claim)) { setAside.push({ quantity: name, claim: q.claim, dist, median, origins: est.origins, sources: est.sources }); continue; }
-    g.quantities[name] = { ...q, dist, basis: "evidence" };
-    grounded.push({ quantity: name, claim: q.claim, origins: est.origins, sources: est.sources, stale: est.stale, how, conflictsWithPrior: conflict, median });
+    if (world.sellerOnly(q.claim)) {
+      setAside.push({ quantity: name, claim: q.claim, dist: pooled.ifSourcesRight, median: est.median, origins: est.origins, sources: est.sources });
+      continue;
+    }
+    g.quantities[name] = { ...q, dist: pooled.dist, basis: "evidence" };
+    grounded.push({
+      quantity: name, claim: q.claim, origins: est.origins, sources: est.sources, stale: est.stale,
+      how: usual ? "prior-and-evidence" : "evidence",
+      conflictsWithPrior: pooled.cases !== null && pooled.cases.agree < 0.5,
+      median: distQuantile(pooled.dist, 0.5), sourcesSay: est.median,
+      ...(usual ? { usual: distQuantile(usual, 0.5) } : {}),
+      ...(pooled.cases ? { believed: pooled.cases.agree + pooled.cases.sourcesRight } : {}),
+      allowsForOwn: pooled.ownSpread > 0,
+    });
   }
   return { genome: grounded.length ? { ...g, id: contentId("g", { from: genome.id, quantities: g.quantities }) } : g, grounded, setAside };
 }

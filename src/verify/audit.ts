@@ -103,7 +103,7 @@ export function audit(a: AuditInput): AuditFinding[] {
       if (q.basis === "tested") { /* measured by the person */ }
       else if (gr.origins < 2 && q.critical) add("single-origin", "warn", `"${q.label}" rests on a single independent source.`, { quantity: name, claim: gr.claim });
       if (gr.stale) add("stale", "warn", `The evidence for "${q.label}" is old enough that it may no longer hold.`, { quantity: name, claim: gr.claim });
-      if (gr.conflictsWithPrior) add("base-rate", "warn", `What the sources say about "${q.label}" is far from what is typical for this kind of venture; the range was widened to cover both.`, { quantity: name, claim: gr.claim });
+      if (gr.conflictsWithPrior) add("base-rate", "warn", `What the sources say about "${q.label}" is far from what is typical for this kind of venture, and the two cannot both be right. The estimate weighs which is the likelier to be wrong, and its range allows for either.`, { quantity: name, claim: gr.claim });
     } else if (!sa && (q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
       add("unmeasured", q.basis === "assumption" ? "warn" : "note",
         q.basis === "assumption" ? `The result leans on "${q.label}", which is an assumption nobody has measured.` : `"${q.label}" is taken from what is typical for this kind of venture, not from this case.`, { quantity: name });

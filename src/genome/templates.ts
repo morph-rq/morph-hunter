@@ -288,7 +288,8 @@ const resaleArbitrage: Template = {
         { kind: "attention", text: "The volume is too small to attract professional resellers." },
       ],
       quantities: {
-        buy_price: open(`price on ${buy}`, buyClaim, { text: `What does ${good} cost on ${buy}?`, terms: [good, "price", "cost", "sold", "sell"], must: [buy], unit: "money-per-unit" }, { critical: true, unit: currency }),
+        // A posted price is the same for whoever buys, so the range allows for no figure of the person's own.
+        buy_price: open(`price on ${buy}`, buyClaim, { text: `What does ${good} cost on ${buy}?`, terms: [good, "price", "cost", "sold", "sell"], must: [buy], unit: "money-per-unit" }, { critical: true, unit: currency, ownSpread: 0 }),
         sell_price: open(`price on ${sell}`, sellClaim, { text: `What does ${good} sell for on ${sell}?`, terms: [good, "price", "sold", "sell"], must: [sell], unit: "money-per-unit" }, { critical: true, unit: currency }),
         units: { label: "units bought a month", dist: fixed(10), basis: "user", unit: "units/month" },
         sell_through: ref("share sold within the month", beta(6, 3), { claim: `resale.${s}.sell_through`, question: { text: `How quickly does ${good} sell on ${sell}?`, terms: [good, "sell-through", "sold within", "days to sell"], must: [sell], unit: "percent" } }),
@@ -412,7 +413,8 @@ const costCollapseService: Template = {
         { kind: "knowledge", text: `Getting reliable results from ${tech} takes skill buyers lack.`, requirement: "skill" },
       ],
       quantities: {
-        old_price: open("what the job used to cost", `technology.${s}.old_price`, { text: `What does ${job} normally cost ${buyer}?`, terms: [job, "price", "cost", "charge", "per"], unit: "money-per-unit" }, { critical: true, unit: currency }),
+        // What buyers pay today is a fact about the market, not a figure of the person's own.
+        old_price: open("what the job used to cost", `technology.${s}.old_price`, { text: `What does ${job} normally cost ${buyer}?`, terms: [job, "price", "cost", "charge", "per"], unit: "money-per-unit" }, { critical: true, unit: currency, ownSpread: 0 }),
         discount: { label: "your price as a share of the old price", dist: fixed(0.5), basis: "user" },
         delivery: ref("your delivery cost as a share of the old price", pert(0.02, 0.08, 0.25), { claim: `technology.${s}.delivery_share` }),
         outreach: { label: "buyers you contact a month", dist: fixed(60), basis: "user" },

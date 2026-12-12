@@ -4,7 +4,10 @@ import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
 import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
 import { reviewMonths, simulate } from "../src/econ/simulate.ts";
 import { instantiate } from "../src/genome/templates.ts";
-import { bench, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
+import { bench, comparePayoffs, FOLLOWING, MAX_TESTS, plainRule, POLICIES, render, renderComparison, runWorld, summarise, SPLITS, worldPayoffs } from "../bench/run.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ProfileStore } from "../src/profile/profile.ts";
 import { TEMPLATES } from "../src/genome/templates.ts";
 import { close } from "./helpers.ts";
@@ -226,6 +229,47 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   assert.match(text, /By the rule that decided/);
   assert.match(text, /must be 0/);
   assert.doesNotMatch(text, /NaN|undefined/);
+});
+
+test("two runs on the same worlds are compared world by world, and runs on different worlds are not compared at all", async () => {
+  const rows = [await runWorld(4, "matched", 300), await runWorld(5, "matched", 300)];
+  const a = worldPayoffs(rows, "matched");
+  assert.deepEqual(a.seeds, [4, 5]);
+  for (const p of POLICIES) assert.deepEqual(a.earned[p], rows.map((r) => r.items.reduce((s, i) => s + i.earned[p], 0)));
+  // The same run against itself differs by nothing, for every policy.
+  const same = comparePayoffs([a], [a]);
+  assert.equal(same.length, 1);
+  for (const p of POLICIES) assert.deepEqual(same[0].change[p], { mean: 0, lo: 0, hi: 0 });
+  // A later run that earned 50 more in the first world and 10 less in the second: the mean of the differences.
+  const later = { ...a, earned: { ...a.earned, hunter: [a.earned.hunter[0] + 50, a.earned.hunter[1] - 10] } };
+  const c = comparePayoffs([a], [later])[0];
+  close(c.change.hunter.mean, 20, 1e-9);
+  assert.ok(c.change.hunter.lo <= 20 && c.change.hunter.hi >= 20);
+  assert.equal(c.change.oracle.mean, 0);
+  assert.match(renderComparison([c]), /Regime "matched", 2 worlds:\n {2}hunter +£20 \(-£10 to £50\)/);
+  assert.throws(() => comparePayoffs([a], [{ ...a, seeds: [4, 6] }]), /different seeds/);
+  assert.throws(() => comparePayoffs([a], [{ ...a, regime: "harsh" }]), /no "harsh" setting/);
+
+  // The command: two records written with --out, compared without running anything.
+  const dir = mkdtempSync(join(tmpdir(), "hunter-bench-"));
+  const lines: string[] = [], log = console.log;
+  console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
+  try {
+    const one = join(dir, "one.json"), two = join(dir, "two.json"), old = join(dir, "old.json");
+    await bench({ command: "bench", rest: [], flags: { worlds: "1", n: "100", regime: "matched", out: one } });
+    const record = JSON.parse(readFileSync(one, "utf8"));
+    assert.deepEqual(record.perWorld.map((w: { regime: string; seeds: number[] }) => [w.regime, w.seeds]), [["matched", [1]]]);
+    record.perWorld[0].earned.hunter[0] += 7;
+    writeFileSync(two, JSON.stringify(record));
+    lines.length = 0;
+    await bench({ command: "bench", rest: [], flags: { compare: one, with: two } });
+    assert.match(lines.join("\n"), /hunter +£7 \(£7 to £7\)/);
+    assert.doesNotMatch(lines.join("\n"), /Track A/, "comparing runs nothing");
+    delete record.perWorld;
+    writeFileSync(old, JSON.stringify(record));
+    await assert.rejects(bench({ command: "bench", rest: [], flags: { compare: old, with: two } }), /keeps no payoffs world by world/);
+    await assert.rejects(bench({ command: "bench", rest: [], flags: { compare: one } }), /--compare <earlier record> --with <later record>/);
+  } finally { console.log = log; rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the command scores against the truth it was asked for, and refuses one it does not know", async () => {

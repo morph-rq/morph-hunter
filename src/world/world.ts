@@ -223,6 +223,20 @@ export class World {
     return figures.length > 0 && figures.every((e) => this.sources.get(e.sourceId)!.kind === "promotional");
   }
 
+  /**
+   * Chance that the sources behind a numeric claim are right about it: at least one independent origin is, each
+   * counted by the best kind of source it has. Origins that disagree with each other by more than their own
+   * noise explains back the pooled figure less, as if there were fewer of them.
+   */
+  backing(key: string, now: string = this.asOf ?? new Date().toISOString()): number | null {
+    const claim = this.claims.get(key);
+    const est = this.estimate(key, now);
+    if (!claim || !est) return null;
+    let miss = 1;
+    for (const r of this.reports(claim, now).reports) miss *= 1 - Math.max(...r.sourceIds.map((id) => RELIABILITY[this.sources.get(id)!.kind]));
+    return 1 - Math.pow(miss, 1 / Math.max(1, est.disagreement));
+  }
+
   /** The estimate as a distribution a genome can sample. */
   estimateDist(key: string, now?: string): Dist | null {
     const claim = this.claims.get(key);

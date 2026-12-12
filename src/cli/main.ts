@@ -48,6 +48,8 @@ Options
   --port <n>           (serve) the port on this machine (default 4319; 0 picks a free one)
   --split <dev|heldout> --worlds <n> --from <seed> --n <draws> --regime <name> --truth <1|2> --out <file>
                        (bench) which worlds, and which account of a trial they are scored against; see bench/run.ts
+  --compare <record> --with <record>
+                       (bench) two records written with --out, compared world by world; nothing is run
 
 Searching the web is optional and uses a search service you set up yourself. Without --demo or --corpus:
   MORPH_HUNTER_SEARXNG_URL      a SearXNG instance, such as http://127.0.0.1:8888
@@ -74,7 +76,7 @@ export type Args = { command: string; rest: string[]; flags: Record<string, stri
 
 export function parseArgs(argv: string[]): Args {
   const flags: Record<string, string | true> = {}, rest: string[] = [];
-  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "model", "base", "provider"]);
+  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "model", "base", "provider"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {

@@ -21,7 +21,7 @@ import { Answers, answerKey } from "../src/pipeline/answers.ts";
 import { Results } from "../src/pipeline/results.ts";
 import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
 import { distQuantile } from "../src/econ/dist.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { makeWorld, REGIMES, type BenchWorld, type Item, type Regime } from "./worlds.ts";
 import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, testCost, testOutcome, truePayoff, wilson, TRUTH_VERSIONS, type Interval, type TruthVersion } from "./score.ts";
@@ -249,6 +249,49 @@ export type Summary = {
   questionsPerWorld: number; extraCandidates: number; extraPursued: number; msPerWorld: number;
 };
 
+/** What each policy earned in each world of one setting, in seed order. */
+export type WorldPayoffs = { regime: Regime; seeds: number[]; earned: Record<Policy, number[]> };
+
+/**
+ * Kept in a run's record so that two versions of the system can be compared world by world on the same seeds: the
+ * difference between two runs' means is mostly the luck of which worlds were drawn, and pairing takes that out.
+ */
+export function worldPayoffs(rows: WorldRow[], regime: Regime): WorldPayoffs {
+  return { regime, seeds: rows.map((r) => r.seed), earned: Object.fromEntries(POLICIES.map((p) => [p, rows.map((r) => r.items.reduce((s, i) => s + i.earned[p], 0))])) as Record<Policy, number[]> };
+}
+
+export type Comparison = { regime: Regime; worlds: number; change: Record<Policy, Interval> };
+
+/**
+ * A later run less an earlier one, policy by policy and world by world. Both must have run the same seeds against
+ * the same account of the truth; anything else is refused, because the difference would then mean nothing.
+ */
+export function comparePayoffs(before: WorldPayoffs[], after: WorldPayoffs[]): Comparison[] {
+  return after.map((b) => {
+    const a = before.find((x) => x.regime === b.regime);
+    if (!a) throw new Error(`the earlier record has no "${b.regime}" setting`);
+    if (a.seeds.length !== b.seeds.length || a.seeds.some((s, i) => s !== b.seeds[i])) throw new Error(`the two records ran different seeds in the "${b.regime}" setting`);
+    const change = Object.fromEntries(POLICIES.filter((p) => a.earned[p] && b.earned[p]).map((p, k) => [p, bootstrap(b.earned[p].map((x, i) => x - a.earned[p][i]), 10 + k)])) as Record<Policy, Interval>;
+    return { regime: b.regime, worlds: b.seeds.length, change };
+  });
+}
+
+export function renderComparison(c: Comparison[]): string {
+  const out: string[] = ["The later run's payoff per world less the earlier run's, on the same worlds (95% interval; an interval that includes £0 shows no difference):"];
+  for (const x of c) {
+    out.push("", `Regime "${x.regime}", ${x.worlds} worlds:`);
+    for (const [p, i] of Object.entries(x.change)) out.push(`  ${p.padEnd(15)} ${range(i)}`);
+  }
+  return out.join("\n");
+}
+
+type Record_ = { truthVersion?: number; perWorld?: WorldPayoffs[] };
+function readRecord(file: string): Required<Record_> {
+  const r = JSON.parse(readFileSync(file, "utf8")) as Record_;
+  if (!Array.isArray(r.perWorld)) throw new Error(`${file} keeps no payoffs world by world (it was written before they were kept); run those seeds again`);
+  return { truthVersion: r.truthVersion ?? 2, perWorld: r.perWorld };
+}
+
 export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summary {
   const items = rows.flatMap((r) => r.items);
   const perWorld = (p: Policy): number[] => rows.map((r) => r.items.reduce((s, i) => s + i.earned[p], 0));
@@ -359,6 +402,15 @@ export async function runRegime(regime: Regime, firstSeed: number, worlds: numbe
 
 export async function bench(args: Args): Promise<void> {
   const flag = (name: string): string | undefined => (typeof args.flags[name] === "string" ? (args.flags[name] as string) : undefined);
+  // Two finished records, compared world by world; nothing is run.
+  if (args.flags.compare !== undefined || args.flags.with !== undefined) {
+    const earlier = flag("compare"), later = flag("with");
+    if (!earlier || !later) throw new Error("--compare <earlier record> --with <later record>: both are files written with --out");
+    const a = readRecord(earlier), b = readRecord(later);
+    if (a.truthVersion !== b.truthVersion) throw new Error("the two records were scored against different accounts of the truth");
+    console.log(renderComparison(comparePayoffs(a.perWorld, b.perWorld)));
+    return;
+  }
   const split = flag("split") ?? "dev";
   if (!(split in SPLITS)) throw new Error(`--split is one of: ${Object.keys(SPLITS).join(", ")}`);
   const firstSeed = flag("from") !== undefined ? Number(flag("from")) : SPLITS[split];
@@ -373,15 +425,17 @@ export async function bench(args: Args): Promise<void> {
 
   console.log(`Track A, ${split} seeds ${firstSeed} to ${firstSeed + worlds - 1}, truth version ${version}. Generated worlds whose truth follows the system's own formulas; see docs/EXPERIMENTS.md for what that does and does not show.\n`);
   const summaries: Summary[] = [];
+  const perWorld: WorldPayoffs[] = [];
   for (const regime of regimes) {
-    const { summary } = await runRegime(regime, firstSeed, worlds, draws, undefined, version);
+    const { rows, summary } = await runRegime(regime, firstSeed, worlds, draws, undefined, version);
     summaries.push(summary);
+    perWorld.push(worldPayoffs(rows, regime));
     console.log(render(summary) + "\n");
   }
   const out = flag("out");
   if (out) {
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, JSON.stringify({ track: "A", truthVersion: version, split, firstSeed, worlds, draws, summaries }, null, 2) + "\n");
+    writeFileSync(out, JSON.stringify({ track: "A", truthVersion: version, split, firstSeed, worlds, draws, summaries, perWorld }, null, 2) + "\n");
     console.log(`Summary written to ${out}`);
   }
 }

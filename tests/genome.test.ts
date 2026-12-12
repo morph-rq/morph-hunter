@@ -6,7 +6,7 @@ import type { SourceKind } from "../src/world/types.ts";
 import { TEMPLATES, instantiate } from "../src/genome/templates.ts";
 import { adapt, claimKeys, complements, ground, leverVariants, openQuantities, recombine, setQuantity, similarity, validate } from "../src/genome/ops.ts";
 import { simulate } from "../src/econ/simulate.ts";
-import { distMean } from "../src/econ/dist.ts";
+import { distMean, distQuantile } from "../src/econ/dist.ts";
 import type { Genome } from "../src/genome/types.ts";
 import type { Profile, Resource } from "../src/profile/types.ts";
 import { close, miniGenome, PLAIN } from "./helpers.ts";
@@ -157,6 +157,50 @@ test("ground: open amounts take the evidence; priors and evidence are combined b
   const strongMean = distMean(strong.genome.quantities.utilisation.dist!);
   assert.ok(strongMean > weakMean && strongMean > 0.5, `strong evidence dominates (${strongMean})`);
   assert.equal(strong.grounded.find((x) => x.quantity === "utilisation")!.how, "prior-and-evidence");
+});
+
+test("ground: one weak source against what is usual does not become the estimate, and good sources that agree do", () => {
+  const g = instantiate("skill-service", BINDINGS["skill-service"], "GBP", "test");
+  const key = g.quantities.conversion.claim!;
+  const w = world();
+  w.assert({ key, text: "share of contacts who buy", unit: "percent" });
+  // About 2% of contacts buy, as a rule. A forum post says 20%.
+  report(w, key, "forum", "community", 0.2);
+  const weak = ground(g, w);
+  const doubt = weak.grounded.find((x) => x.quantity === "conversion")!;
+  const weakMean = distMean(weak.genome.quantities.conversion.dist!);
+  assert.ok(weakMean < 0.1, `a forum post does not make ten times the usual share the estimate (${weakMean})`);
+  assert.equal(doubt.conflictsWithPrior, true, "20% against a usual 2% is a conflict, and is said to be one");
+  close(doubt.sourcesSay, 0.2, 0.01);
+  assert.ok(doubt.usual! < 0.03, "what is usual is kept beside what the sources say");
+  assert.ok(doubt.believed! < 0.7, `a single forum post is not believed outright (${doubt.believed})`);
+  assert.ok(distQuantile(weak.genome.quantities.conversion.dist!, 0.9) > 0.15, "the range still reaches the figure the post gives");
+
+  for (const o of ["m1", "m2"]) report(w, key, o, "market", 0.2);
+  const strong = ground(g, w);
+  const sure = strong.grounded.find((x) => x.quantity === "conversion")!;
+  assert.ok(distMean(strong.genome.quantities.conversion.dist!) > 0.15, "three origins, two of them market pages, are believed over the rule of thumb");
+  assert.ok(sure.believed! > 0.9 && sure.conflictsWithPrior);
+});
+
+test("ground: the range allows for the person's own figure lying away from the market's, except where the figure is the same for everyone", () => {
+  const g = instantiate("resale-arbitrage", BINDINGS["resale-arbitrage"], "GBP", "test");
+  const w = world();
+  for (const [name, value] of [["buy_price", 40], ["sell_price", 80]] as const) {
+    const key = g.quantities[name].claim!;
+    w.assert({ key, text: name, unit: "money" });
+    report(w, key, `market-${name}`, "market", value);
+  }
+  const out = ground(g, w);
+  const width = (name: string): number => { const d = out.genome.quantities[name].dist!; return distQuantile(d, 0.9) / distQuantile(d, 0.1); };
+  const how = (name: string) => out.grounded.find((x) => x.quantity === name)!;
+  // A posted price is what anyone pays. What a seller gets depends on the seller.
+  assert.equal(how("buy_price").allowsForOwn, false);
+  assert.equal(how("sell_price").allowsForOwn, true);
+  assert.ok(width("sell_price") > width("buy_price") * 1.4, `${width("sell_price")} against ${width("buy_price")}`);
+  // The spread is added without raising the mean: not knowing where a person stands is no reason to expect more.
+  close(distMean(out.genome.quantities.sell_price.dist!) / distMean(out.genome.quantities.buy_price.dist!), 2, 0.02);
+  assert.ok(how("sell_price").median < how("sell_price").sourcesSay);
 });
 
 test("ground leaves what the person told us alone", () => {

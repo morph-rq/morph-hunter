@@ -70,6 +70,12 @@ export type Quantity = {
   question?: ResearchQuestion;
   /** True when the decision is expected to hinge on it. */
   critical?: boolean;
+  /**
+   * How far one person's figure tends to lie from the market's, as a standard deviation of the logarithm (amounts)
+   * or of the log-odds (shares). 0 for a figure that is the same for everyone, such as a posted fee. Left out, the
+   * declared default applies (src/genome/pool.ts).
+   */
+  ownSpread?: number;
   /** True when the person is the best source for it (their own costs, speed, prices they already charge). */
   userKnows?: boolean;
   /** Random stream to draw from, when an operator needs the value to stay tied to the genome it came from. */

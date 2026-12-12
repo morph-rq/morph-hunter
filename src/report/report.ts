@@ -131,6 +131,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
     const basis: EvidenceInput["basis"] = open ? "open" : q.basis;
     const unit = unitOf(q, cur);
     const shown = q.dist ? showDist(q.dist, unit, cur, q.basis === "user") : { value: "not known" };
+    const shownUnit = unit === "" && (q.dist?.kind === "beta" || q.dist?.kind === "logitnormal") ? "percent" : unit;
     const grounding = a.grounded.find((x) => x.quantity === name);
     const claim = q.claim ? ctx.world.claims.get(q.claim) : undefined;
     const sources: EvidenceInput["sources"] = [];
@@ -146,7 +147,7 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
       }
     }
     const stated = basis === "evidence"
-      ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"}${grounding?.how === "prior-and-evidence" ? ", combined with what is typical" : ""}`
+      ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"} on the market${grounding?.how === "prior-and-evidence" ? ", weighed with what is typical" : ""}${grounding?.allowsForOwn ? "; the range allows for your own figure lying away from the market's" : ""}`
       : BASIS_LABEL[basis];
     // A person's own result is named with the figure it gave. One too small to count as a measurement is named as that.
     const own = q.tested ? testWords(q.tested, (v) => showValue(v, unit, cur, true)) : "";
@@ -161,9 +162,14 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
       const e = sold[0], s = e && ctx.world.sources.get(e.sourceId);
       if (e && s) aside = `A seller's figure of ${showValue(e.value as number, unit, cur, true)} was found and set aside: "${e.quote}" (${s.title}, ${s.origin})${sold.length > 1 ? `, and ${count(sold.length - 1)} more like it` : ""}. It is no part of the estimate.`;
     }
+    // Sources and the usual range that cannot both be right: both figures are named, and how they were weighed.
+    const conflict = basis === "evidence" && grounding?.conflictsWithPrior && grounding.usual !== undefined && grounding.believed !== undefined
+      ? `The sources put this at about ${showValue(grounding.sourcesSay, shownUnit, cur)}, and what is usual for this kind of venture is about ${showValue(grounding.usual, shownUnit, cur)}. They cannot both be right. Going by what kind of sources these are and how many agree, they were given a ${pct(grounding.believed)} chance of being the ones that are right, and the range allows for either.`
+      : undefined;
     inputs.push({
       name, label: q.label, value: shown.value, ...(shown.range ? { range: shown.range } : {}), basis, basisLabel, critical: q.critical === true,
       ...(grounding ? { origins: grounding.origins, stale: grounding.stale, conflictsWithPrior: grounding.conflictsWithPrior } : {}),
+      ...(conflict ? { conflict } : {}),
       sources, ...(q.note ? { note: q.note } : {}), ...(aside ? { aside } : {}),
     });
   }
@@ -434,8 +440,9 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "tested" || i.aside !== undefined) : b.inputs;
         for (const i of shown) {
           if (i.basis === "open") { push(`- **${capital(i.label)}:** not known. Nothing was assumed in its place.`); if (i.aside) push(`  - ${i.aside}`); continue; }
-          const flags = [i.stale ? "the newest report is old" : "", i.conflictsWithPrior ? "the evidence is far from what is typical, so the range was widened" : ""].filter(Boolean);
+          const flags = [i.stale ? "the newest report is old" : "", i.conflictsWithPrior && !i.conflict ? "the sources are far from what is typical, and the range allows for either" : ""].filter(Boolean);
           push(`- **${capital(i.label)}:** ${i.value}${i.range ? ` (${i.range})` : ""}. ${capital(i.basisLabel)}${flags.length ? `; ${flags.join("; ")}` : ""}.`);
+          if (i.conflict) push(`  - ${i.conflict}`);
           for (const s of i.sources) push(`  - ${s.stance === "refutes" ? "Against: " : ""}"${s.quote}" (${s.title}, ${s.origin}${s.published ? `, ${s.published}` : ""}; ${s.kind})`);
           if (i.aside) push(`  - ${i.aside}`);
         }

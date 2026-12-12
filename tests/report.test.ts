@@ -105,6 +105,29 @@ test("every quote shown as evidence is in a document that was read, word for wor
   assert.ok(activity.type === "activity" && activity.cautions.some((c) => /guaranteed passive income/.test(c)));
 });
 
+test("a figure from sources says it is the market's, and one far from what is usual names both figures and how they were weighed", async () => {
+  const plain = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const inputsOf = (r: typeof plain) => r.report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs);
+  const rate = inputsOf(plain).find((i) => i.label === "rental price per day")!;
+  assert.match(rate.basisLabel!, /^Two independent sources on the market; the range allows for your own figure lying away from the market's$/i);
+  assert.ok(inputsOf(plain).every((i) => i.conflict === undefined), "nothing in the demonstration is far from what is usual");
+  assert.doesNotMatch(plain.report.markdown, /cannot both be right/);
+
+  // The two pages on how often a kit is booked are replaced by one forum post that says nearly always.
+  const survey = DOCS.find((d) => d.id === "camera-owners-survey")!;
+  const docs = DOCS.filter((d) => d.id !== "camera-owners-survey" && d.id !== "camera-lenslend-occupancy")
+    .concat([{ ...survey, text: "We asked a few owners. On average their camera kits were booked on 85% of the days they listed them." }]);
+  const odd = await run(BOOKKEEPER, { [CAMERA]: 4 }, [new CorpusSource("demo", docs)]);
+  const share = inputsOf(odd).find((i) => i.label === "share of offered time that gets rented" && i.conflict !== undefined)!;
+  assert.ok(share, "the camera's share of time rented is marked as a conflict");
+  assert.match(share.conflict!, /^The sources put this at about 85%, and what is usual for this kind of venture is about \d+%\. They cannot both be right\. Going by what kind of sources these are and how many agree, they were given a \d+% chance of being the ones that are right, and the range allows for either\.$/);
+  assert.equal(share.conflictsWithPrior, true);
+  assert.ok(odd.report.markdown.includes(share.conflict!), "the written report says the same sentence");
+  assert.doesNotMatch(share.value, /^8\d%/, "one forum post against the usual share is not taken as the estimate");
+  const camera = odd.result.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.ok(camera.findings.some((f) => f.audit === "base-rate" && /the two cannot both be right\. The estimate weighs which is the likelier to be wrong, and its range allows for either\.$/.test(f.text)));
+});
+
 test("an open figure is shown as not known, and the question for it is in the report", async () => {
   const { report, result } = await run(BOOKKEEPER);
   assert.equal(result.nothing, true);

@@ -81,6 +81,8 @@ export type EvidenceInput = {
   origins?: number;
   stale?: boolean;
   conflictsWithPrior?: boolean;
+  /** A sentence that names what the sources say, what is usual, and how the two were weighed, when they cannot both be right. */
+  conflict?: string;
   sources: { title: string; origin: string; kind: string; url?: string; published?: string; quote: string; value?: string; stance: "supports" | "refutes" }[];
   note?: string;
   /** A sentence about a figure that was found and kept out of the estimate because only a seller vouches for it. */

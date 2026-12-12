@@ -80,6 +80,25 @@ test("world: disagreement widens the estimate and is reported as a contradiction
   assert.deepEqual(c[0].sides.map((s) => s.origins.length), [2, 1]);
 });
 
+test("world: backing is the chance the sources behind a figure are right, by origin and by how far they agree", () => {
+  const { world } = setup();
+  world.assert({ key: "rate", text: "Hourly rate", unit: "money" });
+  assert.equal(world.backing("rate"), null, "nothing has been said yet");
+  assert.equal(world.backing("no such claim"), null);
+  report(world, "rate", "a", "community", 10);
+  close(world.backing("rate")!, 0.55, 1e-9);
+  // A second page from the same origin is the same voice: the origin counts by the best kind of source it has.
+  report(world, "rate", "a", "market", 10);
+  close(world.backing("rate")!, 0.85, 1e-9);
+  // A second origin that agrees: at least one of the two is right.
+  report(world, "rate", "b", "market", 10.5);
+  close(world.backing("rate")!, 1 - 0.15 * 0.15, 1e-9);
+  // A third that says four times as much: more origins, and less reason to trust the pooled figure.
+  report(world, "rate", "c", "market", 40);
+  assert.ok(world.estimate("rate")!.disagreement > 4);
+  assert.ok(world.backing("rate")! < 0.85, `origins that contradict each other back the figure less than one alone (${world.backing("rate")})`);
+});
+
 test("world: a seller's own claim barely moves a pooled number", () => {
   const { world } = setup();
   world.assert({ key: "income", text: "Monthly income", unit: "money" });

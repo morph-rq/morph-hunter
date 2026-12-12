@@ -91,7 +91,12 @@ test("a question about an assumed figure is asked when its answer could change t
   const before = await run({ message });
   const costs = { [key(before, "RTX 4090", "running_cost")]: 0.11, [key(before, "camera", "running_cost")]: 4 };
   const r = await run({ message, answers: costs });
-  assert.equal(titled(r, "bookkeeping").verdict, "reject");
+  // On the market's price the fixed fee does not beat the hourly rate. The person's own price may lie away from
+  // the market's, though, and asking a few buyers is cheap, so the advice is to test before anything else.
+  const fixed = titled(r, "bookkeeping");
+  assert.equal(fixed.verdict, "test-first");
+  assert.ok(Math.abs(fixed.sim!.summary.meanNpv) < 4 * fixed.sim!.summary.stderr + 150, "a close call, not a clear yes or no");
+  assert.ok(fixed.grounded.find((x) => x.quantity === "price")!.allowsForOwn);
   const hours = r.questions.find((q) => q.target.kind === "input" && q.target.quantity === "hours_per_job");
   assert.ok(hours && hours.worth! > 0, "how long a job takes decides whether fixed-price work beats the hourly rate");
   assert.deepEqual(hours.bearsOn, [titled(r, "bookkeeping").genome.title]);

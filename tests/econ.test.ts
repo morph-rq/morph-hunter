@@ -64,6 +64,7 @@ test("dist: quantiles and means match closed forms", () => {
     { kind: "normal", mean: 5, sd: 2 },
     { kind: "lognormal", p10: 10, p90: 100 },
     { kind: "beta", a: 3, b: 7 },
+    { kind: "logitnormal", p10: 0.02, p90: 0.3 },
     { kind: "bernoulli", p: 0.3 },
     { kind: "discrete", values: [1, 5, 10], weights: [1, 1, 2] },
   ];
@@ -75,6 +76,9 @@ test("dist: quantiles and means match closed forms", () => {
   }
   close(distQuantile({ kind: "lognormal", p10: 10, p90: 100 }, 0.1), 10, 1e-4);
   close(distQuantile({ kind: "lognormal", p10: 10, p90: 100 }, 0.9), 100, 1e-3);
+  close(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 0.1), 0.02, 1e-6);
+  close(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 0.9), 0.3, 1e-6);
+  assert.ok(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 1e-9) > 0 && distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 1 - 1e-9) < 1, "a share never reaches 0 or 1");
   close(distQuantile({ kind: "normal", mean: 0, sd: 1, min: -1 }, 0.01), -1, 1e-12);
   assert.equal(distQuantile({ kind: "bernoulli", p: 0.3 }, 0.5), 0);
   assert.equal(distQuantile({ kind: "bernoulli", p: 0.3 }, 0.8), 1);
@@ -84,6 +88,8 @@ test("dist: invalid shapes are named, helpers behave", () => {
   assert.match(validateDist({ kind: "uniform", min: 3, max: 1 })!, /min/);
   assert.match(validateDist({ kind: "lognormal", p10: -1, p90: 5 })!, /p10/);
   assert.match(validateDist({ kind: "beta", a: 0, b: 1 })!, /beta/);
+  assert.match(validateDist({ kind: "logitnormal", p10: 0.2, p90: 1 })!, /logitnormal/);
+  assert.match(validateDist({ kind: "logitnormal", p10: 0.4, p90: 0.2 })!, /logitnormal/);
   assert.match(validateDist({ kind: "discrete", values: [1], weights: [] })!, /discrete/);
   const a = about(100, 2);
   close(distQuantile(a, 0.5), 100, 1e-6);
