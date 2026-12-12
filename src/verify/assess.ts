@@ -22,10 +22,16 @@ export function econContext(inputs: DecisionInputs): EconContext {
 }
 
 /**
- * What an uncertain result is worth to this person. The risk is taken on money: the allowance for it is worked out
- * on the cash results against their capital, and their hours are then charged at what an hour is worth to them, at
- * the average. An hour spent is not money lost, so no number of hours is ruin. Without known wealth there is no
- * basis for a risk allowance.
+ * What an uncertain result is worth to this person. Each outcome is split into a part that is weighed against
+ * their capital and a part that is only charged for:
+ *   - where the takings more than cover the hours, the gain after the hours is weighed;
+ *   - where money is lost, the money lost is weighed, and the hours are charged beside it at their price;
+ *   - where money comes in but not enough to pay for the hours, nothing is weighed and the shortfall is charged.
+ * So an hour spent is never money lost and no number of hours is ruin; a thing that covers its hours in every
+ * outcome is never worth less than nothing; and a better outcome never lowers the worth. (Taking the allowance for
+ * risk on the takings before the hours, and the hours off at their average, breaks the second of these when
+ * takings and hours rise together: docs/EXPERIMENTS.md, E11.) Without known wealth there is no basis for a risk
+ * allowance.
  */
 export function value(sim: { npv: Float64Array; cashNpv: Float64Array }, inputs: DecisionInputs): Valuation {
   const shortfall10 = expectedShortfall(sim.cashNpv, 0.1);
@@ -33,8 +39,14 @@ export function value(sim: { npv: Float64Array; cashNpv: Float64Array }, inputs:
   if (inputs.liquidCapital.status === "unknown" || !(inputs.liquidCapital.value > 0)) {
     return { certaintyEquivalent: mean(sim.npv), riskNeutral: true, pRuin: 0, shortfall10, timeCost };
   }
-  const { ce, pRuin } = certaintyEquivalent(inputs.liquidCapital.value, sim.cashNpv, inputs.riskAversion.value);
-  return { certaintyEquivalent: ce - timeCost, riskNeutral: false, pRuin, shortfall10, timeCost };
+  const n = sim.npv.length, weighed = new Float64Array(n);
+  let charged = 0;
+  for (let i = 0; i < n; i++) {
+    weighed[i] = Math.max(sim.npv[i], Math.min(sim.cashNpv[i], 0));
+    charged += sim.npv[i] - weighed[i];
+  }
+  const { ce, pRuin } = certaintyEquivalent(inputs.liquidCapital.value, weighed, inputs.riskAversion.value);
+  return { certaintyEquivalent: ce + (n ? charged / n : 0), riskNeutral: false, pRuin, shortfall10, timeCost };
 }
 
 /**
@@ -100,9 +112,14 @@ function hourTurn(genome: Genome, inputs: DecisionInputs, ctx: EconContext, sim:
   const cheap = simulate(genome, { ...ctx, hourlyValue: least }, options);
   const atLeast = value(cheap, inputs);
   if (!(atLeast.certaintyEquivalent > materiality(inputs))) return null;
-  // Worth = the money with risk allowed for, less hours times what is left of an hour after tax. Zero where:
+  // The worth falls as the price of an hour rises. Where it reaches nothing is found by halving the interval six
+  // times (to a sixty-fourth of the range), and the lower end is the one named: a price at which it does pay.
   const top = inputs.hourlyValue.value;
-  const under = Math.min(top, Math.max(least, (atLeast.certaintyEquivalent + atLeast.timeCost) / (cheap.summary.meanHours * (1 - inputs.taxRate.value))));
+  let under = least, over = top;
+  for (let i = 0; i < 6; i++) {
+    const mid = (under + over) / 2;
+    if (value(simulate(genome, { ...ctx, hourlyValue: mid }, options), inputs).certaintyEquivalent > 0) under = mid; else over = mid;
+  }
   // The verdict waits on the person only where their answer could be worth the waiting: the chance, on the range an
   // hour could be worth, that it is worth less than that, times about half of what the opportunity is worth with
   // hours at their least (the worth falls away to nothing as the price of an hour rises to the break-even).

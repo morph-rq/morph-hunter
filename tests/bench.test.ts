@@ -388,6 +388,17 @@ test("the plain rule reads the seller's case where there is one, and the estimat
   assert.equal(plainRule({ sellerCase: null, sim: null } as never), false);
 });
 
+test("a service that cannot lose money in any draw is not turned down as too risky (development world 71)", async () => {
+  // The first form of the repair of fault 9 turned this one down for risk; going ahead really pays about £11,700
+  // (docs/EXPERIMENTS.md, E11, first measurement).
+  const row = await runWorld(71, "matched", 1000);
+  const service = row.items.find((i) => i.kind === "service")!;
+  assert.ok(service.forecast!.mean > 0 && service.truth > 10_000);
+  assert.notEqual(service.cause, "not-worth-the-risk");
+  assert.ok(service.advice.ce! > 0);
+  assert.equal(service.verdict, "pursue-staged");
+});
+
 test("the benchmark's person is asked what a spare hour is worth and answers with the rate they charge, so no verdict is left waiting on it", async () => {
   const row = await runWorld(7, "matched", 300);
   assert.equal(row.asked.filter((x) => x === "spare_hour").length, 1, "asked once, and not again once answered");

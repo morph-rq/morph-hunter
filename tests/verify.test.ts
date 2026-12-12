@@ -6,7 +6,7 @@ import { instantiate } from "../src/genome/templates.ts";
 import { adapt, ground, setQuantity } from "../src/genome/ops.ts";
 import type { Genome } from "../src/genome/types.ts";
 import { ProfileStore, decisionInputs } from "../src/profile/profile.ts";
-import { assess, decide, econContext, stake, stressOverrides } from "../src/verify/assess.ts";
+import { assess, decide, econContext, stake, stressOverrides, value } from "../src/verify/assess.ts";
 import { WARNING } from "../src/verify/audit.ts";
 import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
@@ -409,7 +409,11 @@ test("hours cannot be lost the way savings can: an outcome that is poor only in 
   assert.equal(v.pRuin, 0);
   assert.ok(v.shortfall10 > 0, "the worst tenth is counted in money");
   close(v.timeCost, a.sim!.summary.meanCashNpv - a.sim!.summary.meanNpv, 1e-6);
-  close(v.certaintyEquivalent, certaintyEquivalent(6000, cash, gamma).ce - v.timeCost, 1e-6);
+  // No draw covers its hours and none loses money, so nothing is weighed against the savings: the worth is the
+  // plain average after hours, and no allowance for risk is taken on hours.
+  assert.ok(Math.max(...npv) < 0);
+  close(v.certaintyEquivalent, a.sim!.summary.meanNpv, 1e-6);
+  assert.ok(certaintyEquivalent(6000, npv, gamma).pRuin > 0.9, "the old rule counted nearly every draw as losing everything");
   // The hours are still charged in full: it is turned down because it does not pay, not because it is dangerous.
   assert.deepEqual([a.verdict, a.cause], ["reject", "not-worth-it"]);
   assert.ok(!audits(a).includes("affordable-loss") && !audits(a).includes("liquidity"));
@@ -421,6 +425,53 @@ test("hours cannot be lost the way savings can: an outcome that is poor only in 
   assert.ok(audits(dear, "block").includes("affordable-loss"));
   assert.match(dear.reasons.join(" "), /In the worst tenth of outcomes it loses about USD 4,\d{3}, more than the USD 300 you said you can afford to lose\./);
   assert.ok(dear.valuation!.pRuin > 0 && dear.bar.stake! > 4000);
+});
+
+test("work that covers its hours in every outcome is never worth less than nothing, and a better outcome never lowers the worth", () => {
+  // A service that sells well takes many hours and brings in much money; one that sells nothing takes no hours and
+  // brings in nothing. On 12 December 2026 the allowance for risk was first taken on the takings before the hours,
+  // with the hours then charged at their average. Against small savings that made such work "not worth the risk"
+  // although no outcome loses a pound or leaves an hour unpaid (docs/EXPERIMENTS.md, E11, first measurement).
+  const inputs = decisionInputs(person("I have $3,000 in savings. A spare hour is worth $30 to me.").profile);
+  const gamma = inputs.riskAversion.value, floor = 3000 * 0.02;
+  assert.ok(gamma > 0);
+  const cash = Float64Array.from([0, 0, 37_000, 37_000, 37_000, 37_000, 37_000, 37_000, 37_000, 37_000]);
+  const npv = Float64Array.from(cash, (c) => (c > 0 ? 7_000 : 0)); // a thousand hours at $30 where it sells
+  const v = value({ npv, cashNpv: cash }, inputs);
+  assert.ok(!v.riskNeutral && v.pRuin === 0);
+  assert.ok(v.certaintyEquivalent > 0 && v.certaintyEquivalent < 5_600, "between nothing and the average after hours");
+  close(v.certaintyEquivalent, certaintyEquivalent(3000, npv, gamma).ce, 1e-9);
+  assert.ok(certaintyEquivalent(3000, cash, gamma).ce - v.timeCost < 0, "the rule tried first put it below nothing");
+
+  // The same three rules on outcomes drawn at random: money results from a loss of $6,000 to a gain of $14,000,
+  // hours worth up to $8,000.
+  let s = 20261212;
+  const rnd = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const mean = (a: Float64Array): number => a.reduce((t, x) => t + x, 0) / a.length;
+  const worth = (c: Float64Array, net: Float64Array) => value({ npv: net, cashNpv: c }, inputs);
+  for (let k = 0; k < 200; k++) {
+    const n = 40, c = new Float64Array(n), t = new Float64Array(n);
+    for (let i = 0; i < n; i++) { c[i] = (rnd() - 0.3) * 20_000; t[i] = rnd() * 8_000; }
+    const net = Float64Array.from(c, (x, i) => x - t[i]);
+    const base = worth(c, net);
+    // Only money gone is ruin, however many hours went with it.
+    assert.equal(base.pRuin, c.filter((x) => 3000 + x <= floor).length / n);
+    if (base.pRuin === 0) assert.ok(base.certaintyEquivalent <= mean(net) + 1e-6, "never above the plain average");
+    // One outcome made better, first in money, then in hours: the worth does not fall.
+    const j = Math.floor(rnd() * n), more = rnd() * 3000;
+    const richer = Float64Array.from(c), richerNet = Float64Array.from(net);
+    richer[j] += more; richerNet[j] += more;
+    assert.ok(worth(richer, richerNet).certaintyEquivalent >= base.certaintyEquivalent - 1e-6);
+    const quicker = Float64Array.from(net);
+    quicker[j] += Math.min(more, t[j]);
+    assert.ok(worth(c, quicker).certaintyEquivalent >= base.certaintyEquivalent - 1e-6);
+    // Takings that cover the hours in every outcome: never below nothing.
+    const covering = Float64Array.from(t, (x) => x + rnd() * 5000);
+    assert.ok(worth(covering, Float64Array.from(covering, (x, i) => x - t[i])).certaintyEquivalent >= 0);
+  }
+  // With nothing known of the person's savings there is no allowance for risk: the plain average after hours.
+  const unknown = decisionInputs(person("A spare hour is worth $30 to me.").profile);
+  assert.deepEqual([value({ npv, cashNpv: cash }, unknown).riskNeutral, value({ npv, cashNpv: cash }, unknown).certaintyEquivalent], [true, 5_600]);
 });
 
 test("the evidence asked for follows the larger of two shares: of the person's money, and of a year of their spare hours", () => {
