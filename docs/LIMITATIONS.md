@@ -51,7 +51,8 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   from the market's (repair 8).
 - **A seller's figure is set aside by who published it, and that label is a guess.** A page counts as a seller's
   by its declared kind or by sales wording; an honest page that reads like an advertisement is set aside with the
-  rest, and an advertisement that reads soberly is not. When every figure for an input is set aside, the product
+  rest, and an advertisement written as a customer's forum post is not (in E6 the system went ahead on 3 of 15
+  opportunities whose only price came from such a post). When every figure for an input is set aside, the product
   says so and names a test; it does not say how far from the truth sellers' figures usually are, because nothing
   here has measured that. The test it names is the cheapest that measures the input, not the most informative, and
   its worth is not put in money. One reading of the person's own then replaces the seller's figure entirely, with

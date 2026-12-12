@@ -604,8 +604,9 @@ for the days a test takes, hours priced at a value the system is not told. And t
 generator's sales pages inflate the price by 2.5 to 6 times, always upward, and the system's rule "if it does not
 pay even on the seller's figure, drop it" leans on that direction; a seller who understates is not in these worlds.
 Second, the system recognises a sales page by its declared kind or its wording, and the generator's sales pages
-are of three kinds written by the same hand as the recogniser; on 3 of 15 opportunities in each setting the
-system still went ahead at its first verdict on a price that only a sales page printed, because that page read
-soberly. Third, the price test in these worlds reads the person's true price with a known error, so one reading
+are of three kinds written by the same hand as the recogniser. On 3 of 15, 3 of 22 and 3 of 15 opportunities the
+system still went ahead at its first verdict on a price that only a sales page printed. I looked at the three in
+the usual setting: each was a sales page written as a customer's forum post, and the system took it for one (two
+of the three lost money). Third, the price test in these worlds reads the person's true price with a known error, so one reading
 is very informative; a real "ask five people what they would pay" may not be. Development seeds only: the
 confirmation on fresh seeds (from 20,001) comes after repairs 8 and 9, once, for all of them together.
