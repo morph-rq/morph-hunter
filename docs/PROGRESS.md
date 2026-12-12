@@ -3,6 +3,21 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. An IPv6 address is judged by the IPv4 address it carries (repair 10, security part)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **The fault.** The check that keeps fetches away from this machine and the network around it classed several IPv6
+  forms of a private IPv4 address as public: `::127.0.0.1` (which a URL parser rewrites to `::7f00:1` before the
+  check sees it), `::ffff:0:127.0.0.1`, `2002:7f00:1::` (6to4), `fec0::1` (site-local), Teredo, the discard prefix.
+- **The repair.** `addressKind` in `src/net/safe-fetch.ts` first turns a dotted tail into its two groups, then judges
+  IPv4-mapped, IPv4-translated, IPv4-compatible, 6to4 and NAT64 addresses by the IPv4 address they carry. An
+  IPv4-compatible address is never public, whatever it carries. The rest of `::/8`, the protocol assignments in
+  `2001::/23`, the discard prefix and the local-use NAT64 prefix are refused; site-local is private.
+- **Verified.** `tests/net.test.ts`: a table of 33 addresses, 21 of which the earlier code classed wrongly (17 of them as public), and five
+  written forms of this machine that `safeFetch` refuses without connecting. The table test fails on the commit
+  before. Not verified: whether any of these forms reached anything on a real network; no test here could try.
+
 ## 2026-12-12. A missing figure gets a test; worth is told from noise (repair 10, first part)
 
 Branch `claude/review-and-refine`, pull request #2.

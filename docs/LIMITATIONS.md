@@ -110,7 +110,10 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   argument to a connected server's tool has to be sent in pieces that each fit.
 - **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever
   the sign or the sentence.
-- **Some IPv6 forms that carry a private IPv4 address are classed as public.**
+- **An IPv6 address that carries an IPv4 address is judged by the address it carries,** by a table written from
+  the registries (mapped, translated, IPv4-compatible, 6to4, the NAT64 well-known prefix; Teredo and the other
+  protocol assignments are refused whole). A network's own NAT64 prefix, or any other local way of wrapping an
+  address, is not known to it. No test here could try whether such an address reaches anything.
 - **Most audit findings change no verdict.**
 - **What a test is worth is an estimate with noise, and the rule for it is one standard error.** The estimate no
   longer finds worth in pure noise on average (E8), but one run in ten still puts an input nobody reads above its

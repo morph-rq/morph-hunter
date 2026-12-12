@@ -3,12 +3,13 @@
 The decisions are in `docs/adr/0009-security-invariants.md`. This file is the working checklist and the threat notes.
 
 **Open faults (11 December 2026, `docs/CRITIQUE.md` section 4).** Invariant 4 is weaker than worded: a figure passes
-if it matches any number a tool returned, whatever its sign or sentence. Invariant 9 classes some IPv6 forms that
-carry a private IPv4 address as public. A model's unasked write to a workspace file cannot be undone from the log.
+if it matches any number a tool returned, whatever its sign or sentence. A model's unasked write to a workspace file cannot be undone from the log.
 This note is removed, line by line, as each is fixed with a test.
 
 Fixed since: the approval card showed a shortened request (invariants 2 and 11). A request is now shown whole or is
-not asked at all (11 December 2026).
+not asked at all (11 December 2026). Invariant 9 classed IPv6 forms that carry a private IPv4 address as public
+(`::127.0.0.1`, `::7f00:1`, `2002:7f00:1::`, `fec0::1`, Teredo); such an address is now judged by the address it
+carries, and the forms that carry none a public host could answer at are refused (12 December 2026).
 
 ## Invariants (enforced in code; the test that holds each is named)
 
