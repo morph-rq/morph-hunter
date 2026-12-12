@@ -128,6 +128,7 @@ function opportunity(block, ctx) {
   add(doc, node, part(ctx, "Why it came up", para(ctx, say(b.why))));
   add(doc, node, part(ctx, "Why the gap is still open", plainList(doc, b.persistence)));
   add(doc, node, para(ctx, say(b.improved)));
+  add(doc, node, para(ctx, say(b.passedOver)));
   add(doc, node, part(ctx, "Timing", para(ctx, say(b.timing))));
   const findings = [];
   for (const finding of list(b.findings)) {
@@ -253,6 +254,7 @@ const BASIS = {
   evidence: { mark: "solid", words: "From sources" },
   "reference-class": { mark: "hollow", words: "Typical for ventures of this kind" },
   user: { mark: "tick", words: "You told me" },
+  tested: { mark: "tick", words: "Your own test" },
   assumption: { mark: "dashed", words: "Assumed, not measured" },
   open: { mark: "dash", words: "Not known" },
 };
@@ -290,7 +292,7 @@ function evidenceInput(ctx, input) {
     capital(say(i.basisLabel, TITLE)) || (basis ? basis.words : ""),
     isNumber(i.origins) && i.origins > 0 ? count(i.origins, "independent origin", "independent origins") : "",
     i.stale === true ? "the newest report is old" : "",
-    i.conflictsWithPrior === true ? "the evidence is far from what is typical, so the range was widened" : "",
+    i.conflictsWithPrior === true && say(i.conflict) === "" ? "the sources are far from what is typical, and the range allows for either" : "",
     i.critical === true ? "the result depends on it" : "",
   ].filter((x) => x !== "");
   const quotes = list(i.sources).map((s) => sourceQuote(ctx, s)).filter((x) => x !== null);
@@ -302,6 +304,8 @@ function evidenceInput(ctx, input) {
     open ? el(doc, "p", { class: "input-basis" }, mark(doc, "dash"), "Not known. Nothing was assumed in its place.") : null,
     !open && flags.length ? el(doc, "p", { class: "input-basis" }, mark(doc, basis ? basis.mark : "dash"), sentence(flags.join("; "))) : null,
     para(ctx, sentence(capital(say(i.note))), "input-note"),
+    para(ctx, sentence(capital(say(i.conflict))), "input-note"),
+    para(ctx, sentence(capital(say(i.aside))), "input-note"),
     quotes.length ? el(doc, "ul", { class: "quote-list" }, quotes.map((q) => el(doc, "li", null, q))) : null);
 }
 
@@ -312,12 +316,14 @@ function evidence(block, ctx) {
   const bar = record(b.bar);
   if (typeof bar.met === "boolean") {
     const stake = say(bar.stake, TITLE), share = say(bar.share, TITLE);
+    const atStake = say(bar.atStake, TITLE);
     const gaps = texts(bar.gaps);
-    const lead = stake ? `With ${stake} at stake${share ? ` (${share} of your capital)` : ""}. ` : "";
+    // A report saved before hours were told apart from money has no `atStake`, only the two older fields.
+    const lead = atStake ? `With ${atStake} before the first exit. ` : stake ? `With ${stake} at stake${share ? ` (${share} of your capital)` : ""}. ` : "";
     add(doc, node, standing(doc, mark(doc, bar.met ? "tick" : "alert"), bar.met ? "The evidence is enough." : "The evidence is not enough.", `${lead}${gaps.length ? sentence(capital(gaps.join("; "))) : ""}`.trim()));
   }
   const all = list(b.inputs);
-  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user"; }) : all;
+  const shown = compact ? all.filter((i) => { const basis = record(i).basis; return basis === "open" || basis === "evidence" || basis === "user" || basis === "tested" || typeof record(i).aside === "string"; }) : all;
   const rows = shown.map((i) => evidenceInput(ctx, i)).filter((x) => x !== null);
   if (rows.length) add(doc, node, el(doc, "ul", { class: "input-list" }, rows));
   const rest = all.length - shown.length;
@@ -423,6 +429,8 @@ function experiment(block, ctx) {
     add(doc, node, standing(doc, mark(doc, b.reversible ? "tick" : "alert"), b.reversible ? "It can be undone." : "It cannot be fully undone.", ""));
   }
   add(doc, node, part(ctx, "Why this first", para(ctx, say(b.why))));
+  const afterwards = say(b.afterwards);
+  if (afterwards) add(doc, node, part(ctx, "Afterwards", para(ctx, afterwards)));
   return node;
 }
 
@@ -689,12 +697,15 @@ function approval(block, ctx) {
     if (info.removed > 0) add(doc, node, el(doc, "p", { class: "card-note" }, `${count(info.removed, "hidden character was", "hidden characters were")} taken out of this text before it was shown.`));
   }
   if (place === "waiting") {
-    const whole = summary !== "" && info.cut === 0;
+    // What is shown must be exactly what would be sent. Text that had to be cut, or that had characters taken out
+    // of it on the way to the screen, is not that.
+    const whole = summary !== "" && info.cut === 0 && info.removed === 0;
     const able = id !== "" && hash !== "" && typeof actions.decide === "function";
     if (!whole) {
       add(doc, node, el(doc, "p", { class: "note-strip" }, mark(doc, "alert"), summary === ""
         ? "The request does not say what would be sent, so it cannot be approved from this page."
-        : "The request is too long to show in full, so it cannot be approved from this page."));
+        : info.cut > 0 ? "The request is too long to show in full, so it cannot be approved from this page."
+        : "Characters that cannot be seen were taken out of this text, so what is shown is not exactly what would be sent. It cannot be approved from this page."));
     }
     if (able) {
       add(doc, node, el(doc, "p", { class: "approval-promise" }, "Nothing happens unless you approve. Declining leaves everything as it is."));

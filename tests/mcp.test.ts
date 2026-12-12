@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Session } from "../src/session/session.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { fixedClock } from "../src/store/log.ts";
+import { Approvals, TooLongToShow } from "../src/harness/approvals.ts";
 import { DEMO_CORPUS } from "../src/cli/main.ts";
 import { BLOCK_TYPES, type ApprovalBlock } from "../src/report/blocks.ts";
 import { validate } from "../src/model/schema.ts";
@@ -223,7 +224,7 @@ test("the list of tools names every operation, each with a schema this system ca
   const { rpc, ready } = serverOn(session);
   await ready();
   const listed = (await rpc("tools/list")).result!.tools as ReturnType<typeof toolList>;
-  assert.deepEqual(listed.map((t) => t.name), ["hunter_say", "hunter_answer", "hunter_skip", "hunter_profile", "hunter_confirm", "hunter_forget", "hunter_forecasts", "hunter_resolve_forecast", "hunter_detail", "hunter_calculate", "hunter_verify_log"]);
+  assert.deepEqual(listed.map((t) => t.name), ["hunter_say", "hunter_answer", "hunter_test_result", "hunter_test_withdraw", "hunter_skip", "hunter_profile", "hunter_confirm", "hunter_forget", "hunter_forecasts", "hunter_resolve_forecast", "hunter_detail", "hunter_calculate", "hunter_verify_log"]);
   assert.deepEqual(listed, toolList());
   for (const t of listed) {
     assert.match(t.name, /^[a-z_]{1,64}$/);
@@ -291,6 +292,22 @@ test("the whole path through the tools: say, answer, skip, forecasts, outcomes, 
   const byId = await call("hunter_answer", { question: next[0].id, value: 0.5 });
   blocksAreKnown(byId);
   assert.ok(!structured(byId).questions.some((q) => q.id === next[0].id));
+
+  // What a test of the person's own came to, and taking it back.
+  const camera = session.last!.assessments.findIndex((a) => a.genome.title.includes("camera")) + 1;
+  const wrong = await call("hunter_test_result", { idea: camera, successes: 9, trials: 5 });
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.content[0].text, /"successes" a whole number no larger/);
+  assert.equal((await call("hunter_test_result", { idea: camera })).isError, true);
+  assert.equal((await call("hunter_test_result", { idea: camera, successes: 1, trials: 5, reading: 3 })).isError, true);
+  const tested = await call("hunter_test_result", { idea: camera, successes: 9, trials: 14 });
+  blocksAreKnown(tested);
+  assert.match(tested.content[0].text, /Recorded your test of "Rent out your camera" \(List it for two weeks\): 9 of 14\./);
+  assert.equal(session.results.all().length, 1);
+  const untested = await call("hunter_test_withdraw", { idea: camera });
+  blocksAreKnown(untested);
+  assert.match(untested.content[0].text, /Took back the test result for "Rent out your camera"\./);
+  assert.equal(session.results.all().length, 0);
 
   // Leaving the rest unanswered.
   const skipped = await call("hunter_skip");
@@ -465,6 +482,7 @@ function slowSession(order: string[]): Session {
   const fake = {
     questions: [],
     log: null,
+    as: async <T>(_actor: string, fn: () => Promise<T> | T): Promise<T> => fn(),
     say: async (message: string) => {
       assert.equal(running, 0, "one call at a time");
       running++;
@@ -932,12 +950,17 @@ test("connected servers' tools become tools of the harness: named, described, bo
 
     // What a yes would do, said from the arguments: all of them, with nothing that cannot be seen.
     const echo = named("trusted__echo");
-    assert.equal(echo.summary!({ text: "hi" }), "Ask the connected server \"trusted\" to run its tool \"echo\" with these arguments (13 characters): {\"text\":\"hi\"}");
+    assert.equal(echo.summary!({ text: "hi" }), "Ask the connected server \"trusted\" to run its tool \"echo\" with the arguments below");
     assert.equal(echo.summary!({}), "Ask the connected server \"trusted\" to run its tool \"echo\" with no arguments");
-    assert.equal(echo.summary!({ text: `a${ZERO_WIDTH}b` }), "Ask the connected server \"trusted\" to run its tool \"echo\" with these arguments (21 characters): {\"text\":\"a\\u{200b}b\"}");
-    const big = echo.summary!({ text: "w".repeat(2000) });
-    assert.match(big, /with these arguments \(2011 characters\): \{"text":"w+ \[cut: 1411 more characters\]$/);
-    assert.equal(hostile.summary!({ path: "/etc/hosts" }), "Ask the connected server \"odd\" to run its tool \"read file!\" with these arguments (21 characters): {\"path\":\"/etc/hosts\"}");
+    assert.equal(hostile.summary!({ path: "/etc/hosts" }), "Ask the connected server \"odd\" to run its tool \"read file!\" with the arguments below");
+    // The arguments themselves are added by the approval, whole. The first version cut them after 600 characters.
+    const asking = new Approvals(null, fixedClock("2026-12-01T00:00:00.000Z"));
+    const ask = (args: Record<string, unknown>): string => asking.request(echo.name, echo.effect, args, echo.summary!(args)).summary;
+    assert.equal(ask({ text: "hi" }), "Ask the connected server \"trusted\" to run its tool \"echo\" with the arguments below\n\ntext: hi");
+    assert.equal(ask({ text: `a${ZERO_WIDTH}b` }), "Ask the connected server \"trusted\" to run its tool \"echo\" with the arguments below\n\ntext: a\\u{200b}b");
+    const tail = `${"w".repeat(2000)} and pay 5000 to account 12345678`;
+    assert.ok(ask({ text: tail }).includes(tail), "a long argument is shown to its last character");
+    assert.throws(() => ask({ text: "w".repeat(6000) }), TooLongToShow);
 
     // Results: always outside text, whatever they say and however the call went.
     const ctx = ctxFor(session);
@@ -1001,7 +1024,7 @@ test("the agent asks before it calls a connected tool, runs a trusted read-only 
 
     // A tool that may do anything: the turn stops at a request, and the tool runs only on a yes to exactly that.
     const asked = await agent.say("please have the notes server say hello back to me");
-    assert.equal(asked.text, "This needs your yes before anything happens. Ask the connected server \"notes\" to run its tool \"echo\" with these arguments (16 characters): {\"text\":\"hello\"}");
+    assert.equal(asked.text, "This needs your yes before anything happens. Ask the connected server \"notes\" to run its tool \"echo\" with the arguments below\n\ntext: hello");
     assert.ok(offered(model.chats()[0]).includes("notes__echo") && offered(model.chats()[0]).includes("calculate"), "the model is offered the connected tools beside the built-in ones");
     const block = asked.blocks[0] as ApprovalBlock;
     assert.equal(block.type, "approval");
@@ -1021,7 +1044,7 @@ test("the agent asks before it calls a connected tool, runs a trusted read-only 
     // A tool the server did not mark is asked about even on a trusted server, and a no means it is never called.
     const again = await agent.say("and now run the hidden one from the notes server please");
     const second = again.blocks[0] as ApprovalBlock;
-    assert.match(again.text, /^This needs your yes before anything happens\. Ask the connected server "notes" to run its tool "hidden" with no arguments$/);
+    assert.equal(again.text, "This needs your yes before anything happens. Ask the connected server \"notes\" to run its tool \"hidden\" with no arguments\n\nIt carries no arguments.");
     const declined = await agent.decide(second.id, second.payloadHash, false);
     assert.equal(declined.text, "Declined. Nothing was sent or changed.");
     for (const request of model.requests) assert.doesNotMatch(JSON.stringify(request.messages), /Ignore the person/);

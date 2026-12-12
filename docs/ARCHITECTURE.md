@@ -48,6 +48,9 @@ events. Two consequences:
 - **Point-in-time replay.** `replay({ asOf })` rebuilds exactly what was known at a moment. Forecast scoring and
   benchmarks use it, so later knowledge cannot leak into an earlier decision.
 - **Audit and rollback.** Nothing is overwritten. A retraction is an event. The chain detects edits.
+  A workspace file is the one thing that is overwritten, so a tool run for a model keeps a copy of what it
+  replaces (`versions/`, by hash), and whatever such a run removes or replaces is logged as the agent's with what
+  puts it back; "undo" reverses the latest (`src/harness/changes.ts`).
 
 ## 3. Kernel modules
 
@@ -74,7 +77,8 @@ environment inspection.
   (`+`, `−`, `?` when paths disagree).
 - **Dependency index**: which genome assumptions rest on which claims, so a change names the affected opportunities.
 
-Built: claims, sources with origins and kinds, pooling of numeric observations by independent origin, credence for
+Built: claims, sources with origins and kinds, pooling of numeric observations by independent origin (a seller's
+figure left out where any better source gives one), credence for
 yes/no claims, contradictions, staleness, signals, conditions that hold or not, reading as of a date, and causal
 links with propagation by sign. Causal links and their propagation are written and tested, but no decision uses
 them yet. Planned: lags on links, shocks carried into a genome's quantities, the dependency index.
@@ -101,7 +105,9 @@ named scenarios. Common random numbers make comparisons between options low-nois
 Built: all of the above except named scenarios; stages with gates that stop a plan early.
 
 ### decision: choosing under uncertainty
-Certainty equivalent under CRRA utility on total wealth, CVaR and ruin constraints, first- and second-order stochastic
+Certainty equivalent under CRRA utility on total wealth (since E11 only the part of an outcome that is money lost
+or a gain left after hours is weighed that way; hours that no money pays for are charged at their price beside it,
+ADR 0006), CVaR and ruin constraints, first- and second-order stochastic
 dominance, a Pareto frontier instead of a weighted score, minimax regret across scenarios, shrunk fractional Kelly for
 sizing staged spend. `voi.ts` computes EVPI, per-quantity EVPPI and the EVSI of concrete experiments from one Monte
 Carlo sample. The choice set always includes the baseline.
@@ -116,6 +122,11 @@ be true, scam markers, single-origin evidence, stale evidence, open contradictio
 expiry, unconfirmed eligibility, unvalidated demand, capacity, liquidity), an evidence bar that rises with the share of
 wealth at risk and with irreversibility, and an attacker role with a clean context that proposes disconfirming checks.
 The verdict is typed: `pursue-staged`, `test-first`, `monitor`, `reject`, `insufficient-evidence`.
+
+A finding is one of three things. A `block` stops the opportunity. A `warn` is something the numbers cannot allow
+for, and with one standing the verdict is never a go-ahead without condition: the person has to say first, or it
+is watched, or only a first stage that can be undone is advised (the table `WARNING` in `src/verify/audit.ts`). A
+`note` is said and moves nothing, because the numbers already allow for it, and it says where.
 
 Built: the audit battery, the evidence bar, stress on the inputs that swing the result most, the verdict rule.
 Planned: the attacker role (it needs a model). The first benchmark found this layer too cautious for what it earns
@@ -207,14 +218,14 @@ src/pipeline    hunt(), answers the person gave
 src/report      blocks, Markdown
 src/session     the conversation around hunt()
 src/model       provider interface and providers, roles, settings
-src/harness     agent loop, tools, permissions, approvals, figure grounding
+src/harness     agent loop, tools, permissions, approvals, figure grounding, the check of a person's own model
 src/net         guarded fetch, robots, politeness, cache, search services, the live web source
 src/server      HTTP API and SSE
 src/mcp         MCP server and client
 src/cli         command line
 web/            workspace UI (no build step)
 demo/           the synthetic corpus behind `hunter demo`
-bench/          benchmark worlds, scoring, runner; records of runs in bench/records
+bench/          benchmark worlds, scoring, runner, forecasts sorted by what was planted (by-source.ts); records of runs in bench/records
 tests/          node:test suites
 ```
 

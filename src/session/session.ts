@@ -7,18 +7,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { EventLog, systemClock, type Clock } from "../store/log.ts";
-import { ProfileStore, decisionInputs } from "../profile/profile.ts";
+import { ProfileStore, decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import { extract, findMoney, parseNumber, sentences, type Found } from "../profile/extract.ts";
 import type { Resource } from "../profile/types.ts";
 import { World } from "../world/world.ts";
 import type { SearchSource } from "../research/types.ts";
 import type { SimOptions } from "../econ/simulate.ts";
-import { Answers } from "../pipeline/answers.ts";
-import { hunt, type HuntResult, type Question, type Step } from "../pipeline/hunt.ts";
+import { Answers, answerKey } from "../pipeline/answers.ts";
+import { Results } from "../pipeline/results.ts";
+import { ENOUGH_TRIALS, withResults, type TestResult } from "../genome/tested.ts";
+import type { Experiment } from "../genome/types.ts";
+import { hunt, type Assessed, type HuntResult, type Question, type Step } from "../pipeline/hunt.ts";
 import { Forecasts } from "../learn/forecasts.ts";
 import { buildReport, profileBlock, toMarkdown } from "../report/report.ts";
 import type { Block } from "../report/blocks.ts";
-import { capital, count, list, money, pct, plain, showRange } from "../report/format.ts";
+import { capital, count, list, money, pct, plain, showRange, showValue, unitOf } from "../report/format.ts";
 
 export type SessionOptions = {
   /** Folder that holds this workspace's event log. Null keeps everything in memory. */
@@ -57,6 +60,8 @@ export type SayHooks = {
   read?: (text: string, found: Resource[]) => Promise<Found[]>;
   /** Called with a message the fixed reading can do nothing with. Its turn is the reply; null falls back. */
   otherwise?: (text: string) => Promise<Turn | null>;
+  /** Called when the person says "undo". Its turn says what was put back; null when there was nothing to put back. */
+  undo?: () => Promise<Turn | null>;
 };
 
 export type Reading = { value: number; percent: boolean; money: boolean; at: number; /** "hour" in "4 an hour". */ per?: string };
@@ -70,6 +75,9 @@ const HELP = [
   "- \"more about 2\" or \"why not the camera\" to see one idea in full",
   "- \"look again\" to run the search again",
   "- \"skip\" to leave a question unanswered",
+  "- \"test result: 4 of 30\" when you have run a test I suggested, or \"test result: £38\" for a figure you read off",
+  "- \"forget the test on 2\" to take a result back",
+  "- \"undo\" to put back the last thing I changed or removed myself",
   "- \"what did you predict\" to see the forecasts I wrote down and how they turned out",
 ].join("\n");
 
@@ -144,18 +152,110 @@ const SELF = /\b(i (have|own|charge|earn|make|bill|can|could|saved?|got)|i['’]
 const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) ?? [];
 /** A message that asks something is not also an answer, whatever numbers are in it. */
 const ASKS = /^(why|what|how|when|where|who|which|can|could|do|does|did|is|are|should|would|tell|show|more|explain|open)\b|\?\s*$/i;
+
+/** What the person reports of a test: a count of tries and successes, or one figure read off. */
+export type TestReport = { successes: number; trials: number } | { reading: number };
+
+const TEST_SAID = /^(?:(?:the|my|that)\s+)?(?:test|trial)(?:\s+results?)?(?:\s+(?:on|for|of)\s+(?:idea\s+|number\s+|#)?(\d{1,2}))?\s*(?:[:,–-]|\b(?:came|gave|found|showed|got)\b(?:\s+(?:back|in|out|me))?(?:\s+(?:at|as|with|to))?:?)\s*(.+)$/i;
+const TEST_RAN = /^(?:i(?:['’]ve|\s+have)?\s+)?(?:ran|run|did|done|finished|tried)\s+(?:the|that|my)\s+test(?:\s+(?:on|for)\s+(?:idea\s+|number\s+|#)?(\d{1,2}))?\s*[:,.–-]?\s*(.+)$/i;
+const COUNT_SAID = /(?<![\d.,£$€])(\d{1,6})\s*(?:of|out of|in|\/)\s*(?:the\s+)?(\d{1,6})(?![\d.,%])/i;
+
+/**
+ * A message that reports what a test came to, or null. Read narrowly: it has to open by naming the test ("test
+ * result: 4 of 30", "the test came back 4 out of 30", "I ran the test: £38"), because a count or a figure in
+ * ordinary talk is not a result. `which` is the idea's number when the person gave one.
+ */
+export function readTestReport(message: string): { which: number | null; report: TestReport } | null {
+  const text = message.trim().replace(/\s+/g, " ");
+  if (/\?\s*$/.test(text)) return null;
+  const m = TEST_SAID.exec(text) ?? TEST_RAN.exec(text);
+  if (!m) return null;
+  const report = reportIn(m[2]);
+  return report ? { which: m[1] ? Number(m[1]) : null, report } : null;
+}
+
+/** The result in a few words that are already known to be about a test: a count ("4 of 30"), or one figure and little else. */
+export function reportIn(words: string): TestReport | null {
+  const c = COUNT_SAID.exec(words);
+  if (c) {
+    const successes = Number(c[1]), trials = Number(c[2]);
+    return trials >= 1 && successes <= trials ? { successes, trials } : null;
+  }
+  // One figure and little else: "£38", "about £38 a day", "38 a day on average".
+  const read = readNumbers(words);
+  if (read.length !== 1 || !(read[0].value > 0)) return null;
+  const others = words.replace(/[£$€]?\d[\d,]*(?:\.\d+)?%?/g, " ").split(/\s+/).filter((w) => /[a-z]/i.test(w));
+  return others.length <= 5 ? { reading: read[0].percent ? read[0].value / 100 : read[0].value } : null;
+}
+
+/** "undo", "undo that", "put it back": the whole message and nothing else. */
+export function asksToUndo(message: string): boolean {
+  return /^(?:please\s+)?(?:undo(?:\s+(?:that|it|this|the\s+last\s+(?:change|one|thing)|your\s+last\s+change|what\s+you\s+(?:just\s+)?did))?|put\s+(?:it|that|them)\s+back)(?:\s+please)?\s*[.!]?$/i.test(message.trim());
+}
+
+/** "forget the test on 2", "take back the test result". The idea's number, or null when none was given. */
+export function asksToWithdrawTest(message: string): { which: number | null } | null {
+  const m = /^(?:forget|remove|drop|delete|undo|take back|withdraw)\s+(?:the|my|that)\s+(?:test|trial)(?:\s+results?)?(?:\s+(?:on|for|of)\s+(?:idea\s+|number\s+|#)?(\d{1,2}))?\s*\.?$/i.exec(message.trim());
+  return m ? { which: m[1] ? Number(m[1]) : null } : null;
+}
 const STOP = new Set(["the", "your", "you", "can", "tell", "what", "how", "many", "much", "per", "for", "and", "that", "are", "with", "could", "this", "give", "worth", "about", "more", "not", "why", "did", "reject", "rejected", "idea", "show", "full", "out", "rent"]);
+
+/**
+ * Does this message ask for something to be taken out of the profile, and what? Removing is the one thing a
+ * sentence can do here that the next sentence cannot undo by itself, so only a whole short message that says so
+ * counts: "forget the camera", "remove my van from my profile", "I no longer have the van", "I sold my car last
+ * year". A question, a sentence with more to it, or talk about an idea ("drop the savings idea") is not a removal,
+ * and is read like any other message.
+ */
+export function asksToForget(message: string): string | null {
+  const t = message.trim();
+  if (t.includes("?")) return null;
+  const fromProfile = /\s+from\s+(?:my\s+profile|(?:the\s+)?list|what\s+you\s+(?:know|hold|have)(?:\s+(?:about|on)\s+me)?)$/i;
+  const when = /\s+(?:any\s?more|any\s+longer|now|yesterday|today|recently|already|(?:last|this)\s+(?:week|month|year|summer|winter|spring|autumn)|(?:a\s+(?:while|week|month|year)|ages|(?:\d+|two|three|a\s+few)\s+(?:days|weeks|months|years))\s+ago|in\s+(?:19|20)\d\d)$/i;
+  const short = (what: string, most: number): string | null => {
+    let w = what.trim().replace(/[.!]+$/, "").replace(fromProfile, "");
+    for (let again = true; again; ) { const next = w.replace(when, ""); again = next !== w; w = next; }
+    if (w === "" || /[,;:]/.test(w) || w.split(/\s+/).length > most) return null;
+    return w;
+  };
+  const command = /^(?:please\s+)?(?:forget|remove|delete)\s+(?:about\s+|that\s+(?:i|we)\s+(?:have|own|had)\s+)?(.+)$/i.exec(t);
+  if (command) {
+    // "forget the camera idea" and "forget it, what about the van" are talk about what was proposed, not about what the person has.
+    if (/\b(?:ideas?|plans?|options?|suggestions?|opportunit(?:y|ies)|it|that|this|one|ones|them|those)\b/i.test(command[1])) return null;
+    return short(command[1], 5);
+  }
+  const drop = /^(?:please\s+)?(?:drop|take)\s+(.+)$/i.exec(t);
+  if (drop && fromProfile.test(drop[1].replace(/[.!]+$/, ""))) return short(drop[1].replace(/\s+(?:out|off)$/i, ""), 5);
+  const none = /^(?:actually,?\s+)?(?:i|we)\s+(?:no\s+longer|don['’]t|do\s+not)\s+(?:have|own)\s+(?:(?:a|an|my|our|the|any|that)\s+)?(.+)$/i.exec(t)
+    ?? /^(?:actually,?\s+)?(?:i|we)(?:['’]ve|\s+have)?\s+(?:just\s+|already\s+)?(?:sold|lost|scrapped|given\s+away|gave\s+away|got\s+rid\s+of)\s+(?:my|our|the|that)\s+(.+)$/i.exec(t);
+  // "I don't have much experience…", "I don't have time for that" say something else.
+  if (none && !/\b(?:much|many|enough|experience|time|idea|clue|problem|issue|preference|plans?)\b/i.test(none[1])) return short(none[1], 3);
+  return null;
+}
+
+/** How a figure the person gave about themselves is written down, in words they would use. */
+export function saidAs(tag: string, value: number, cur: string): string | null {
+  if (tag === "income.hourly") return `${money(value, cur)} an hour`;
+  if (tag === SPARE_HOUR) return `a spare hour is worth ${money(value, cur)}`;
+  if (tag === "time.weekly") return `${plain(value)} hours a week`;
+  if (tag === "capital.liquid") return `${money(value, cur)} to deploy`;
+  if (tag === "risk.affordable-loss") return `can afford to lose ${money(value, cur)}`;
+  return null;
+}
 
 export class Session {
   readonly log: EventLog | null;
   readonly store: ProfileStore;
   readonly world: World;
   readonly answers: Answers;
+  readonly results: Results;
   readonly forecasts: Forecasts;
   last: HuntResult | null = null;
   private pending: Question[] = [];
   private declined: string[] = [];
   private muted = 0;
+  /** Who is acting now: the person, unless a tool is run for a model. The log says who removed what. */
+  private by = "user";
   private readonly options: SessionOptions;
   private readonly clock: Clock;
 
@@ -166,12 +266,14 @@ export class Session {
     this.store = new ProfileStore(this.log);
     this.world = new World(this.log);
     this.answers = new Answers(this.log);
+    this.results = new Results(this.log);
     this.forecasts = new Forecasts(this.log);
     // What was asked and what was declined survive a restart; the rest is recomputed.
     for (const e of this.log?.replay({ prefix: "session." }) ?? []) {
       const d = e.data as { questions?: Question[]; id?: string };
       if (e.type === "session.asked") this.pending = d.questions ?? [];
       else if (e.type === "session.declined" && d.id) this.declined.push(d.id);
+      else if (e.type === "session.asked_again" && d.id) this.declined = this.declined.filter((id) => id !== d.id);
     }
   }
 
@@ -187,6 +289,24 @@ export class Session {
   async quietly<T>(fn: () => Promise<T> | T): Promise<T> {
     this.muted++;
     try { return await fn(); } finally { this.muted--; }
+  }
+
+  /** Run operations for someone other than the person, such as "agent", so that the log names who removed what. */
+  async as<T>(actor: string, fn: () => Promise<T> | T): Promise<T> {
+    const was = this.by;
+    this.by = actor;
+    try { return await fn(); } finally { this.by = was; }
+  }
+
+  /** The questions that are not asked again because they were skipped. */
+  get skipped(): string[] { return [...this.declined]; }
+
+  /** Ask skipped questions again. Returns how many of them had been skipped. */
+  askAgain(ids: string[], actor = "user"): number {
+    const back = ids.filter((id) => this.declined.includes(id));
+    for (const id of back) this.record("session.asked_again", { id }, actor);
+    this.declined = this.declined.filter((id) => !back.includes(id));
+    return back.length;
   }
 
   /** Earlier messages, oldest first, for a client that opens the conversation again. */
@@ -251,8 +371,17 @@ export class Session {
     if (/\bwhat (do|did) you (know|have|hold|assume)\b.*\b(me|my)\b|^(show )?(me )?(my )?profile$/i.test(text)) return this.showProfile();
     if (/\b(forecasts?|predict(ed|ions?)?)\b/i.test(text) && /\b(what|show|list|how)\b/i.test(text)) return this.showForecasts();
 
-    const forget = /^(?:please )?(?:forget|remove|delete|drop)\b(?: about| that)?(.*)$/i.exec(text) ?? /\b(?:i (?:no longer|don['’]t|do not) (?:have|own)|i(?:['’]ve| have)? sold)\b(.*)$/i.exec(text);
-    if (forget) return this.forget(forget[1], onStep);
+    // A test's result, or taking one back, before anything else reads the figures in it.
+    const back = asksToWithdrawTest(text), report = back ? null : readTestReport(text);
+    // After a restart the ideas are worked out again first, so that "the test" has something to point at.
+    if ((back || report) && !this.last && this.store.profile.resources.length > 0) await this.quietly(() => this.hunt());
+    if (back && this.last) return this.untested(back.which, onStep);
+    if (report && this.last) return this.tested(report.which, report.report, onStep);
+
+    if (asksToUndo(text)) return (await hooks.undo?.()) ?? this.turn("noted", "There is nothing to undo. To take back something you told me, say \"forget\" and its name.");
+
+    const gone = asksToForget(text);
+    if (gone !== null) return this.forget(gone, onStep);
 
     const detail = /^(?:tell me )?more (?:about|on) (.+)$/i.exec(text) ?? /^why (?:not|did you (?:reject|drop|rule out)|is|isn['’]t)\b(.*)$/i.exec(text) ?? /^(?:show|open|explain) (?:me )?(.+?)(?: in full)?$/i.exec(text);
     if (detail && this.last) {
@@ -298,7 +427,7 @@ export class Session {
   async hunt(onStep?: (step: Step) => void, extra: { learned?: Resource[]; took?: string[] } = {}): Promise<Turn> {
     const now = this.clock();
     const result = await hunt(
-      { profile: this.store.profile, world: this.world, sources: this.options.sources, log: this.log, answers: this.answers, forecasts: this.forecasts, onStep },
+      { profile: this.store.profile, world: this.world, sources: this.options.sources, log: this.log, answers: this.answers, results: this.results, forecasts: this.forecasts, onStep },
       { now, sim: this.options.sim, maxQuestions: this.options.maxQuestions, declined: this.declined },
     );
     this.last = result;
@@ -349,7 +478,8 @@ export class Session {
       const unit = f.unit === cur ? "money" : f.unit ?? "";
       const said = f.kind === "binary" ? `${pct(f.p ?? 0)} likely` : `${showRange(f.lo ?? 0, f.hi ?? 0, unit, cur)}, ${count(Math.round((f.level ?? 0.8) * 5))} times in five`;
       const came = f.resolution ? ` Outcome: ${typeof f.resolution.outcome === "boolean" ? (f.resolution.outcome ? "yes" : "no") : plain(f.resolution.outcome)}.` : f.due ? ` Known by ${f.due}.` : "";
-      return `- [${f.id}] ${f.subject}. ${f.question}: ${said}.${came}`;
+      const was = f.earlier?.length ? ` Revised ${f.earlier.length === 1 ? "once" : `${f.earlier.length} times`}; first ${f.kind === "binary" ? `${pct(f.earlier[0].p ?? 0)} likely` : showRange(f.earlier[0].lo ?? 0, f.earlier[0].hi ?? 0, unit, cur)}, on ${f.earlier[0].madeAt.slice(0, 10)}.` : "";
+      return `- [${f.id}] ${f.subject}. ${f.question}: ${said}.${was}${came}`;
     });
     const scored = score.binary.n + score.interval.n;
     const summary = scored === 0
@@ -367,7 +497,7 @@ export class Session {
     if (hit.length === 0) {
       return this.turn("forgot", `I hold nothing that matches "${what.trim()}". What I hold: ${list(this.store.profile.resources.map((r) => r.label)) || "nothing"}.`);
     }
-    for (const r of hit) this.store.retract(r.tag);
+    for (const r of hit) this.store.retract(r.tag, this.by);
     const took = [`Removed: ${list(hit.map((r) => r.label))}. I will not bring ${hit.length === 1 ? "it" : "them"} back from what you said earlier.`];
     if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
     return this.hunt(onStep, { took });
@@ -406,13 +536,13 @@ export class Session {
     const free: (Reading & { part: number })[] = [];
     parts.forEach((s, i) => {
       const claimed = SELF.test(s) ? new Set(extract(s).filter((f) => f.value !== undefined).map((f) => f.value)) : new Set<number | undefined>();
-      const hourly = this.pending.some((q) => q.target.kind === "profile" && q.target.tag === "income.hourly");
+      const hourly = this.pending.some((q) => q.target.kind === "profile" && q.target.tag === SPARE_HOUR);
       for (const n of readNumbers(s)) if (!claimed.has(n.value) || (hourly && n.per === "hour")) free.push({ ...n, part: i });
     });
     if (free.length === 0) return { took: [], rest: text };
 
     const want = (q: Question): { money: boolean; percent: boolean; per?: string } => {
-      if (q.target.kind === "profile") return { money: q.target.tag !== "time.weekly", percent: false, per: q.target.tag === "income.hourly" ? "hour" : q.target.tag === "time.weekly" ? "week" : undefined };
+      if (q.target.kind === "profile") return { money: q.target.tag !== "time.weekly", percent: false, per: q.target.tag === SPARE_HOUR ? "hour" : q.target.tag === "time.weekly" ? "week" : undefined };
       const m = /^([A-Z]{3})(?:\/(\w+))?$/.exec(q.unit);
       return { money: m !== null, percent: /percent|share/i.test(q.unit), per: m?.[2] ?? /\/(\w+)$/.exec(q.unit)?.[1] };
     };
@@ -454,7 +584,7 @@ export class Session {
       return `I took ${shown} as ${label}.`;
     }
     const tag = q.target.tag;
-    const label = tag === "income.hourly" ? `${money(value, cur)} an hour` : tag === "time.weekly" ? `${plain(value)} hours a week` : tag === "capital.liquid" ? `${money(value, cur)} to deploy` : `${plain(value)} (${q.text})`;
+    const label = saidAs(tag, value, cur) ?? `${plain(value)} (${q.text})`;
     this.store.put({ kind: q.target.resource, tag, label, value, unit: tag === "time.weekly" ? "hours/week" : cur, status: "confirmed", source: { kind: "message", quote } }, "user");
     return `Noted: ${label}.`;
   }
@@ -468,6 +598,98 @@ export class Session {
     const took = [this.take(q, { value, percent: false }, `${q.text} ${value}`)];
     this.pending = this.pending.filter((x) => x.id !== q.id);
     return this.hunt(onStep, { took });
+  }
+
+  /** An idea by its number in the last report, by its id (as the page's blocks carry it), or by words from its title. */
+  private ideaOf(which: string | number): Assessed | undefined {
+    const r = this.last;
+    if (!r) return undefined;
+    if (typeof which === "number") return r.assessments[which - 1];
+    const id = r.assessments.some((x) => x.candidate === which) ? which : this.find(which);
+    return r.assessments.find((x) => x.candidate === id);
+  }
+
+  /**
+   * Which idea and which of its tests a report is about. With no idea named it is the one idea a test was asked
+   * of; with several, the person is asked rather than guessed at. The test is the one named for the idea when it
+   * is of the kind reported (a count, or a figure read off), else the idea's only test of that kind.
+   */
+  private testOf(which: string | number | null, kind: Experiment["kind"], experiment?: string): { a: Assessed; e: Experiment } | string {
+    const r = this.last;
+    if (!r || r.assessments.length === 0) return "Nothing has been looked at yet, so there is no test to report on.";
+    const offers = (a: Assessed): Experiment[] => a.genome.experiments.filter((e) => e.kind === kind && a.genome.quantities[e.measures] !== undefined);
+    const numbered = (list: Assessed[]): string => list.map((a) => `${r.assessments.indexOf(a) + 1}. ${a.genome.title}`).join("\n");
+    let a: Assessed | undefined;
+    if (which === null || which === "") {
+      const asked = r.assessments.filter((x) => x.verdict === "test-first" && x.test && offers(x).some((e) => e.id === x.test!.id));
+      const any = asked.length > 0 ? asked : r.assessments.filter((x) => x.verdict === "test-first" && offers(x).length > 0);
+      if (any.length === 0) return `No test of that kind is open. ${kind === "binomial" ? "A count like \"4 of 30\" reports a test of how many people say yes" : "A single figure reports a test that reads a price or a rate"}; say which idea it was for, as in \"test on 2: ${kind === "binomial" ? "4 of 30" : "38"}\".`;
+      if (any.length > 1) return `Which idea was the test for?\n${numbered(any)}\nSay, for instance, \"test on ${r.assessments.indexOf(any[0]) + 1}: ${kind === "binomial" ? "4 of 30" : "38"}\".`;
+      a = any[0];
+    } else {
+      a = this.ideaOf(which);
+      if (!a) return `I could not tell which idea you mean. They are:\n${numbered(r.assessments)}`;
+    }
+    const of = offers(a);
+    const e = experiment !== undefined ? a.genome.experiments.find((x) => x.id === experiment)
+      : of.find((x) => x.id === a!.test?.id) ?? (of.length === 1 ? of[0] : undefined);
+    if (experiment !== undefined && !e) return `"${a.genome.title}" has no test called "${experiment}". Its tests: ${list(a.genome.experiments.map((x) => `${x.id} (${x.name})`)) || "none"}.`;
+    if (e && e.kind !== kind) return `"${e.name}" gives ${e.kind === "binomial" ? "a count, such as 4 of 30" : "a single figure"}, not ${kind === "binomial" ? "a count" : "a single figure"}.`;
+    if (!e) return of.length === 0
+      ? `"${a.genome.title}" has no test that gives ${kind === "binomial" ? "a count of how many said yes" : "a single figure"}. Its tests: ${list(a.genome.experiments.map((x) => x.name)) || "none"}.`
+      : `"${a.genome.title}" has more than one such test: ${list(of.map((x) => `${x.id} (${x.name})`))}. Say which.`;
+    return { a, e };
+  }
+
+  /**
+   * Record what a test of the person's own came to, then look again. `which` is the idea: its number in the last
+   * report, words from its title, or null for the one idea a test was asked of. The belief about the input the
+   * test measures is updated by Bayes' rule on the result; nothing else changes.
+   */
+  async tested(which: string | number | null, report: TestReport, onStep?: (step: Step) => void, experiment?: string): Promise<Turn> {
+    const kind: Experiment["kind"] = "reading" in report ? "noisy" : "binomial";
+    const found = this.testOf(which, kind, experiment);
+    if (typeof found === "string") return this.turn("noted", found);
+    const { a, e } = found, q = a.genome.quantities[e.measures], cur = a.genome.currency;
+    const result: TestResult = "reading" in report ? { kind: "noisy", reading: report.reading, relSd: e.relSd ?? 0.2 } : { kind: "binomial", trials: report.trials, successes: report.successes };
+    // Tried on what is believed now, before anything is kept: a result that cannot be used is said, not stored.
+    let trial: ReturnType<typeof withResults>;
+    try { trial = withResults(a.genome, [{ quantity: e.measures, result }]); }
+    catch (error) { return this.turn("noted", `I could not take that as a result: ${(error as Error).message}.`); }
+    if (trial.tested.length === 0) return this.turn("noted", `I could not use that as a result for "${q.label}": ${trial.skipped[0]?.why ?? "it changes nothing"}.`);
+    const show = (v: number): string => showValue(v, unitOf(q, cur), cur, true);
+    const said = "reading" in report ? show(report.reading) : `${report.successes} of ${report.trials}`;
+    if (!this.muted) this.record("session.message", { role: "user", text: `Test result for "${a.genome.title}", ${e.name}: ${said}.` }, "user");
+    this.results.add(answerKey(a.genome, e.measures), result, `you reported it on ${this.clock().slice(0, 10)}`, e.id);
+    const moved = trial.tested[0];
+    // Shown figures are rounded, so a small move can read as none; say that it stayed rather than "from 27% to 27%".
+    const shift = moved.before === null
+      ? `My estimate of ${q.label} is now about ${show(moved.after)}: it is the first figure I have for it that does not come from someone selling.`
+      : show(moved.before) === show(moved.after)
+        ? `My estimate of ${q.label} stays at about ${show(moved.after)}: what was known before outweighs a result of this size.`
+        : `My estimate of ${q.label} moves from ${show(moved.before)} to ${show(moved.after)}.`;
+    const took = [`Recorded your test of "${a.genome.title}" (${e.name}): ${said}. ${shift}`];
+    // Counts add up over rounds of the same test: eight asked, then twenty-two more, is the thirty the plan asks for.
+    const sofar = (q.tested?.trials ?? 0) + ("trials" in report ? report.trials : 0), wanted = moved.plannedTrials ?? ENOUGH_TRIALS;
+    const counts = moved.enough || q.basis === "tested" || ("trials" in report && sofar >= wanted);
+    if (!counts) took.push(`That is ${sofar} of the ${wanted} the test asks for, so it moves the estimate but does not yet count as a measurement.`);
+    return this.hunt(onStep, { took });
+  }
+
+  /** Take back the results reported for one idea's tests, for a figure that was given wrongly, and look again. */
+  async untested(which: string | number | null, onStep?: (step: Step) => void): Promise<Turn> {
+    const r = this.last;
+    if (!r) return this.turn("noted", "Nothing has been looked at yet.");
+    const withResult = r.assessments.filter((a) => a.tested.length > 0);
+    const a = which === null || which === ""
+      ? (withResult.length === 1 ? withResult[0] : undefined)
+      : this.ideaOf(which);
+    if (!a) return this.turn("noted", withResult.length === 0 ? "No test result is held." : `Which idea's test result?\n${withResult.map((x) => `${r.assessments.indexOf(x) + 1}. ${x.genome.title}`).join("\n")}`);
+    let gone = 0;
+    for (const t of a.tested) gone += this.results.withdraw(answerKey(a.genome, t.quantity), this.by);
+    if (gone === 0) return this.turn("noted", `No test result is held for "${a.genome.title}".`);
+    if (!this.muted) this.record("session.message", { role: "user", text: `Forget the test on "${a.genome.title}".` }, "user");
+    return this.hunt(onStep, { took: [`Took back ${gone === 1 ? "the test result" : `${gone} test results`} for "${a.genome.title}". The estimate is as it was before.`] });
   }
 
   /** The person confirms one thing that was inferred, from a button, and the ideas are looked at again. */
@@ -485,7 +707,7 @@ export class Session {
     const r = this.store.profile.resources.find((x) => x.tag === tag);
     if (!r) return this.turn("noted", "I do not hold that any more.");
     if (!this.muted) this.record("session.message", { role: "user", text: `Forget ${r.label}.` }, "user");
-    this.store.retract(tag);
+    this.store.retract(tag, this.by);
     const took = [`Removed: ${r.label}. I will not bring it back from what you said earlier.`];
     if (this.store.profile.resources.length === 0) return this.turn("forgot", `${took[0]} That leaves me nothing to work with. ${WELCOME}`);
     return this.hunt(onStep, { took });
@@ -493,7 +715,7 @@ export class Session {
 
   /** Leave the open questions unanswered. They are not asked again. */
   async skip(onStep?: (step: Step) => void): Promise<Turn> {
-    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, "user"); }
+    for (const q of this.pending) { this.declined.push(q.id); this.record("session.declined", { id: q.id }, this.by); }
     const n = this.pending.length;
     this.pending = [];
     return this.hunt(onStep, { took: n === 0 ? [] : [n === 1 ? "I will not ask that again." : "I will not ask those again."] });

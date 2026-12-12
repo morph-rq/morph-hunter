@@ -635,6 +635,10 @@ test("each card shows the facts that matter for its kind", async () => {
   for (const figure of opportunity.figures) assert.ok(o.words.includes(figure.label) && o.words.includes(figure.value), `the figure "${figure.label}" is missing`);
   for (const stage of opportunity.stages) assert.ok(o.words.includes(stage.name));
   assert.ok(o.words.includes("can be undone"));
+  // A setting that was looked at and not advised is said on the card, in the server's words.
+  const passed = 'Setting "contacts a month" to 150 looks worth about GBP 1,700 more than the figures here, and is not what is advised yet.';
+  assert.ok(!o.words.includes("is not what is advised yet"));
+  assert.ok(draw({ ...opportunity, passedOver: passed }).words.includes(passed));
 
   // Distribution: a drawing with its numbers beside it as text, money in the block's currency.
   const distribution = first("distribution");
@@ -666,6 +670,32 @@ test("each card shows the facts that matter for its kind", async () => {
   assert.ok(e.words.includes(source.title) && e.words.includes("Supports the figure."));
   assert.ok(source.url && byClass(e.node, "address").some((a) => a.textContent === source.url));
   assert.equal(byTag(e.node, "a").length, 0, "an address from a source became a link");
+  // A figure the person measured says so, in the server's words when it sent some and in the page's own otherwise.
+  const measured = { ...evidence, inputs: [{ ...evidence.inputs[0], basis: "tested", basisLabel: "your own test (9 of 14)" }, { ...evidence.inputs[0], label: "another figure", basis: "tested", basisLabel: undefined }] };
+  const m = draw(measured);
+  assert.ok(m.words.includes("Your own test (9 of 14)") && m.words.includes("Your own test"));
+  // What is at stake before the first exit is the server's phrase, money and hours apart. A report saved before
+  // 12 December 2026 has no such phrase and keeps the sentence it had.
+  const AT_STAKE = "no money of yours at stake and about 28 hours of your time (5% of a year of your spare hours)";
+  const staked = draw({ ...evidence, bar: { tier: 1, met: true, stake: "GBP 0", share: "0%", atStake: AT_STAKE, gaps: [] } });
+  assert.ok(staked.words.includes(`With ${AT_STAKE} before the first exit.`) && !staked.words.includes("GBP 0 at stake"));
+  const older = draw({ ...evidence, bar: { tier: 1, met: false, stake: "GBP 500", share: "8%", gaps: ["one more source is needed"] } });
+  assert.ok(older.words.includes("With GBP 500 at stake (8% of your capital).") && older.words.includes("One more source is needed."));
+  // A seller's figure that was kept out of the estimate is shown as the server worded it, on an open input and in a
+  // short view too, and never as a link.
+  const ASIDE = 'A seller\'s figure of GBP 300 per day was found and set aside: "rent a kit for £300 per day" (Earn with your gear, rentyourgear.example). It is no part of the estimate.';
+  const sold = draw({ ...evidence, compact: true, inputs: [{ ...evidence.inputs[0], label: "rental price per day", basis: "open", value: "not known", sources: [], aside: ASIDE }, { ...evidence.inputs[0], label: "a usual share", basis: "reference-class", sources: [], aside: ASIDE }, { ...evidence.inputs[0], label: "left out when short", basis: "reference-class", sources: [] }] });
+  assert.equal(sold.words.split(ASIDE).length - 1, 2, "the sentence about the seller's figure is shown under each input it belongs to");
+  assert.ok(sold.words.includes("Not known. Nothing was assumed in its place.") && sold.words.includes("A usual share") && !sold.words.includes("Left out when short"));
+  assert.equal(byTag(sold.node, "a").length, 0);
+
+  // Sources far from what is usual: the server's sentence is shown as it stands, and the page adds no flag of its own.
+  const CONFLICT = "The sources put this at about 85%, and what is usual for this kind of venture is about 22%. They cannot both be right. Going by what kind of sources these are and how many agree, they were given a 41% chance of being the ones that are right, and the range allows for either.";
+  const odd = draw({ ...evidence, inputs: [{ ...evidence.inputs[0], conflictsWithPrior: true, conflict: CONFLICT }] });
+  assert.equal(odd.words.split(CONFLICT).length - 1, 1);
+  assert.ok(!odd.words.includes("far from what is typical"), "the short flag is for a server that sent no sentence");
+  const bare = draw({ ...evidence, inputs: [{ ...evidence.inputs[0], conflictsWithPrior: true, conflict: undefined }] });
+  assert.ok(bare.words.toLowerCase().includes("the sources are far from what is typical, and the range allows for either"));
 
   // Sensitivity: each input with its two results in words, and a bar sized through the style object.
   const sensitivity = first("sensitivity");
@@ -682,6 +712,10 @@ test("each card shows the facts that matter for its kind", async () => {
   const experiment = first("experiment");
   const x = draw(experiment);
   assert.ok(x.words.includes(experiment.name) && x.words.includes(experiment.why) && x.words.includes("It can be undone."));
+  // A test says how to report its result; a first stage has nothing of the kind to say.
+  const asked = draw({ ...experiment, kind: "test", afterwards: 'When you have run it, tell me the figure you read off, for example "test result: 38".' });
+  assert.ok(asked.words.includes("Afterwards") && asked.words.includes('tell me the figure you read off, for example "test result: 38".'));
+  assert.equal(x.words.includes("Afterwards"), experiment.afterwards !== undefined);
   const p = draw(PORTFOLIO);
   assert.ok(p.words.includes("Taken together") && p.words.includes("Worth together") && p.words.includes("GBP 1,900"));
   assert.ok(p.words.includes("Through your spare hours: Rent out your camera and Help sole traders meet Quarterly Digital Returns."));
@@ -916,9 +950,15 @@ test("hostile text in every field of every kind of block stays text", async () =
       }
     }
   }
-  // Text that turns the line round is shown with those characters taken out, and a yes for it says so.
+  // Text that turns the line round is shown with those characters taken out and says so. What is then on the
+  // screen is not exactly what would be sent, so it can be declined here and not approved.
   const sneaky = draw({ ...approvalIn("waiting"), summary: `Send the file invoice${RLO}fdp.exe to the supplier.` });
   assert.ok(sneaky.words.includes("invoicefdp.exe") && sneaky.words.includes("1 hidden character was taken out of this text before it was shown."));
+  assert.equal(button(sneaky.node, "Approve"), null);
+  assert.ok(button(sneaky.node, "Decline") && sneaky.words.includes("what is shown is not exactly what would be sent"));
+  // The same request as the host writes it, with the character spelled out, can be approved: nothing is hidden.
+  const spelled = draw({ ...approvalIn("waiting"), summary: "Send the file\n\nname: invoice\\u{202e}fdp.exe" });
+  assert.ok(button(spelled.node, "Approve") && spelled.words.includes("\\u{202e}"));
   // A summary too long to show whole cannot be approved, only declined.
   const long = draw({ ...approvalIn("waiting"), summary: "word ".repeat(8000) });
   assert.equal(button(long.node, "Approve"), null);
@@ -1769,7 +1809,7 @@ test("the page works a real workspace end to end: it sends, answers, records, ch
     assert.equal(byClass(again.doc.body, "card-verdict").length, byClass(page.doc.body, "card-verdict").length);
     assert.ok(byClass(again.doc.body, "dossier").length >= 1 && byTag(again.doc.body, "svg").length >= 1, "the cards did not come back");
     const stillOpen = byClass(again.doc.body, "card-question").filter((q) => byTag(q, "input").length > 0);
-    assert.deepEqual(stillOpen.map((q) => titleOf(q)), ["Can you tell me how many sole traders you could put the offer to?"], "the questions did not come back as they stood");
+    assert.deepEqual(stillOpen.map((q) => titleOf(q)), ["Can you tell me how many sole traders you could put the offer to?", "What is an hour of your spare time worth to you?"], "the questions did not come back as they stood");
     assert.ok(again.part("pending").hidden, "a question with a card in the conversation is listed again as open");
     assert.ok(text(again.part("panel")).includes("Outcome: it happened."));
     assertOnlyText(again.doc, "the page loaded again");

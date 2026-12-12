@@ -6,7 +6,7 @@ import type { SourceKind } from "../src/world/types.ts";
 import { TEMPLATES, instantiate } from "../src/genome/templates.ts";
 import { adapt, claimKeys, complements, ground, leverVariants, openQuantities, recombine, setQuantity, similarity, validate } from "../src/genome/ops.ts";
 import { simulate } from "../src/econ/simulate.ts";
-import { distMean } from "../src/econ/dist.ts";
+import { distMean, distQuantile } from "../src/econ/dist.ts";
 import type { Genome } from "../src/genome/types.ts";
 import type { Profile, Resource } from "../src/profile/types.ts";
 import { close, miniGenome, PLAIN } from "./helpers.ts";
@@ -159,6 +159,50 @@ test("ground: open amounts take the evidence; priors and evidence are combined b
   assert.equal(strong.grounded.find((x) => x.quantity === "utilisation")!.how, "prior-and-evidence");
 });
 
+test("ground: one weak source against what is usual does not become the estimate, and good sources that agree do", () => {
+  const g = instantiate("skill-service", BINDINGS["skill-service"], "GBP", "test");
+  const key = g.quantities.conversion.claim!;
+  const w = world();
+  w.assert({ key, text: "share of contacts who buy", unit: "percent" });
+  // About 2% of contacts buy, as a rule. A forum post says 20%.
+  report(w, key, "forum", "community", 0.2);
+  const weak = ground(g, w);
+  const doubt = weak.grounded.find((x) => x.quantity === "conversion")!;
+  const weakMean = distMean(weak.genome.quantities.conversion.dist!);
+  assert.ok(weakMean < 0.1, `a forum post does not make ten times the usual share the estimate (${weakMean})`);
+  assert.equal(doubt.conflictsWithPrior, true, "20% against a usual 2% is a conflict, and is said to be one");
+  close(doubt.sourcesSay, 0.2, 0.01);
+  assert.ok(doubt.usual! < 0.03, "what is usual is kept beside what the sources say");
+  assert.ok(doubt.believed! < 0.7, `a single forum post is not believed outright (${doubt.believed})`);
+  assert.ok(distQuantile(weak.genome.quantities.conversion.dist!, 0.9) > 0.15, "the range still reaches the figure the post gives");
+
+  for (const o of ["m1", "m2"]) report(w, key, o, "market", 0.2);
+  const strong = ground(g, w);
+  const sure = strong.grounded.find((x) => x.quantity === "conversion")!;
+  assert.ok(distMean(strong.genome.quantities.conversion.dist!) > 0.15, "three origins, two of them market pages, are believed over the rule of thumb");
+  assert.ok(sure.believed! > 0.9 && sure.conflictsWithPrior);
+});
+
+test("ground: the range allows for the person's own figure lying away from the market's, except where the figure is the same for everyone", () => {
+  const g = instantiate("resale-arbitrage", BINDINGS["resale-arbitrage"], "GBP", "test");
+  const w = world();
+  for (const [name, value] of [["buy_price", 40], ["sell_price", 80]] as const) {
+    const key = g.quantities[name].claim!;
+    w.assert({ key, text: name, unit: "money" });
+    report(w, key, `market-${name}`, "market", value);
+  }
+  const out = ground(g, w);
+  const width = (name: string): number => { const d = out.genome.quantities[name].dist!; return distQuantile(d, 0.9) / distQuantile(d, 0.1); };
+  const how = (name: string) => out.grounded.find((x) => x.quantity === name)!;
+  // A posted price is what anyone pays. What a seller gets depends on the seller.
+  assert.equal(how("buy_price").allowsForOwn, false);
+  assert.equal(how("sell_price").allowsForOwn, true);
+  assert.ok(width("sell_price") > width("buy_price") * 1.4, `${width("sell_price")} against ${width("buy_price")}`);
+  // The spread is added without raising the mean: not knowing where a person stands is no reason to expect more.
+  close(distMean(out.genome.quantities.sell_price.dist!) / distMean(out.genome.quantities.buy_price.dist!), 2, 0.02);
+  assert.ok(how("sell_price").median < how("sell_price").sourcesSay);
+});
+
 test("ground leaves what the person told us alone", () => {
   const g = setQuantity(instantiate("capacity-rental", BINDINGS["capacity-rental"], "USD", "test"), "rate", 0.9, "what I charge now");
   const w = world();
@@ -195,6 +239,32 @@ test("recombine: one opportunity supplies what the next one needs, and the joine
   const ab = simulate(filled(joined, 400), ctx, { n: 2000 }).summary.meanNpv;
   assert.ok(ab > a + b, `the joined plan (${ab.toFixed(0)}) beats the two run apart (${(a + b).toFixed(0)}) because the second starts with clients`);
   assert.equal(recombine(first, first, 0), null);
+  // What the first step's trial reads comes along under the new names, the number of tries included.
+  const trial = joined.stages[0];
+  assert.deepEqual(Object.keys(trial.readings!).sort(), ["a.conversion", "a.delivery", "a.minutes_per_contact"]);
+  assert.deepEqual(trial.readings!["a.conversion"], { kind: "binomial", n: "a.outreach" });
+});
+
+test("a stage says how well its trial reads what the gate rests on, and a bad reading is refused", () => {
+  for (const [id] of Object.entries(TEMPLATES)) {
+    const g = instantiate(id, BINDINGS[id], "USD", "test");
+    const gated = g.stages.filter((s) => s.passIf !== undefined);
+    assert.ok(gated.length > 0 && gated.every((s) => s.readings && Object.keys(s.readings).length > 0), `${id}: each gate has readings`);
+    for (const s of gated) for (const name of Object.keys(s.readings!)) {
+      assert.ok(g.quantities[name] && g.quantities[name].formula === undefined, `${id}: ${name} is an input`);
+      assert.ok(!g.quantities[name].userKnows, `${id}: ${name} is the person's own figure, which no trial has to tell them`);
+    }
+  }
+  const g = instantiate("skill-service", BINDINGS["skill-service"], "USD", "test");
+  const withReading = (name: string, reading: unknown): Genome => ({ ...g, stages: [{ ...g.stages[0], readings: { [name]: reading as never } }] });
+  assert.deepEqual(validate(withReading("conversion", { kind: "binomial", n: 30 })), []);
+  assert.deepEqual(validate(withReading("price", { kind: "noisy", relSd: 0 })), []);
+  assert.match(validate(withReading("nothing", { kind: "noisy", relSd: 0.1 })).join("; "), /reading of "nothing", which is not an input/);
+  assert.match(validate(withReading("jobs", { kind: "noisy", relSd: 0.1 })).join("; "), /reading of "jobs", which is not an input/);
+  assert.match(validate(withReading("price", { kind: "noisy", relSd: -0.1 })).join("; "), /relative error between 0 and 5/);
+  assert.match(validate(withReading("price", { kind: "noisy", relSd: 6 })).join("; "), /relative error between 0 and 5/);
+  assert.match(validate(withReading("conversion", { kind: "binomial", n: 0 })).join("; "), /at least one trial/);
+  assert.ok(validate(withReading("conversion", { kind: "binomial", n: "outreach * nobody" })).length > 0, "the number of tries must be something the genome can work out");
 });
 
 test("claimKeys lists every fact a genome rests on", () => {

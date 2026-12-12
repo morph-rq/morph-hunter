@@ -3,7 +3,7 @@
 
 import type { ResearchQuestion } from "../genome/types.ts";
 import { findMoney, parseNumber, sentences } from "../profile/extract.ts";
-import { coverage, plain, tokens } from "./text.ts";
+import { coverage, plain, stem, tokens } from "./text.ts";
 
 export type Answer = {
   value?: number;
@@ -13,7 +13,7 @@ export type Answer = {
   /** Every number the value was computed from; each must be visible in the quote. */
   numbers: number[];
 };
-export type Miss = { reason: "no-relevant-sentence" | "no-number" | "other-currency" | "several-numbers" };
+export type Miss = { reason: "no-relevant-sentence" | "no-number" | "other-currency" | "several-numbers" | "not-stated" };
 
 /** Two numbers with nothing between them but a joining word: "£110 to £130", "between 5 and 8", "20–30%". */
 const RANGE = /\d\s?(?:k|m|%|percent|per cent)?\s*(?:(?:up\s+)?to|and|or|[-–—])\s*[$€£₸₽₹¥]?\s?\d/i;
@@ -73,7 +73,74 @@ function numbersOf(sentence: string, unit: ResearchQuestion["unit"], currency: s
   return { values: out, otherCurrency: false };
 }
 
-const DENIED = /\b(?:not|no longer|never|isn't|aren't|won't|wasn't|denied|false|untrue|rumou?rs?)\b/i;
+// Reading a yes-or-no answer. A sentence counts only when it states the thing plainly. A question, a condition, a
+// plan, a wish, a rumour or a possibility states nothing, and neither does a sentence whose words for yes and for no
+// are both there. "Not" turns a statement round only when it stands just before the word it denies, in the same part
+// of the sentence. Anything else is left unread: a missed sentence costs a little evidence, a misread one puts a
+// false statement on the record with a real quote under it.
+
+/** Where one statement in a sentence ends and another begins. */
+// "yet" joins two statements only after a comma: in "not yet mandatory" it belongs to the denial.
+const CLAUSE_BREAK = /[;:]|,?\s+(?:but|although|though|whereas|while|however)\s+|,\s+(?:and|so|which|who|as|because|since|yet)\s+/gi;
+/** Before the word: it is asked, wished, planned, feared, reported at second hand or merely possible. */
+const UNSURE_BEFORE = /\b(?:if|whether|unless|should|would|could|might|can|perhaps|possibly|maybe|reportedly|allegedly|supposedly|rumou?rs?|rumou?red|expect(?:s|ed|ing)?|plans?|planned|planning|propos(?:e|es|ed|al|als|ing)|consider(?:s|ed|ing)?|debat\w+|discuss\w*|call(?:s|ed|ing)?\s+for|want(?:s|ed|ing)?|urg(?:e|es|ed|ing)|ask(?:s|ed|ing)?|hop(?:e|es|ed|ing)|fear(?:s|ed|ing)?|likely|unlikely|assum(?:e|es|ed|ing)|suppos\w+|draft|wonder\w*|speculat\w+|claim(?:s|ed|ing)?|demand\w*|lobb(?:y|ies|ied|ying)|push(?:es|ed|ing)?\s+(?:for|to)|campaign\w*|petition\w*|threat\w+|aim(?:s|ed|ing)?|intend(?:s|ed|ing)?|seek(?:s|ing)?|sought|try(?:ing)?|tries|tried|attempt\w*|vot(?:e|es|ing)\s+on|ever)\b/i;
+/** "may" the verb, not May the month. */
+const MAY = /\bmay\b(?!\s+\d)/;
+/** After the word: it holds only on a condition. */
+const UNSURE_AFTER = /\b(?:if|unless|provided|subject\s+to|pending|only\s+once|depending)\b/i;
+/** The sentence asks. */
+const ASKS_IT = /\?\s*["'”’)]*$|^(?:will|would|could|should|is|are|was|were|does|do|did|has|have|can|might|may)\b/i;
+/** A denial. It has to stand within a few words before what it denies. */
+const DENIAL = /\b(?:not|never|no|nor|neither|cannot|without|denied|denies|deny|denying|ruled\s+out|rules\s+out|rule\s+out|ruling\s+out|refus(?:e|es|ed|ing)|reject(?:s|ed|ing)?|false|untrue|hardly|barely)\b|n['’]t\b/gi;
+const NEAR = 5;
+const IRREGULAR: Record<string, string> = { took: "take", taken: "take", came: "come", went: "go", gone: "go", became: "become", built: "build", made: "make", began: "begin", begun: "begin" };
+
+type Word = { stem: string; at: number; end: number };
+const wordsOf = (text: string): Word[] => [...text.toLowerCase().matchAll(/[a-z0-9][a-z0-9'’-]*/g)].map((m) => ({ stem: stem(IRREGULAR[m[0]] ?? m[0]), at: m.index, end: m.index + m[0].length }));
+
+/** Every place a phrase stands in a sentence, word for word, allowing for endings ("takes effect", "took effect"). */
+function placesOf(phrase: string, words: Word[]): { at: number; end: number }[] {
+  const want = wordsOf(phrase).map((w) => w.stem);
+  const out: { at: number; end: number }[] = [];
+  if (want.length === 0) return out;
+  for (let i = 0; i + want.length <= words.length; i++) {
+    if (want.every((w, k) => words[i + k].stem === w)) out.push({ at: words[i].at, end: words[i + want.length - 1].end });
+  }
+  return out;
+}
+
+/**
+ * What a sentence states about a yes-or-no claim: "supports", "refutes", or null when it states nothing plainly.
+ * `yes` are the words that say it is so, `no` the words that say it is not.
+ */
+export function stanceOf(sentence: string, yes: string[], no: string[]): Answer["stance"] | null {
+  if (ASKS_IT.test(sentence.trim())) return null;
+  const words = wordsOf(sentence);
+  const breaks = [0, ...[...sentence.matchAll(CLAUSE_BREAK)].flatMap((m) => [m.index, m.index + m[0].length]), sentence.length];
+  const said = new Set<Answer["stance"]>();
+  let unread = false;
+  const read = (phrase: string, saysYes: boolean): void => {
+    for (const place of placesOf(phrase, words)) {
+      // The part of the sentence the phrase stands in.
+      let from = 0, to = sentence.length;
+      for (let i = 0; i + 1 < breaks.length; i += 2) if (breaks[i] <= place.at && place.end <= breaks[i + 1]) { from = breaks[i]; to = breaks[i + 1]; }
+      const lead = sentence.slice(from, place.at), tail = sentence.slice(place.end, to);
+      if (UNSURE_BEFORE.test(lead) || MAY.test(lead) || UNSURE_AFTER.test(tail) || ASKS_IT.test(sentence.slice(from, to).trim())) { unread = true; continue; }
+      const denials = [...lead.matchAll(DENIAL)];
+      if (denials.length === 0) { said.add(saysYes ? "supports" : "refutes"); continue; }
+      const last = denials[denials.length - 1];
+      const between = wordsOf(lead.slice(last.index + last[0].length)).length;
+      // One denial just before the word turns it round. Two, or one a long way off, and nothing can be said.
+      if (denials.length > 1 || between > NEAR) { unread = true; continue; }
+      // "Not delayed" says it is not delayed. It does not say that it is in force.
+      if (saysYes) said.add("refutes");
+      else unread = true;
+    }
+  };
+  for (const t of yes) read(t, true);
+  for (const t of no) read(t, false);
+  return said.size === 1 ? [...said][0] : null;
+}
 
 /**
  * Read the answer to a question from a document. The first of the question's terms names the subject; it must
@@ -87,7 +154,7 @@ export function extractAnswer(doc: { title: string; text: string }, question: Re
   const [subject, ...rest] = question.terms;
   const meaning = rest.filter((t) => !/^per\s/i.test(t)), unitHints = rest.filter((t) => /^per\s/i.test(t));
   let best: { score: number; answer: Answer } | null = null;
-  let sawRelevant = false, sawOther = false, sawSeveral = false;
+  let sawRelevant = false, sawOther = false, sawSeveral = false, sawUnstated = false;
   for (const s of sentences(text)) {
     const words = new Set(tokens(s));
     const subjectHere = coverage(subject, words), subjectTitle = coverage(subject, title);
@@ -99,10 +166,14 @@ export function extractAnswer(doc: { title: string; text: string }, question: Re
     // "Yes" words beside the subject support a yes/no claim unless the sentence denies them; "no" words refute it.
     const no = question.unit === "boolean" && (question.against ?? []).some((t) => coverage(t, words) >= 0.99);
     if (meaning.length > 0 && others === 0 && !no) continue;
+    if (question.unit === "boolean" && question.anyOf?.length && !question.anyOf.some((t) => Math.max(coverage(t, words), coverage(t, title)) >= 0.99)) continue;
     sawRelevant = true;
     let answer: Answer;
     if (question.unit === "boolean") {
-      answer = { stance: no || DENIED.test(s) ? "refutes" : "supports", quote: s, numbers: [] };
+      // The subject has to be in the sentence itself: a title cannot say which sentence under it is about the subject.
+      const stance = subjectHere >= 0.5 ? stanceOf(s, meaning, question.against ?? []) : null;
+      if (stance === null) { sawUnstated = true; continue; }
+      answer = { stance, quote: s, numbers: [] };
     } else {
       const { values, otherCurrency } = numbersOf(s, question.unit, currency);
       if (otherCurrency) sawOther = true;
@@ -121,7 +192,7 @@ export function extractAnswer(doc: { title: string; text: string }, question: Re
     if (!best || score > best.score) best = { score, answer };
   }
   if (best) return best.answer;
-  return { reason: sawOther ? "other-currency" : sawSeveral ? "several-numbers" : sawRelevant ? "no-number" : "no-relevant-sentence" };
+  return { reason: sawOther ? "other-currency" : sawSeveral ? "several-numbers" : sawUnstated ? "not-stated" : sawRelevant ? "no-number" : "no-relevant-sentence" };
 }
 
 /**

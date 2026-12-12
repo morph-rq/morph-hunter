@@ -1,0 +1,16 @@
+dispersed, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  56  went at once  45, lost 20,  £143,482  after tests  60, lost 26,  £252,882
+no warning                  299  worth taking  56  went at once  45, lost 20,  £143,482  after tests  60, lost 26,  £252,882
+note:base-rate               40  worth taking   7  went at once  11, lost  6,   £13,855  after tests  13, lost  7,   £15,237
+note:contradiction           43  worth taking   8  went at once  11, lost  5,    £9,148  after tests  12, lost  6,    £8,129
+note:promotional-only        23  worth taking   7  went at once   1, lost  1,     −£161  after tests   7, lost  2,   £90,388
+note:single-origin          148  worth taking  24  went at once  15, lost  9,   £76,146  after tests  24, lost 13,   £96,755
+note:stale                   14  worth taking   2  went at once   2, lost  1,      £135  after tests   3, lost  1,    £2,537
+note:unmeasured             267  worth taking  46  went at once  45, lost 20,  £143,482  after tests  53, lost 25,  £160,093
+warn:affordable-loss          1  worth taking   0  went at once   0, lost  0,        £0  after tests   0, lost  0,        £0
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   45  lost 20   £143,482  (none)
+
+Evidence asked for at the first verdict: tier 0 on 142, tier 1 on 88, tier 2 on 70; not valued 36.
+exit 0

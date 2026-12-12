@@ -1,0 +1,901 @@
+{
+  "track": "A",
+  "truthVersion": 1,
+  "split": "dev",
+  "firstSeed": 1,
+  "worlds": 150,
+  "draws": 1000,
+  "summaries": [
+    {
+      "regime": "matched",
+      "worlds": 150,
+      "firstSeed": 1,
+      "draws": 1000,
+      "truthVersion": 1,
+      "payoff": {
+        "hunter": {
+          "mean": 582.4887745911659,
+          "lo": 200.0796079292239,
+          "hi": 1135.4410641682048
+        },
+        "sim-mean": {
+          "mean": 657.5574341435262,
+          "lo": 229.07162786292872,
+          "hi": 1231.3191480646346
+        },
+        "all-trusted": {
+          "mean": 518.495764226989,
+          "lo": 125.87271743008965,
+          "hi": 1067.5997395554268
+        },
+        "face-value": {
+          "mean": 519.9569934916498,
+          "lo": 97.92300073657596,
+          "hi": 1096.3830631284197
+        },
+        "always-pursue": {
+          "mean": 71.09655162440127,
+          "lo": -445.33811736240136,
+          "hi": 718.6059090074639
+        },
+        "always-pass": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "oracle": {
+          "mean": 1219.6940055933985,
+          "lo": 634.0840622186677,
+          "hi": 2008.6867342713956
+        }
+      },
+      "lead": {
+        "sim-mean": {
+          "mean": -75.06865955236039,
+          "lo": -320.09156559800516,
+          "hi": 74.77019777168512
+        },
+        "all-trusted": {
+          "mean": 63.99301036417714,
+          "lo": -24.066627584932043,
+          "hi": 164.87645279658622
+        },
+        "face-value": {
+          "mean": 62.53178109951616,
+          "lo": -200.00124710112144,
+          "hi": 279.220224173762
+        },
+        "always-pursue": {
+          "mean": 511.39222296676485,
+          "lo": 112.1827856612862,
+          "hi": 843.2666307418267
+        },
+        "always-pass": {
+          "mean": 582.4887745911659,
+          "lo": 181.81873256353643,
+          "hi": 1142.114111823552
+        },
+        "oracle": {
+          "mean": -637.2052310022327,
+          "lo": -1043.52060004392,
+          "hi": -320.56517199742774
+        }
+      },
+      "went": {
+        "hunter": {
+          "went": 42,
+          "lost": 21,
+          "goodTaken": 21,
+          "good": 51
+        },
+        "sim-mean": {
+          "went": 86,
+          "lost": 48,
+          "goodTaken": 38,
+          "good": 51
+        },
+        "all-trusted": {
+          "went": 47,
+          "lost": 28,
+          "goodTaken": 19,
+          "good": 51
+        },
+        "face-value": {
+          "went": 96,
+          "lost": 60,
+          "goodTaken": 36,
+          "good": 51
+        },
+        "always-pursue": {
+          "went": 300,
+          "lost": 250,
+          "goodTaken": 50,
+          "good": 51
+        },
+        "always-pass": {
+          "went": 0,
+          "lost": 0,
+          "goodTaken": 0,
+          "good": 51
+        },
+        "oracle": {
+          "went": 51,
+          "lost": 0,
+          "goodTaken": 51,
+          "good": 51
+        }
+      },
+      "verdicts": {
+        "reject": {
+          "n": 187,
+          "meanOracle": 23.18966203981335,
+          "worthIt": 10
+        },
+        "insufficient-evidence": {
+          "n": 40,
+          "meanOracle": 1243.1350844824683,
+          "worthIt": 9
+        },
+        "test-first": {
+          "n": 31,
+          "meanOracle": 340.6948720720212,
+          "worthIt": 11
+        },
+        "pursue-staged": {
+          "n": 42,
+          "meanOracle": 2817.3973720007934,
+          "worthIt": 21
+        }
+      },
+      "causes": {
+        "not-worth-it": {
+          "verdict": "reject",
+          "n": 179,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 6
+        },
+        "sales-only": {
+          "verdict": "insufficient-evidence",
+          "n": 15,
+          "plainWent": 13,
+          "plainPerWorld": 61.2577236643436,
+          "plainLost": 11,
+          "worthIt": 2
+        },
+        "bar:test": {
+          "verdict": "test-first",
+          "n": 15,
+          "plainWent": 15,
+          "plainPerWorld": 42.65372012681068,
+          "plainLost": 5,
+          "worthIt": 10
+        },
+        "clears": {
+          "verdict": "pursue-staged",
+          "n": 37,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 19
+        },
+        "test:bar": {
+          "verdict": "test-first",
+          "n": 8,
+          "plainWent": 5,
+          "plainPerWorld": -11.940261911813117,
+          "plainLost": 4,
+          "worthIt": 1
+        },
+        "open-input": {
+          "verdict": "insufficient-evidence",
+          "n": 25,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 7
+        },
+        "too-small": {
+          "verdict": "reject",
+          "n": 7,
+          "plainWent": 7,
+          "plainPerWorld": 2.46596829105476,
+          "plainLost": 3,
+          "worthIt": 4
+        },
+        "test:stress": {
+          "verdict": "test-first",
+          "n": 7,
+          "plainWent": 3,
+          "plainPerWorld": -12.26866769915868,
+          "plainLost": 3,
+          "worthIt": 0
+        },
+        "stressed-reversible": {
+          "verdict": "pursue-staged",
+          "n": 5,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 2
+        },
+        "not-worth-the-risk": {
+          "verdict": "reject",
+          "n": 1,
+          "plainWent": 1,
+          "plainPerWorld": -7.099822918876863,
+          "plainLost": 1,
+          "worthIt": 0
+        },
+        "test:value": {
+          "verdict": "test-first",
+          "n": 1,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 0
+        }
+      },
+      "forecast": {
+        "n": 275,
+        "in90": {
+          "n": 275,
+          "inside": 0.9018181818181819,
+          "below": 0.05818181818181818,
+          "above": 0.04
+        },
+        "in50": {
+          "n": 275,
+          "inside": 0.5018181818181818,
+          "below": 0.27636363636363637,
+          "above": 0.22181818181818183
+        },
+        "brier": {
+          "score": 0.09936861454545454,
+          "base": 0.13440000000000002,
+          "n": 275
+        }
+      },
+      "inputs": {
+        "from evidence": {
+          "n": 466,
+          "inside": 0.8240343347639485,
+          "below": 0.12660944206008584,
+          "above": 0.04935622317596566
+        },
+        "from the usual range": {
+          "n": 1408,
+          "inside": 0.8075284090909091,
+          "below": 0.10085227272727272,
+          "above": 0.09161931818181818
+        },
+        "conversion (evidence)": {
+          "n": 56,
+          "inside": 0.8214285714285714,
+          "below": 0.10714285714285714,
+          "above": 0.07142857142857142
+        },
+        "price (evidence)": {
+          "n": 137,
+          "inside": 0.8175182481751825,
+          "below": 0.13138686131386862,
+          "above": 0.051094890510948905
+        },
+        "rate (evidence)": {
+          "n": 138,
+          "inside": 0.8260869565217391,
+          "below": 0.13043478260869565,
+          "above": 0.043478260869565216
+        },
+        "utilisation (evidence)": {
+          "n": 135,
+          "inside": 0.8296296296296296,
+          "below": 0.1259259259259259,
+          "above": 0.044444444444444446
+        }
+      },
+      "salesOnly": {
+        "n": 15,
+        "hunterWent": 3,
+        "faceValueWent": 13
+      },
+      "pages": {
+        "honest": 902,
+        "consulted": 738,
+        "read": 738,
+        "futureRead": 0
+      },
+      "questionsPerWorld": 1.34,
+      "extraCandidates": 0,
+      "extraPursued": 0,
+      "msPerWorld": 509.87333333333333
+    },
+    {
+      "regime": "dispersed",
+      "worlds": 150,
+      "firstSeed": 1,
+      "draws": 1000,
+      "truthVersion": 1,
+      "payoff": {
+        "hunter": {
+          "mean": 1053.7926838368721,
+          "lo": 359.59250287783254,
+          "hi": 2147.2792925099643
+        },
+        "sim-mean": {
+          "mean": 1743.236456915406,
+          "lo": 731.8981808006662,
+          "hi": 3053.01195335469
+        },
+        "all-trusted": {
+          "mean": 1309.4582647587488,
+          "lo": 387.76225024775243,
+          "hi": 2573.6480246020346
+        },
+        "face-value": {
+          "mean": 1514.2781007282729,
+          "lo": 643.9615192029055,
+          "hi": 2533.289113728381
+        },
+        "always-pursue": {
+          "mean": 855.1209628459101,
+          "lo": -15.670649207145518,
+          "hi": 1877.2247370397697
+        },
+        "always-pass": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "oracle": {
+          "mean": 2118.9972616701416,
+          "lo": 1089.4827492816933,
+          "hi": 3448.471700473809
+        }
+      },
+      "lead": {
+        "sim-mean": {
+          "mean": -689.443773078534,
+          "lo": -1496.672488156359,
+          "hi": -86.18817401144689
+        },
+        "all-trusted": {
+          "mean": -255.66558092187654,
+          "lo": -911.5540703249364,
+          "hi": 109.36807499617524
+        },
+        "face-value": {
+          "mean": -460.4854168914011,
+          "lo": -1308.5237245697429,
+          "hi": 345.42081140494025
+        },
+        "always-pursue": {
+          "mean": 198.6717209909616,
+          "lo": -665.7537515782332,
+          "hi": 1002.0319329584335
+        },
+        "always-pass": {
+          "mean": 1053.7926838368721,
+          "lo": 360.2387127478782,
+          "hi": 2123.154412737021
+        },
+        "oracle": {
+          "mean": -1065.20457783327,
+          "lo": -1905.2896959613427,
+          "hi": -407.6983980775052
+        }
+      },
+      "went": {
+        "hunter": {
+          "went": 45,
+          "lost": 18,
+          "goodTaken": 27,
+          "good": 56
+        },
+        "sim-mean": {
+          "went": 96,
+          "lost": 51,
+          "goodTaken": 45,
+          "good": 56
+        },
+        "all-trusted": {
+          "went": 63,
+          "lost": 32,
+          "goodTaken": 31,
+          "good": 56
+        },
+        "face-value": {
+          "went": 98,
+          "lost": 57,
+          "goodTaken": 41,
+          "good": 56
+        },
+        "always-pursue": {
+          "went": 300,
+          "lost": 248,
+          "goodTaken": 52,
+          "good": 56
+        },
+        "always-pass": {
+          "went": 0,
+          "lost": 0,
+          "goodTaken": 0,
+          "good": 56
+        },
+        "oracle": {
+          "went": 56,
+          "lost": 0,
+          "goodTaken": 56,
+          "good": 56
+        }
+      },
+      "verdicts": {
+        "reject": {
+          "n": 186,
+          "meanOracle": 148.30210050028128,
+          "worthIt": 11
+        },
+        "pursue-staged": {
+          "n": 45,
+          "meanOracle": 3799.96028273045,
+          "worthIt": 27
+        },
+        "test-first": {
+          "n": 27,
+          "meanOracle": 861.3271754994731,
+          "worthIt": 8
+        },
+        "insufficient-evidence": {
+          "n": 42,
+          "meanOracle": 2285.984573716976,
+          "worthIt": 10
+        }
+      },
+      "causes": {
+        "not-worth-it": {
+          "verdict": "reject",
+          "n": 171,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 6
+        },
+        "clears": {
+          "verdict": "pursue-staged",
+          "n": 41,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 25
+        },
+        "bar:test": {
+          "verdict": "test-first",
+          "n": 10,
+          "plainWent": 10,
+          "plainPerWorld": 125.07795177819372,
+          "plainLost": 6,
+          "worthIt": 4
+        },
+        "sales-only": {
+          "verdict": "insufficient-evidence",
+          "n": 23,
+          "plainWent": 17,
+          "plainPerWorld": 544.7695495669186,
+          "plainLost": 10,
+          "worthIt": 7
+        },
+        "test:bar": {
+          "verdict": "test-first",
+          "n": 8,
+          "plainWent": 5,
+          "plainPerWorld": -10.433869279271224,
+          "plainLost": 5,
+          "worthIt": 0
+        },
+        "open-input": {
+          "verdict": "insufficient-evidence",
+          "n": 19,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 3
+        },
+        "too-small": {
+          "verdict": "reject",
+          "n": 10,
+          "plainWent": 10,
+          "plainPerWorld": -22.24958769757074,
+          "plainLost": 8,
+          "worthIt": 2
+        },
+        "test:stress": {
+          "verdict": "test-first",
+          "n": 9,
+          "plainWent": 4,
+          "plainPerWorld": 0.4333615360545746,
+          "plainLost": 2,
+          "worthIt": 4
+        },
+        "not-worth-the-risk": {
+          "verdict": "reject",
+          "n": 5,
+          "plainWent": 5,
+          "plainPerWorld": 51.846367174209185,
+          "plainLost": 2,
+          "worthIt": 3
+        },
+        "stressed-reversible": {
+          "verdict": "pursue-staged",
+          "n": 4,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 2
+        }
+      },
+      "forecast": {
+        "n": 281,
+        "in90": {
+          "n": 281,
+          "inside": 0.8896797153024911,
+          "below": 0.06405693950177936,
+          "above": 0.046263345195729534
+        },
+        "in50": {
+          "n": 281,
+          "inside": 0.44483985765124556,
+          "below": 0.3238434163701068,
+          "above": 0.2313167259786477
+        },
+        "brier": {
+          "score": 0.11403284341637014,
+          "base": 0.14855434961563302,
+          "n": 281
+        }
+      },
+      "inputs": {
+        "from evidence": {
+          "n": 477,
+          "inside": 0.4947589098532495,
+          "below": 0.2976939203354298,
+          "above": 0.20754716981132076
+        },
+        "from the usual range": {
+          "n": 1400,
+          "inside": 0.795,
+          "below": 0.11214285714285714,
+          "above": 0.09285714285714286
+        },
+        "conversion (evidence)": {
+          "n": 56,
+          "inside": 0.5357142857142857,
+          "below": 0.23214285714285715,
+          "above": 0.23214285714285715
+        },
+        "price (evidence)": {
+          "n": 143,
+          "inside": 0.5454545454545454,
+          "below": 0.2727272727272727,
+          "above": 0.18181818181818182
+        },
+        "rate (evidence)": {
+          "n": 138,
+          "inside": 0.5362318840579711,
+          "below": 0.3115942028985507,
+          "above": 0.15217391304347827
+        },
+        "utilisation (evidence)": {
+          "n": 140,
+          "inside": 0.38571428571428573,
+          "below": 0.3357142857142857,
+          "above": 0.2785714285714286
+        }
+      },
+      "salesOnly": {
+        "n": 22,
+        "hunterWent": 3,
+        "faceValueWent": 20
+      },
+      "pages": {
+        "honest": 920,
+        "consulted": 733,
+        "read": 733,
+        "futureRead": 0
+      },
+      "questionsPerWorld": 1.36,
+      "extraCandidates": 0,
+      "extraPursued": 0,
+      "msPerWorld": 502.58666666666664
+    },
+    {
+      "regime": "harsh",
+      "worlds": 150,
+      "firstSeed": 1,
+      "draws": 1000,
+      "truthVersion": 1,
+      "payoff": {
+        "hunter": {
+          "mean": 29.98266015873962,
+          "lo": -88.38195668039344,
+          "hi": 188.75079573698028
+        },
+        "sim-mean": {
+          "mean": -31.91908139632195,
+          "lo": -185.89837145770832,
+          "hi": 165.8666740915435
+        },
+        "all-trusted": {
+          "mean": -8.778961675307489,
+          "lo": -134.14202333752414,
+          "hi": 153.17471934296032
+        },
+        "face-value": {
+          "mean": -25.047564049308168,
+          "lo": -177.21253780782578,
+          "hi": 176.70925293158749
+        },
+        "always-pursue": {
+          "mean": -991.3676458312657,
+          "lo": -1193.6549598706097,
+          "hi": -760.5023658539544
+        },
+        "always-pass": {
+          "mean": 0,
+          "lo": 0,
+          "hi": 0
+        },
+        "oracle": {
+          "mean": 329.9456898944711,
+          "lo": 80.37508573968965,
+          "hi": 710.4338090076131
+        }
+      },
+      "lead": {
+        "sim-mean": {
+          "mean": 61.90174155506154,
+          "lo": -67.94627646312571,
+          "hi": 151.38797114569815
+        },
+        "all-trusted": {
+          "mean": 38.7616218340471,
+          "lo": -1.6745257320456004,
+          "hi": 85.82172130201579
+        },
+        "face-value": {
+          "mean": 55.03022420804779,
+          "lo": -75.54734932876217,
+          "hi": 152.64773111546572
+        },
+        "always-pursue": {
+          "mean": 1021.3503059900052,
+          "lo": 828.3510559250877,
+          "hi": 1189.0518807713922
+        },
+        "always-pass": {
+          "mean": 29.98266015873962,
+          "lo": -87.94119839622935,
+          "hi": 192.61093835185395
+        },
+        "oracle": {
+          "mean": -299.9630297357314,
+          "lo": -555.7625760756586,
+          "hi": -115.89420981196565
+        }
+      },
+      "went": {
+        "hunter": {
+          "went": 36,
+          "lost": 29,
+          "goodTaken": 7,
+          "good": 12
+        },
+        "sim-mean": {
+          "went": 69,
+          "lost": 60,
+          "goodTaken": 9,
+          "good": 12
+        },
+        "all-trusted": {
+          "went": 40,
+          "lost": 33,
+          "goodTaken": 7,
+          "good": 12
+        },
+        "face-value": {
+          "went": 69,
+          "lost": 61,
+          "goodTaken": 8,
+          "good": 12
+        },
+        "always-pursue": {
+          "went": 300,
+          "lost": 289,
+          "goodTaken": 11,
+          "good": 12
+        },
+        "always-pass": {
+          "went": 0,
+          "lost": 0,
+          "goodTaken": 0,
+          "good": 12
+        },
+        "oracle": {
+          "went": 12,
+          "lost": 0,
+          "goodTaken": 12,
+          "good": 12
+        }
+      },
+      "verdicts": {
+        "reject": {
+          "n": 203,
+          "meanOracle": 0,
+          "worthIt": 0
+        },
+        "insufficient-evidence": {
+          "n": 40,
+          "meanOracle": 425.08297743912834,
+          "worthIt": 4
+        },
+        "test-first": {
+          "n": 21,
+          "meanOracle": 60.04224597501514,
+          "worthIt": 1
+        },
+        "pursue-staged": {
+          "n": 36,
+          "meanOracle": 867.4346450313947,
+          "worthIt": 7
+        }
+      },
+      "causes": {
+        "not-worth-it": {
+          "verdict": "reject",
+          "n": 197,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 0
+        },
+        "sales-only": {
+          "verdict": "insufficient-evidence",
+          "n": 15,
+          "plainWent": 13,
+          "plainPerWorld": -4.443314571669326,
+          "plainLost": 12,
+          "worthIt": 1
+        },
+        "bar:test": {
+          "verdict": "test-first",
+          "n": 9,
+          "plainWent": 9,
+          "plainPerWorld": -14.090814642925709,
+          "plainLost": 8,
+          "worthIt": 1
+        },
+        "clears": {
+          "verdict": "pursue-staged",
+          "n": 32,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 7
+        },
+        "test:bar": {
+          "verdict": "test-first",
+          "n": 9,
+          "plainWent": 5,
+          "plainPerWorld": -27.697649875722632,
+          "plainLost": 5,
+          "worthIt": 0
+        },
+        "open-input": {
+          "verdict": "insufficient-evidence",
+          "n": 25,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 3
+        },
+        "too-small": {
+          "verdict": "reject",
+          "n": 6,
+          "plainWent": 6,
+          "plainPerWorld": -15.669962464743886,
+          "plainLost": 6,
+          "worthIt": 0
+        },
+        "test:stress": {
+          "verdict": "test-first",
+          "n": 3,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 0
+        },
+        "stressed-reversible": {
+          "verdict": "pursue-staged",
+          "n": 4,
+          "plainWent": 0,
+          "plainPerWorld": 0,
+          "plainLost": 0,
+          "worthIt": 0
+        }
+      },
+      "forecast": {
+        "n": 275,
+        "in90": {
+          "n": 275,
+          "inside": 0.7563636363636363,
+          "below": 0.23272727272727273,
+          "above": 0.01090909090909091
+        },
+        "in50": {
+          "n": 275,
+          "inside": 0.29454545454545455,
+          "below": 0.6363636363636364,
+          "above": 0.06909090909090909
+        },
+        "brier": {
+          "score": 0.09473508363636367,
+          "base": 0.03165619834710743,
+          "n": 275
+        }
+      },
+      "inputs": {
+        "from evidence": {
+          "n": 466,
+          "inside": 0.8068669527896996,
+          "below": 0.15665236051502146,
+          "above": 0.03648068669527897
+        },
+        "from the usual range": {
+          "n": 1416,
+          "inside": 0.625,
+          "below": 0.09957627118644068,
+          "above": 0.2754237288135593
+        },
+        "conversion (evidence)": {
+          "n": 56,
+          "inside": 0.6785714285714286,
+          "below": 0.2857142857142857,
+          "above": 0.03571428571428571
+        },
+        "price (evidence)": {
+          "n": 137,
+          "inside": 0.8175182481751825,
+          "below": 0.13138686131386862,
+          "above": 0.051094890510948905
+        },
+        "rate (evidence)": {
+          "n": 138,
+          "inside": 0.8260869565217391,
+          "below": 0.13043478260869565,
+          "above": 0.043478260869565216
+        },
+        "utilisation (evidence)": {
+          "n": 135,
+          "inside": 0.8296296296296296,
+          "below": 0.15555555555555556,
+          "above": 0.014814814814814815
+        }
+      },
+      "salesOnly": {
+        "n": 15,
+        "hunterWent": 3,
+        "faceValueWent": 10
+      },
+      "pages": {
+        "honest": 902,
+        "consulted": 738,
+        "read": 738,
+        "futureRead": 0
+      },
+      "questionsPerWorld": 1.2866666666666666,
+      "extraCandidates": 0,
+      "extraPursued": 0,
+      "msPerWorld": 505.68666666666667
+    }
+  ]
+}

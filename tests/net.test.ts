@@ -11,8 +11,30 @@ test("an address is public only when it plainly is", () => {
     ["127.0.0.1", "loopback"], ["127.8.9.1", "loopback"], ["::1", "loopback"], ["::ffff:127.0.0.1", "loopback"],
     ["10.0.0.5", "private"], ["172.16.0.1", "private"], ["172.31.255.255", "private"], ["192.168.1.1", "private"], ["100.64.0.1", "private"], ["fd00::1", "private"], ["::ffff:10.0.0.1", "private"],
     ["169.254.169.254", "link-local"], ["fe80::1", "link-local"], ["::ffff:169.254.169.254", "link-local"],
-    ["0.0.0.0", "reserved"], ["224.0.0.1", "reserved"], ["255.255.255.255", "reserved"], ["192.0.2.1", "reserved"], ["198.18.0.1", "reserved"], ["203.0.113.9", "reserved"], ["::", "reserved"], ["ff02::1", "reserved"], ["2001:db8::1", "reserved"], ["64:ff9b::7f00:1", "reserved"],
+    ["0.0.0.0", "reserved"], ["224.0.0.1", "reserved"], ["255.255.255.255", "reserved"], ["192.0.2.1", "reserved"], ["198.18.0.1", "reserved"], ["203.0.113.9", "reserved"], ["::", "reserved"], ["ff02::1", "reserved"], ["2001:db8::1", "reserved"],
     ["172.32.0.1", "public"], ["not an address", "reserved"], ["1.2.3", "reserved"],
+  ];
+  for (const [ip, kind] of kinds) assert.equal(addressKind(ip), kind, ip);
+});
+
+test("an IPv6 address that carries an IPv4 address is judged by the address it carries", () => {
+  // Each of these reaches, or once reached, the IPv4 host written inside it. All were classed as public.
+  const kinds: [string, string][] = [
+    // IPv4-compatible (deprecated), as written and as a URL parser rewrites it.
+    ["::127.0.0.1", "loopback"], ["::7f00:1", "loopback"], ["::169.254.169.254", "link-local"], ["::a9fe:a9fe", "link-local"], ["::10.1.2.3", "private"], ["::a01:203", "private"],
+    ["::8.8.8.8", "reserved"], ["::2", "reserved"],
+    // IPv4-mapped and IPv4-translated, in hexadecimal.
+    ["::ffff:7f00:1", "loopback"], ["::ffff:a9fe:a9fe", "link-local"], ["::ffff:0:7f00:1", "loopback"], ["::ffff:0:10.0.0.1", "private"], ["::ffff:808:808", "public"],
+    // 6to4: the second and third groups are the IPv4 address.
+    ["2002:7f00:1::", "loopback"], ["2002:a9fe:a9fe::1", "link-local"], ["2002:c0a8:101::1", "private"], ["2002:808:808::1", "public"],
+    // NAT64, the same address written both ways.
+    ["64:ff9b::127.0.0.1", "loopback"], ["64:ff9b::7f00:1", "loopback"], ["64:ff9b::a9fe:a9fe", "link-local"], ["64:ff9b::8.8.8.8", "public"], ["64:ff9b::808:808", "public"], ["64:ff9b:1::7f00:1", "reserved"],
+    // Teredo and the other protocol assignments, site-local, discard-only.
+    ["2001:0:4136:e378:8000:63bf:3fff:fdd2", "reserved"], ["2001:10::1", "reserved"], ["fec0::1", "private"], ["feff::1", "private"], ["100::1", "reserved"],
+    // A zone name changes nothing, and neither does upper case.
+    ["FE80::1%eth0", "link-local"], ["::FFFF:7F00:1", "loopback"],
+    // Ordinary public addresses stay public.
+    ["2001:4860:4860::8888", "public"], ["2a00:1450:4001:81b::200e", "public"], ["2001:200::1", "public"],
   ];
   for (const [ip, kind] of kinds) assert.equal(addressKind(ip), kind, ip);
 });
@@ -37,6 +59,9 @@ test("this machine and the network around it are not fetched unless the person a
     await assert.rejects(safeFetch(url), (e: unknown) => e instanceof FetchRefused && /loopback/.test((e as Error).message));
     await assert.rejects(safeFetch(`http://localhost:${s.port}/page`), FetchRefused);
     await assert.rejects(safeFetch(`http://[::1]:${s.port}/page`), FetchRefused);
+    // The same machine written as an IPv6 address that carries 127.0.0.1.
+    for (const host of ["::127.0.0.1", "::ffff:127.0.0.1", "::ffff:0:127.0.0.1", "2002:7f00:1::", "64:ff9b::7f00:1"])
+      await assert.rejects(safeFetch(`http://[${host}]:${s.port}/page`), FetchRefused, host);
     assert.equal(s.hits.length, 0, "a refused address is never connected to");
 
     const res = await safeFetch(url, { allowHosts: [`127.0.0.1:${s.port}`] });

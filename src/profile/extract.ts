@@ -65,8 +65,24 @@ function clauseAt(s: string, index: number, length: number): string {
   return s.slice(start, end);
 }
 
+/** People whose money, things and trades are theirs and not the writer's. */
+const OTHERS = "wife|husband|partner|spouse|girlfriend|boyfriend|fianc[eé]e?|mum|mom|mother|dad|father|parents?|brother|sister|son|daughter|kids?|children|uncle|aunt|cousin|friend|mate|flatmate|housemate|roommate|neighbou?r|boss|manager|colleague|landlord|landlady";
+const ANOTHER = new RegExp(`^(?:(?:and|but|so|while|though)\\s+)?(?:(?:my|our)\\s+(?:[\\w-]+\\s)?(?:${OTHERS})(?:['’]s)?\\b(?!\\s+and\\s+i\\b)|(?:he|she|they)\\b)`, "i");
+
+/** Is this clause about someone else? "My wife is an accountant", "my brother has a van", "she earns £3,000". */
+function aboutAnother(clause: string): boolean {
+  const c = clause.trim();
+  return ANOTHER.test(c) && !/\bpays?\s+(?:me|us)\b/i.test(c);
+}
+
+/** The words before a thing say it is gone: sold, lost, scrapped, or something the writer used to have. */
+const GONE = /\b(?:sold|lost|scrapped|gave away|got rid of|wrote off|crashed|totall?ed|used to (?:have|own)|no longer (?:have|own)|had to sell)\s+(?:(?:my|our|the|a|an|that|both|all)\s+)?(?:[\w-]+\s+){0,2}$/i;
+/** The words after a thing say it is somebody else's: rented, leased, borrowed. Renting it out is the opposite. */
+const NOT_OWNED = /^[\w-]*\s*(?:that\s+|which\s+)?(?:(?:i|we)\s+(?:rent|lease|borrow|hire)\b(?!\s+out)|(?:is|was|are)\s+(?:rented|leased|borrowed|on loan|on finance)\b|belong(?:s|ing)?\s+to\b|owned\s+by\b|from\s+(?:a|my|the|our)\s+(?:landlord|landlady|friend|employer|work)\b)/i;
+
 /** Does the text leading up to a thing say it is the writer's own? The nearest owner wins. */
 function mine(lead: string): boolean {
+  if (GONE.test(lead)) return false;
   let own = -1, other = -1;
   for (const m of lead.matchAll(/\b(?:i|we)(?:['’]ve)?\s+(?:also\s+|already\s+|still\s+|just\s+)?(?:have|own|got|bought|keep|run|use)\b|\bmy\b|\bour\b/gi)) own = m.index;
   for (const m of lead.matchAll(/\b(?:he|she|they|it|who|friend|brother|sister|neighbou?r|boss|company)\s+(?:has|have|owns?|got|runs?)\b|\b(?:his|her|their)\b|\b(?:need|needs|want|wants|looking for|wish|without|don['’]t have|do not have|no)\b/gi)) other = m.index;
@@ -87,7 +103,7 @@ const SKILLS: [RegExp, string, string][] = [
   [/\b(writer|copywrit(?:er|ing)|technical writing|journalist|editor)\b/i, "skill.writing", "writing"],
   [/\b(photograph(?:er|y))\b/i, "skill.photography", "photography"],
   [/\b(video edit(?:or|ing)|videograph(?:er|y)|motion graphics)\b/i, "skill.video", "video editing"],
-  [/\b(marketing|seo|advertis(?:ing|er)|growth)\b/i, "skill.marketing", "marketing"],
+  [/\b(marketing|seo|advertis(?:ing|er)|growth (?:marketing|hacking))\b/i, "skill.marketing", "marketing"],
   [/\b(sales(?:man|person)?|account executive|business development)\b/i, "skill.sales", "sales"],
   [/\b(electrician|plumb(?:er|ing)|carpent(?:er|ry)|woodwork(?:er|ing)|weld(?:er|ing)|mechanic)\b/i, "skill.trades", "a trade"],
   [/\b(lawyer|attorney|paralegal|legal counsel)\b/i, "skill.legal", "law"],
@@ -162,26 +178,50 @@ export function extract(message: string, ref?: string): Found[] {
       for (const [re, what, label] of LIMITS) if (re.test(limit[0])) { add("constraint", `constraint.no-${what}`, label, s); limited.add(what); }
     }
 
-    // Money, by what the words around it say it is.
+    // Money, by what the words around it say it is. A figure is the person's money to use only when the clause
+    // says they hold it: a debt, a cost, a loss, a regular amount, money put away or someone else's money is not.
     for (const m of findMoney(s)) {
       const clause = clauseAt(s, m.index, m.text.length).toLowerCase();
+      if (aboutAnother(clause)) continue;
       const at = clause.indexOf(m.text.toLowerCase());
       const before = clause.slice(0, Math.max(0, at)), after = clause.slice(Math.max(0, at) + m.text.length);
       const around = before + " " + after;
       const unit = m.currency;
-      if (/\b(lose|losing|loss|risk|at stake)\b/.test(around)) add("risk", "risk.affordable-loss", `can afford to lose ${m.text.trim()}`, s, { value: m.value, unit });
+      const most = "(?:(?:up to|more than|at most|about|around|over|maybe|only|just|no more than|as much as)\\s+)*$";
+      const canLose = new RegExp(`\\b(?:lose|losing|risk|risking)\\s+${most}`).test(before) || /^\s*(?:at stake|at risk|on the line)\b/.test(after);
+      // "I can't afford to lose £500" says that £500 is too much, not that it is the limit.
+      const tooMuch = /\b(?:can['’]?t|cannot|can not|couldn['’]?t)\s+afford\s+to\s+(?:lose|risk)\s+$/.test(before);
+      const regular = /\b(?:a|per|each|every)\s+(?:week|wk|fortnight|month|mo|year|yr|day)\b|\/ ?(?:wk|week|mo|month|yr|year)\b|\b(?:weekly|monthly|yearly|annual|annually)\b/.test(around);
+      const earns = /\b(?:earn\w*|make|makes|making|made|salary|income|wages?|get paid|am paid|i['’]m paid|paid me|pays|take home|bring in|brings in|revenue|turnover|profit|work(?:s|ing|ed)?\s+(?:as|for|at)\b)/.test(around);
+      const paysOut = /\b(?:i|we)\s+(?:now\s+|also\s+|still\s+|currently\s+)?(?:pay|spend|owe|repay)\b|\b(?:my|our)\s+(?:rent|mortgage|bills?|outgoings|expenses|repayments?|childcare|loan)\b|\bcosts?\s+(?:me|us)\b/.test(around);
+      // "A spare hour is worth £15 to me": the person's own price for their time, which is not the rate they charge.
+      // Only where the sentence prices an hour: "in my spare time I sell prints worth £200 a month" does not.
+      const perHour = /\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after);
+      const spareWorth = /\bworth\b/.test(around) && (/\b(?:spare|free)\s+hour\b/.test(around) || /\bhour\s+of\s+(?:my\s+|our\s+)?(?:spare|free|own)\s+time\b/.test(around) || (/\b(?:spare|free|own)\s+time\b/.test(around) && perHour));
+      if (canLose) { if (!tooMuch) add("risk", "risk.affordable-loss", `can afford to lose ${m.text.trim()}`, s, { value: m.value, unit }); }
+      else if (spareWorth) add("time", "time.spare-value", `a spare hour is worth ${m.text.trim()}`, s, { value: m.value, unit });
       else if (/\b(an hour|per hour|hourly)\b|\/ ?h(?:ou)?r?\b/.test(after) || /\bhourly\b/.test(before)) add("income", "income.hourly", `${m.text.trim()} an hour`, s, { value: m.value, unit });
-      else if (/\b(a|per|each|every)\s+(month|mo)\b|\/ ?mo(?:nth)?\b|\bmonthly\b/.test(around) && /\b(earn|make|salary|income|paid|pays?|bring|take home|revenue)\b/.test(around)) add("income", "income.monthly", `${m.text.trim()} a month`, s, { value: m.value, unit });
-      else if (/\b(a|per|each|every)\s+(year|yr)\b|\/ ?(?:yr|year)\b|\b(annual|yearly|annually)\b/.test(around) && /\b(earn|make|salary|income|paid|pays?)\b/.test(around)) add("income", "income.monthly", `${m.text.trim()} a year`, s, { value: m.value / 12, unit });
-      else if (first && /\b(sav\w+|have|capital|invest\w*|budget|spare|put in|set aside|cash|start with|to work with)\b/.test(around)) add("capital", "capital.liquid", `${m.text.trim()} to deploy`, s, { value: m.value, unit });
+      else if (/\b(a|per|each|every)\s+(month|mo)\b|\/ ?mo(?:nth)?\b|\bmonthly\b/.test(around) && earns && !paysOut) add("income", "income.monthly", `${m.text.trim()} a month`, s, { value: m.value, unit });
+      else if (/\b(a|per|each|every)\s+(year|yr)\b|\/ ?(?:yr|year)\b|\b(annual|yearly|annually)\b/.test(around) && earns && !paysOut) add("income", "income.monthly", `${m.text.trim()} a year`, s, { value: m.value / 12, unit });
+      else if (first && !regular) {
+        const holds = /\b(?:sav\w+|have|got|capital|invest|budget|spare|put in|set aside|cash|start with|to work with|in the bank)\b/.test(around);
+        const owed = /\b(?:mortgage|debts?|owe[ds]?|owing|loans?|borrowed|overdraft|overdrawn|credit cards?|arrears|behind on)\b/.test(around);
+        const spent = /\b(?:lost|spent|spend|paid|pay|pays|paying|cost|costs|stolen|scammed|charged|donated|gave|wasted|blew|fined)\b/.test(before);
+        const putAway = /\b(?:pension|retirement|401k|tied up|locked|equity|worth|valued at|invested|deposit on|down payment)\b/.test(around);
+        const lacking = /\b(?:don['’]t|do not|doesn['’]t|never|wish|if (?:i|we) had|would need|need|needs|short of|lack)\b/.test(before);
+        const forSomethingElse = /\bbudget\b/.test(around) && /^\s*(?:for|on)\s+(?!this\b|it\b|that\b|the (?:business|project|venture)\b|a (?:side |new )?(?:business|project|venture|hustle)\b|start\w*\b|invest\w*\b)/.test(after);
+        if (holds && !owed && !spent && !putAway && !lacking && !forSomethingElse) add("capital", "capital.liquid", `${m.text.trim()} to deploy`, s, { value: m.value, unit });
+      }
     }
 
     // Time.
-    const hours = /\b(\d{1,3})(?:\s?(?:-|–|to)\s?(\d{1,3}))?\s*(?:hours?|hrs?|h)\s*(?:a|per|each|every|\/)\s*(week|wk|day)\b/i.exec(s);
-    if (hours && first) {
-      const lo = Number(hours[1]), hi = hours[2] ? Number(hours[2]) : lo;
+    // "1,5 hours" and "1.5 hours" are one and a half, not five.
+    const hours = /(?<![\d.,])(\d{1,3}(?:[.,]\d)?)(?:\s?(?:-|–|to)\s?(\d{1,3}(?:[.,]\d)?))?\s*(?:hours?|hrs?|h)\s*(?:a|per|each|every|\/)\s*(week|wk|day)\b/i.exec(s);
+    if (hours && first && !aboutAnother(clauseAt(s, hours.index, hours[0].length))) {
+      const num = (t: string): number => Number(t.replace(",", "."));
+      const lo = num(hours[1]), hi = hours[2] ? num(hours[2]) : lo;
       const perWeek = ((lo + hi) / 2) * (/day/i.test(hours[3]) ? 5 : 1);
-      add("time", "time.weekly", `${Math.round(perWeek)} hours a week`, s, { value: perWeek, unit: "hours/week" });
+      add("time", "time.weekly", `${Number.isInteger(perWeek) ? perWeek : perWeek.toFixed(1)} hours a week`, s, { value: perWeek, unit: "hours/week" });
     } else if (first && /\bfull[- ]time\b/i.test(s) && /\b(on this|available|free|can work|to give)\b/i.test(s)) {
       add("time", "time.weekly", "full time", s, { value: 40, unit: "hours/week" });
     }
@@ -202,7 +242,7 @@ export function extract(message: string, ref?: string): Found[] {
     // Things.
     for (const [re, tag, label] of ASSETS) {
       const m = re.exec(s);
-      if (m && mine(s.slice(0, m.index))) add("asset", tag, label, s);
+      if (m && mine(s.slice(0, m.index)) && !NOT_OWNED.test(s.slice(m.index + m[0].length))) add("asset", tag, label, s);
     }
 
     // Skills, only where the sentence says the person has them.
@@ -212,6 +252,12 @@ export function extract(message: string, ref?: string): Found[] {
         if (!m) continue;
         const lead = s.slice(Math.max(0, m.index - 30), m.index);
         if (/\b(need|hire|hiring|looking for|find|want)\s+(an?\s+)?$/i.test(lead) || /\b(not|never)\s+(an?\s+)?$/i.test(lead)) continue;
+        // The clause the word stands in decides: someone else's trade, a trade denied, or one still being learned
+        // is not a skill the person has.
+        const clause = clauseAt(s, m.index, m[0].length);
+        if (aboutAnother(clause)) continue;
+        const led = clause.slice(0, Math.max(0, clause.toLowerCase().indexOf(m[0].toLowerCase())));
+        if ((/\b(?:not|never|no)\b|n['’]t\b/i.test(led) && !/\bnot only\b/i.test(led)) || /\b(?:learn\w*|stud(?:y|ying|ied)|beginner|new to|interested in|curious about|hate|dislike|bad at|terrible at|hopeless at|rusty|course|class|lessons?|book|tutorial)\b/i.test(led)) continue;
         if (tag === "skill.sales" && limited.has("selling")) continue;
         add("skill", tag, label, s);
       }

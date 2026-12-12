@@ -1,0 +1,34 @@
+The later run's payoff per world less the earlier run's, on the same worlds (95% interval; an interval that includes £0 shows no difference):
+
+Regime "matched", 150 worlds:
+  hunter          £17 (-£17 to £71)
+  hunter-follow   -£5 (-£43 to £47)
+  sim-mean        -£20 (-£62 to £36)
+  sim-mean-follow £2 (-£35 to £58)
+  all-trusted     £25 (-£34 to £106)
+  face-value      £0 (£0 to £0)
+  always-pursue   £0 (£0 to £0)
+  always-pass     £0 (£0 to £0)
+  oracle          £0 (£0 to £0)
+
+Regime "dispersed", 150 worlds:
+  hunter          -£14 (-£48 to £16)
+  hunter-follow   -£33 (-£68 to -£0)
+  sim-mean        -£34 (-£73 to -£2)
+  sim-mean-follow -£28 (-£73 to £8)
+  all-trusted     £33 (-£30 to £115)
+  face-value      £0 (£0 to £0)
+  always-pursue   £0 (£0 to £0)
+  always-pass     £0 (£0 to £0)
+  oracle          £0 (£0 to £0)
+
+Regime "harsh", 150 worlds:
+  hunter          -£9 (-£27 to £6)
+  hunter-follow   -£11 (-£29 to £7)
+  sim-mean        -£35 (-£64 to -£9)
+  sim-mean-follow -£40 (-£71 to -£16)
+  all-trusted     -£15 (-£35 to £6)
+  face-value      £0 (£0 to £0)
+  always-pursue   £0 (£0 to £0)
+  always-pass     £0 (£0 to £0)
+  oracle          £0 (£0 to £0)

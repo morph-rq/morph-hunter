@@ -24,7 +24,23 @@ export const BARRIERS = [
 export type BarrierKind = (typeof BARRIERS)[number];
 
 /** Where a number comes from. Reports show it next to every figure. */
-export type Basis = "evidence" | "reference-class" | "user" | "assumption";
+export type Basis = "evidence" | "reference-class" | "user" | "assumption" | "tested";
+
+/** What the person's own tests of an input came to, taken together. */
+export type TestedSummary = {
+  /** How many results were used. */
+  results: number;
+  /** Tries and successes over every count reported. */
+  trials?: number;
+  successes?: number;
+  /** Every figure read, and how far off the readings taken together can be, as a share of the figure. */
+  readings?: number[];
+  relSd?: number;
+  /** The size of the plan's own test of this input, when it offers one. */
+  plannedTrials?: number;
+  /** True when the test was at least as large as the plan asks for: the input then counts as measured. */
+  enough: boolean;
+};
 
 export type ResearchQuestion = {
   /** A plain question a person or a model could answer from a document. */
@@ -35,6 +51,8 @@ export type ResearchQuestion = {
   must?: string[];
   /** For a yes/no question: words that, next to the subject, say the answer is no. */
   against?: string[];
+  /** For a yes/no question: the setting it is asked about. One of these must be in the sentence or the title, so that "prohibited in checked baggage" is not read as an answer about rental platforms. */
+  anyOf?: string[];
   /** What kind of number is expected. */
   unit: "money" | "money-per-hour" | "money-per-month" | "money-per-unit" | "percent" | "count" | "count-per-month" | "hours" | "months" | "boolean";
 };
@@ -52,11 +70,19 @@ export type Quantity = {
   question?: ResearchQuestion;
   /** True when the decision is expected to hinge on it. */
   critical?: boolean;
+  /**
+   * How far one person's figure tends to lie from the market's, as a standard deviation of the logarithm (amounts)
+   * or of the log-odds (shares). 0 for a figure that is the same for everyone, such as a posted fee. Left out, the
+   * declared default applies (src/genome/pool.ts).
+   */
+  ownSpread?: number;
   /** True when the person is the best source for it (their own costs, speed, prices they already charge). */
   userKnows?: boolean;
   /** Random stream to draw from, when an operator needs the value to stay tied to the genome it came from. */
   stream?: string;
   note?: string;
+  /** Set when the person has reported results of their own test of this input. */
+  tested?: TestedSummary;
 };
 
 /** A choice the person controls, as opposed to something uncertain: scale, price point, how hard to push. */
@@ -126,6 +152,12 @@ export type Condition = {
   question?: ResearchQuestion;
 };
 
+/**
+ * How well a stage shows a quantity. binomial: a rate seen in n yes-or-no trials over the stage (n is a number or
+ * an expression over quantities, such as "outreach * 2"). noisy: one reading with relative error relSd.
+ */
+export type Reading = { kind: "binomial"; n: number | string } | { kind: "noisy"; relSd: number };
+
 export type Stage = {
   id: string;
   name: string;
@@ -133,12 +165,21 @@ export type Stage = {
   /** Month the stage starts and how long it runs. The gate is at from + months. */
   from: number;
   months: number;
-  /** Expression over quantities: the stage reveals the truth, and the path continues only where this holds. */
+  /**
+   * Expression over quantities: the path continues only where this holds. It is judged on what the stage has
+   * shown by then, which is a small sample and not the truth (`readings`), and judged again as more comes in.
+   */
   passIf?: string;
   /** Expression for the chance of an outside event going well, independent of the quantities. */
   pSuccess?: string;
-  /** Quantities whose values are known after the stage. */
+  /** Quantities the stage gives a first real reading of. */
   resolves: string[];
+  /**
+   * How good that reading is, by quantity. A quantity the gate reads that has no reading here is taken at the
+   * person's own value where it is theirs to know, and otherwise at what was believed before the stage. Left
+   * out altogether, each quantity in `resolves` gets a reading with a relative error of 30%.
+   */
+  readings?: Record<string, Reading>;
   /** Whether money and commitments made in the stage can be undone. */
   reversible: boolean;
 };

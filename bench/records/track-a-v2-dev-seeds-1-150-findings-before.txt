@@ -1,0 +1,77 @@
+matched, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  51  went at once  38, lost 17,   £80,390  after tests  53, lost 20,  £123,971
+no warning                   23  worth taking   7  went at once   0, lost  0,        £0  after tests   5, lost  0,   £21,147
+note:unmeasured              52  worth taking   4  went at once   3, lost  2,    £2,089  after tests   5, lost  2,    £4,988
+warn:affordable-loss          1  worth taking   0  went at once   0, lost  0,        £0  after tests   0, lost  0,        £0
+warn:base-rate               31  worth taking   3  went at once   3, lost  2,    £1,792  after tests   3, lost  2,    £1,792
+warn:contradiction           36  worth taking   4  went at once   5, lost  2,    £4,003  after tests   5, lost  2,    £4,003
+warn:promotional-only        15  worth taking   2  went at once   2, lost  2,     −£520  after tests   3, lost  2,   £13,986
+warn:single-origin          164  worth taking  26  went at once  17, lost 10,   £12,731  after tests  26, lost 13,   £20,659
+warn:stale                   12  worth taking   1  went at once   2, lost  1,    £2,354  after tests   2, lost  1,    £2,354
+warn:too-good                 1  worth taking   1  went at once   1, lost  0,    £3,318  after tests   1, lost  0,    £3,318
+warn:unmeasured             262  worth taking  42  went at once  38, lost 17,   £80,390  after tests  47, lost 20,   £88,318
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   15  lost  4    £61,623  warn:unmeasured
+   12  lost  7     £9,916  warn:single-origin warn:unmeasured
+    2  lost  2      −£520  warn:promotional-only warn:unmeasured
+    2  lost  1     £1,637  warn:contradiction warn:unmeasured
+    1  lost  1      −£158  warn:base-rate warn:contradiction warn:single-origin warn:unmeasured
+    1  lost  0       £270  warn:contradiction warn:single-origin warn:unmeasured
+    1  lost  1      −£311  warn:single-origin warn:stale warn:unmeasured
+    1  lost  0     £2,665  warn:stale warn:unmeasured
+    1  lost  0     £2,254  warn:base-rate warn:contradiction warn:unmeasured
+    1  lost  0     £3,318  warn:single-origin warn:too-good warn:unmeasured
+    1  lost  1      −£304  warn:base-rate warn:single-origin warn:unmeasured
+
+dispersed, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  56  went at once  45, lost 20,  £143,482  after tests  60, lost 26,  £252,882
+no warning                   11  worth taking   1  went at once   1, lost  1,     −£572  after tests   1, lost  1,     −£572
+note:unmeasured              42  worth taking   5  went at once   4, lost  2,   £12,197  after tests   4, lost  2,   £12,197
+warn:affordable-loss          1  worth taking   0  went at once   0, lost  0,        £0  after tests   0, lost  0,        £0
+warn:base-rate               40  worth taking   7  went at once  11, lost  6,   £13,855  after tests  13, lost  7,   £15,237
+warn:contradiction           43  worth taking   8  went at once  11, lost  5,    £9,148  after tests  12, lost  6,    £8,129
+warn:promotional-only        23  worth taking   7  went at once   1, lost  1,     −£161  after tests   7, lost  2,   £90,388
+warn:single-origin          148  worth taking  24  went at once  15, lost  9,   £76,146  after tests  24, lost 13,   £96,755
+warn:stale                   14  worth taking   2  went at once   2, lost  1,      £135  after tests   3, lost  1,    £2,537
+warn:unmeasured             260  worth taking  46  went at once  43, lost 18,  £144,701  after tests  51, lost 23,  £161,311
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   18  lost  5    £46,723  warn:unmeasured
+    8  lost  4    £76,091  warn:single-origin warn:unmeasured
+    7  lost  3     £1,736  warn:base-rate warn:contradiction warn:unmeasured
+    3  lost  3    −£1,450  warn:base-rate warn:single-origin warn:unmeasured
+    2  lost  1     £6,041  warn:contradiction warn:unmeasured
+    2  lost  1     £1,370  warn:contradiction warn:single-origin warn:unmeasured
+    1  lost  0    £13,569  warn:base-rate warn:unmeasured
+    1  lost  1      −£572  (none)
+    1  lost  1      −£647  warn:single-origin warn:stale
+    1  lost  1      −£161  warn:promotional-only warn:unmeasured
+    1  lost  0       £782  warn:single-origin warn:stale warn:unmeasured
+
+harsh, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  12  went at once  36, lost 30,    £1,633  after tests  43, lost 32,   £11,696
+no warning                   21  worth taking   3  went at once   0, lost  0,        £0  after tests   3, lost  0,    £2,860
+note:unmeasured              56  worth taking   1  went at once   3, lost  3,   −£2,793  after tests   5, lost  4,   −£1,900
+warn:affordable-loss          1  worth taking   0  went at once   0, lost  0,        £0  after tests   0, lost  0,        £0
+warn:base-rate               47  worth taking   1  went at once   4, lost  3,     −£245  after tests   4, lost  3,     −£245
+warn:contradiction           56  worth taking   1  went at once   5, lost  4,     −£445  after tests   5, lost  4,     −£445
+warn:promotional-only        15  worth taking   1  went at once   2, lost  2,     −£691  after tests   3, lost  2,    £5,779
+warn:single-origin          166  worth taking   3  went at once  17, lost 16,   −£2,797  after tests  20, lost 18,   −£2,063
+warn:stale                   12  worth taking   1  went at once   2, lost  1,      £365  after tests   2, lost  1,      £365
+warn:too-good                 1  worth taking   0  went at once   1, lost  1,     −£470  after tests   1, lost  1,     −£470
+warn:unmeasured             261  worth taking   8  went at once  36, lost 30,    £1,633  after tests  39, lost 32,    £2,366
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   14  lost 11     £3,984  warn:unmeasured
+   11  lost 10      −£722  warn:single-origin warn:unmeasured
+    2  lost  2      −£591  warn:base-rate warn:contradiction warn:single-origin warn:unmeasured
+    2  lost  2      −£691  warn:promotional-only warn:unmeasured
+    1  lost  1      −£291  warn:contradiction warn:unmeasured
+    1  lost  1      −£297  warn:contradiction warn:single-origin warn:unmeasured
+    1  lost  1      −£329  warn:single-origin warn:stale warn:unmeasured
+    1  lost  0       £694  warn:stale warn:unmeasured
+    1  lost  0       £733  warn:base-rate warn:contradiction warn:unmeasured
+    1  lost  1      −£470  warn:single-origin warn:too-good warn:unmeasured
+    1  lost  1      −£387  warn:base-rate warn:single-origin warn:unmeasured
+

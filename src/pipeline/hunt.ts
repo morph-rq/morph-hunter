@@ -6,7 +6,7 @@
 
 import type { Genome, Quantity } from "../genome/types.ts";
 import type { DecisionInputs, Known, Profile, ResourceKind } from "../profile/types.ts";
-import { decisionInputs } from "../profile/profile.ts";
+import { decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import type { World } from "../world/world.ts";
 import type { EventLog } from "../store/log.ts";
 import type { SearchSource } from "../research/types.ts";
@@ -14,14 +14,17 @@ import { Researcher, type DocNote, type Extractor, type Rejection, type Research
 import { discover, scanQueries, type Dropped } from "../discover/discover.ts";
 import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
 import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
+import { money } from "../verify/audit.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
 import { simulate, type SimOptions } from "../econ/simulate.ts";
 import { distQuantile } from "../econ/dist.ts";
-import { evppi } from "../decision/voi.ts";
+import { clearOf, evppiEstimate } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
 import { mean, quantile } from "../core/util.ts";
 import { Answers, answerKey } from "./answers.ts";
-import type { Forecast, Forecasts } from "../learn/forecasts.ts";
+import { Results } from "./results.ts";
+import type { Tested } from "../genome/tested.ts";
+import { eventOf, type Forecast, type Forecasts, type NewForecast } from "../learn/forecasts.ts";
 
 export type HuntOptions = {
   /** The moment of the hunt. Passed in, never read from a clock, so a hunt can be repeated exactly. */
@@ -47,6 +50,8 @@ export type HuntDeps = {
   sources: SearchSource[];
   log?: EventLog | null;
   answers?: Answers;
+  /** What the person's own tests came to. */
+  results?: Results;
   forecasts?: Forecasts;
   extractor?: Extractor;
   onStep?: (step: Step) => void;
@@ -62,8 +67,16 @@ export type Assessed = Assessment & {
   why: string;
   /** A change to one of its own settings that made it clearly better, if one was found. */
   improved?: { setting: string; to: number; gain: number };
+  /**
+   * A setting that looked clearly better still and was not taken, because at that size the verdict would be a lower
+   * one: what it would add over the figures shown, what it would need first, and what it puts in before the first
+   * chance to stop beside what the advised setting does.
+   */
+  passedOver?: { setting: string; to: number; gain: number; needs: string[]; hours: [number, number] | null; stake: [number, number] | null };
   /** Inputs fixed from the person's own answers. */
   answered: string[];
+  /** Inputs moved by results of the person's own tests. */
+  tested: Tested[];
 };
 
 export type Question = {
@@ -83,7 +96,7 @@ export type Portfolio = {
   certaintyEquivalent: number;
   meanNpv: number;
   pLoss: number;
-  /** Mean of the worst tenth of joint outcomes. */
+  /** Mean of the worst tenth of joint outcomes, in money: the person's hours are not priced into it. */
   shortfall10: number;
   weeklyHours: number;
   peakCapital: number;
@@ -162,7 +175,7 @@ function overlaps(a: Assessed, b: Assessed, parents: Map<string, string[]>): boo
 function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, string[]>): { chosen: Assessed[]; portfolio: Portfolio | null } {
   const order = [...ready].sort((a, b) => b.valuation!.certaintyEquivalent - a.valuation!.certaintyEquivalent);
   const chosen: Assessed[] = [], leftOut: Portfolio["leftOut"] = [];
-  let joint: Float64Array | null = null, hours = 0, cash = 0, best = 0;
+  let joint: Float64Array | null = null, jointCash: Float64Array | null = null, hours = 0, cash = 0, best = 0;
   const capitalKnown = inputs.liquidCapital.status !== "unknown";
   for (const a of order) {
     const twin = chosen.find((c) => overlaps(a, c, parents));
@@ -171,11 +184,12 @@ function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, 
     if (chosen.length > 0 && hours + h > inputs.weeklyHours.value * 1.05) { leftOut.push({ title: a.genome.title, because: `together they would need about ${Math.round(hours + h)} hours a week` }); continue; }
     if (chosen.length > 0 && capitalKnown && cash + c > inputs.liquidCapital.value) { leftOut.push({ title: a.genome.title, because: "together they could tie up more cash than you have" }); continue; }
     const next: Float64Array = joint ? addInto(joint, a.sim!.npv) : a.sim!.npv;
-    const worth = value(next, inputs).certaintyEquivalent;
+    const nextCash: Float64Array = jointCash ? addInto(jointCash, a.sim!.cashNpv) : a.sim!.cashNpv;
+    const worth = value({ npv: next, cashNpv: nextCash }, inputs).certaintyEquivalent;
     if (worth <= best) { leftOut.push({ title: a.genome.title, because: "adding it makes the whole worth less once shared risk is counted" }); continue; }
-    chosen.push(a); joint = next; hours += h; cash += c; best = worth;
+    chosen.push(a); joint = next; jointCash = nextCash; hours += h; cash += c; best = worth;
   }
-  if (!joint) return { chosen, portfolio: null };
+  if (!joint || !jointCash) return { chosen, portfolio: null };
   let losses = 0;
   for (let i = 0; i < joint.length; i++) if (joint[i] < 0) losses++;
   const tags = new Map<string, string[]>();
@@ -183,7 +197,7 @@ function choose(ready: Assessed[], inputs: DecisionInputs, parents: Map<string, 
   return {
     chosen,
     portfolio: {
-      certaintyEquivalent: best, meanNpv: mean(joint), pLoss: losses / joint.length, shortfall10: expectedShortfall(joint, 0.1),
+      certaintyEquivalent: best, meanNpv: mean(joint), pLoss: losses / joint.length, shortfall10: expectedShortfall(jointCash, 0.1),
       weeklyHours: hours, peakCapital: cash,
       shared: [...tags].filter(([, titles]) => titles.length > 1).map(([tag, titles]) => ({ tag, titles })),
       leftOut,
@@ -207,7 +221,7 @@ function scenarios(inputs: DecisionInputs, key: "hourlyValue" | "weeklyHours"): 
  */
 function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions): number {
   if (states.length === 0 || valued.length === 0) return 0;
-  const ce = states.map((s) => valued.map((a) => value(simulate(a.genome, econContext(s.inputs), sim).npv, s.inputs).certaintyEquivalent));
+  const ce = states.map((s) => valued.map((a) => value(simulate(a.genome, econContext(s.inputs), sim), s.inputs).certaintyEquivalent));
   const hours = valued.map(weeklyHoursOf);
   // A plan is an ordered set; under a state it is carried out as far as the hours allow.
   const carriedOut = (plan: number[], s: number): number => {
@@ -225,8 +239,9 @@ function worthOfKnowing(valued: Assessed[], states: Scenario[], sim: SimOptions)
   return Math.max(0, informed - uninformed);
 }
 
-function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
-  const live = all.filter((a) => !a.findings.some((f) => f.severity === "block" && f.audit !== "promotional-only"));
+/** The questions worth putting to the person, the needed ones first. Exported so that a test can reach it. */
+export function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, limit: number): Question[] {
+  const live = all.filter((a) => !a.findings.some((f) => f.severity === "block"));
   const valued = live.filter((a) => a.sim !== null);
   const needed: Question[] = [], optional: Question[] = [];
 
@@ -251,15 +266,43 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
   const timeHeavy = valued.filter((a) => a.sim!.summary.meanHours >= TIME_MATTERS_HOURS);
   if (inputs.hourlyValue.status === "unknown" && timeHeavy.length > 0) {
     needed.push({
-      id: "profile:income.hourly", target: { kind: "profile", tag: "income.hourly", resource: "income" }, text: "What is an hour of your spare time worth to you?",
+      id: `profile:${SPARE_HOUR}`, target: { kind: "profile", tag: SPARE_HOUR, resource: "time" }, text: "What is an hour of your spare time worth to you?",
       why: "Until I know, your time is counted as free, which flatters anything that takes many hours.", unit: `${inputs.currency} per hour`, worth: null, bearsOn: timeHeavy.map((a) => a.genome.title),
     });
   }
-  const cashHeavy = valued.filter((a) => a.sim!.summary.peakCapitalP90 > 0 && a.valuation!.certaintyEquivalent > 0);
+  // A "no" given at a price for the person's hours that they never stated, where it would be a "yes" at a lower
+  // one: only they can say what a spare hour is worth to them.
+  const hourTurns = valued.filter((a) => a.cause === "person-unknown" && a.turnsOnHour);
+  if (hourTurns.length > 0) {
+    needed.push({
+      id: `profile:${SPARE_HOUR}`, target: { kind: "profile", tag: SPARE_HOUR, resource: "time" }, text: "What is an hour of your spare time worth to you?",
+      why: `So far an hour of yours is priced at ${money(inputs.hourlyValue.value, inputs.currency)}, the rate you charge, which is what a client pays. An hour you would not have sold may be worth less to you. Whether ${hourTurns.length === 1 ? `"${hourTurns[0].genome.title}" is` : "some of these are"} worth doing turns on it.`, unit: `${inputs.currency} per hour`, worth: null, bearsOn: hourTurns.map((a) => a.genome.title),
+    });
+  }
+  // A verdict that waits on a figure about the person is never left without its question.
+  const held = (a: Assessed, audit: string): boolean => a.cause === "person-unknown" && a.findings.some((f) => f.audit === audit && f.severity === "warn");
+  const cashHeavy = valued.filter((a) => a.sim!.summary.peakCapitalP90 > 0 && (a.valuation!.certaintyEquivalent > 0 || held(a, "liquidity")));
   if (inputs.liquidCapital.status === "unknown" && cashHeavy.length > 0) {
     needed.push({
       id: "profile:capital.liquid", target: { kind: "profile", tag: "capital.liquid", resource: "capital" }, text: "How much money could you put to work without it hurting?",
       why: "Some of these tie up cash before they pay back, and without this I cannot allow for the risk to you.", unit: inputs.currency, worth: null, bearsOn: cashHeavy.map((a) => a.genome.title),
+    });
+  }
+
+  // A figure about the person that was assumed, where an opportunity that would otherwise go on does not fit the
+  // assumed figure: the verdict on it waits for their answer.
+  const waiting = (audit: string): string[] => valued.filter((a) => held(a, audit)).map((a) => a.genome.title);
+  const tight = waiting("capacity"), deep = waiting("affordable-loss");
+  if (tight.length > 0) {
+    needed.push({
+      id: "profile:time.weekly", target: { kind: "profile", tag: "time.weekly", resource: "time" }, text: "How many hours a week could you give this?",
+      why: `${inputs.weeklyHours.why} Something here needs more than that.`, unit: "hours a week", worth: null, bearsOn: tight,
+    });
+  }
+  if (deep.length > 0) {
+    needed.push({
+      id: "profile:risk.affordable-loss", target: { kind: "profile", tag: "risk.affordable-loss", resource: "risk" }, text: "How much could you lose on something like this without it hurting?",
+      why: `${inputs.affordableLoss.why} A bad outcome here loses more than that.`, unit: inputs.currency, worth: null, bearsOn: deep,
     });
   }
 
@@ -271,7 +314,7 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
   const best = Math.max(0, ...valued.map((a) => a.valuation!.certaintyEquivalent));
   const bar = Math.max(inputs.hourlyValue.value * 0.05, best * 0.03);
   const profileQuestions: { key: "hourlyValue" | "weeklyHours"; tag: string; resource: ResourceKind; text: string; unit: string }[] = [
-    { key: "hourlyValue", tag: "income.hourly", resource: "income", text: "What is an hour of your spare time worth to you?", unit: `${inputs.currency} per hour` },
+    { key: "hourlyValue", tag: SPARE_HOUR, resource: "time", text: "What is an hour of your spare time worth to you?", unit: `${inputs.currency} per hour` },
     { key: "weeklyHours", tag: "time.weekly", resource: "time", text: "How many hours a week could you give this?", unit: "hours a week" },
   ];
   for (const p of profileQuestions) {
@@ -288,9 +331,12 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
   for (const a of valued) {
     const zero = new Float64Array(a.sim!.n);
     for (const [name, q] of Object.entries(a.genome.quantities)) {
-      if (!q.userKnows || q.formula !== undefined || q.basis === "user" || !q.dist || q.dist.kind === "fixed") continue;
-      const worth = evppi([a.sim!.npv, zero], a.sim!.inputs[name]);
-      if (worth <= bar) continue;
+      if (!q.userKnows || q.formula !== undefined || q.basis === "user" || q.basis === "tested" || !q.dist || q.dist.kind === "fixed") continue;
+      // The worth is an estimate from the simulation's own draws. A question is put only when it is above the bar
+      // and cannot be put down to noise: a figure the payoff does not read scores above zero in about half of runs.
+      const known = evppiEstimate([a.sim!.npv, zero], a.sim!.inputs[name]);
+      if (!clearOf(known, bar)) continue;
+      const worth = known.value;
       const key = answerKey(a.genome, name);
       const same = optional.find((o) => o.id === `input:${key}`);
       if (same) { same.worth = (same.worth ?? 0) + worth; same.bearsOn.push(a.genome.title); continue; }
@@ -307,9 +353,9 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
 
 const round = (x: number): string => (Math.abs(x) >= 100 ? Math.round(x).toLocaleString("en") : Number(x.toPrecision(2)).toString());
 
-function forecastsFor(a: Assessed, now: string): Omit<Forecast, "id">[] {
+function forecastsFor(a: Assessed, now: string): NewForecast[] {
   if (!a.sim) return [];
-  const out: Omit<Forecast, "id">[] = [];
+  const out: NewForecast[] = [];
   const base = { genome: a.genome.id, template: a.genome.lineage.template?.split(":")[0], subject: a.genome.title, madeAt: now };
   const first = a.genome.stages[0];
   if (first && (first.passIf !== undefined || first.pSuccess !== undefined)) {
@@ -331,6 +377,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   const { profile, world, now } = { ...deps, now: options.now };
   const sim: SimOptions = { n: options.sim?.n ?? 4000, seed: options.sim?.seed ?? 1 };
   const answers = deps.answers ?? new Answers(null);
+  const results = deps.results ?? new Results(null);
   const steps: Step[] = [];
   const step = (id: string, title: string, detail: string): void => {
     const s = { id, title, detail };
@@ -387,7 +434,9 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   // 6. Trial.
   const judge = (l: Live): Assessed => {
     const g = ground(l.genome, world, now);
-    return { ...assess({ genome: g.genome, fit: l.fit, grounded: g.grounded, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered };
+    // The person's own results come last: they update what is typical and what the sources say, never the reverse.
+    const t = results.apply(g.genome);
+    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, setAside: g.setAside, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested };
   };
   let assessed = live.map(judge);
 
@@ -396,14 +445,18 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   if (deps.sources.length > 0) {
     const deeper: ResearchRequest[] = [];
     for (const a of assessed) {
-      if (a.findings.some((f) => f.severity === "block" && f.audit !== "promotional-only")) continue;
-      const thin = new Set([...a.open, ...a.bar.gapQuantities]);
+      if (a.findings.some((f) => f.severity === "block")) continue;
+      // A figure only a seller gave is the first place to look harder: one independent page settles it.
+      const thin = new Set([...a.open, ...a.bar.gapQuantities, ...a.setAside.map((s) => s.quantity)]);
       for (const s of a.swings.slice(0, 3)) {
         const g = a.grounded.find((x) => x.quantity === s.quantity);
         if (!g || g.origins < 2) thin.add(s.quantity);
       }
       deeper.push(...requestsFor(a.genome, (name) => thin.has(name)));
-      if (a.findings.some((f) => f.audit === "enabler")) deeper.push(...a.genome.enablers.filter((c) => c.question).map((c) => ({ claim: c.claim, text: c.text, question: c.question! })));
+      // What decides whether it still exists is looked for again where nothing settled it.
+      for (const [audit, conditions] of [["enabler", a.genome.enablers], ["kill-condition", a.genome.killConditions]] as const) {
+        if (a.findings.some((f) => f.audit === audit)) deeper.push(...conditions.filter((c) => c.question).map((c) => ({ claim: c.claim, text: c.text, question: c.question! })));
+      }
     }
     const again = unique(deeper);
     if (again.length > 0) {
@@ -420,19 +473,31 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   assessed = assessed.map((a) => {
     if (!a.sim || RANK[a.verdict] < RANK["test-first"] || !(a.genome.levers?.length)) return a;
     const ctx = econContext(inputs);
-    let best: { g: Genome; ce: number } | null = null;
-    for (const variant of leverVariants(a.genome)) {
-      const ce = value(simulate(variant, ctx, sim).npv, inputs).certaintyEquivalent;
-      if (!best || ce > best.ce) best = { g: variant, ce };
-    }
     const current = a.valuation!.certaintyEquivalent;
-    if (!best || best.ce <= current + Math.max(2 * a.sim.summary.stderr, Math.abs(current) * 0.02)) return a;
-    const better = assess({ genome: best.g, fit: a.fit, grounded: a.grounded, world, inputs, now, sim });
-    if (RANK[better.verdict] < RANK[a.verdict]) return a;
-    const lever = a.genome.levers!.find((l) => best!.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(best!.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
-    improvedCount++;
-    const to = (best.g.quantities[lever.quantity].dist as { value: number }).value;
-    return { ...better, genome: { ...best.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current } };
+    const clear = current + Math.max(2 * a.sim.summary.stderr, Math.abs(current) * 0.02);
+    // Every setting clearly better than the present one, best first. The best whose verdict is no lower is taken.
+    // One whose verdict would be lower is not taken, and is not dropped in silence either: the best of those is
+    // named with what it would need, so the person knows a larger plan was looked at and why it is not the advice.
+    const ranked = leverVariants(a.genome)
+      .map((g) => ({ g, ce: value(simulate(g, ctx, sim), inputs).certaintyEquivalent }))
+      .filter((v) => v.ce > clear).sort((x, y) => y.ce - x.ce);
+    let over: { setting: string; to: number; ce: number; needs: string[]; hours: number | null; stake: number | null } | null = null;
+    const pair = (x: number | null, y: number | null | undefined): [number, number] | null => (x !== null && y !== null && y !== undefined ? [x, y] : null);
+    const passed = (shown: Assessment): Pick<Assessed, "passedOver"> => (over && over.ce > shown.valuation!.certaintyEquivalent
+      ? { passedOver: { setting: over.setting, to: over.to, gain: over.ce - shown.valuation!.certaintyEquivalent, needs: over.needs, hours: pair(over.hours, shown.bar?.hours), stake: pair(over.stake, shown.bar?.stake) } }
+      : {});
+    for (const v of ranked) {
+      const better = assess({ genome: v.g, fit: a.fit, grounded: a.grounded, setAside: a.setAside, world, inputs, now, sim });
+      const lever = a.genome.levers!.find((l) => v.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(v.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
+      const to = (v.g.quantities[lever.quantity].dist as { value: number }).value;
+      if (RANK[better.verdict] < RANK[a.verdict]) {
+        over ??= { setting: lever.label, to, ce: better.valuation?.certaintyEquivalent ?? v.ce, needs: better.bar && !better.bar.met ? better.bar.gaps : better.reasons.slice(0, 1), hours: better.bar?.hours ?? null, stake: better.bar?.stake ?? null };
+        continue;
+      }
+      improvedCount++;
+      return { ...better, genome: { ...v.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current }, ...passed(better) };
+    }
+    return over ? { ...a, ...passed(a) } : a;
   });
   if (improvedCount > 0) step("improve", "Tried each survivor's own settings", `${plural(improvedCount, "candidate")} improved by changing one setting.`);
 
@@ -442,9 +507,11 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   const tests = assessed.filter((a) => a.verdict === "test-first" && !chosen.some((c) => overlaps(a, c, parents))).sort((a, b) => (b.test?.net ?? 0) - (a.test?.net ?? 0));
   const watch = assessed.filter((a) => a.verdict === "monitor");
   const nothing = chosen.length === 0 && tests.length === 0;
+  // A test named only to get a first figure has no worth worked out for it, and is not called worth running.
+  const valuedTests = tests.filter((a) => !a.test?.unvalued).length;
   step("choose", "Chose what fits together", nothing
     ? "Nothing investigated is worth committing to or testing now."
-    : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${tests.length ? `, ${plural(tests.length, "small test")} worth running` : ""}.`);
+    : `${plural(chosen.length, "opportunity", "opportunities")} worth a first stage${valuedTests ? `, ${plural(valuedTests, "small test")} worth running` : ""}${tests.length - valuedTests ? `, ${plural(tests.length - valuedTests, "missing figure")} with a cheap way to find out` : ""}.`);
 
   // 10. What to ask, if anything.
   const declined = new Set(options.declined ?? []);
@@ -454,7 +521,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   // 11. Predictions, written down before anything happens.
   const forecasts: Forecast[] = [];
   for (const a of [...chosen, ...tests]) {
-    for (const f of forecastsFor(a, now)) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}` });
+    for (const f of forecastsFor(a, now)) forecasts.push(deps.forecasts ? deps.forecasts.register(f) : { ...f, id: `f_${forecasts.length}`, event: eventOf(f) });
   }
   if (forecasts.length > 0) step("forecast", "Wrote down what I expect, to be checked later", `${plural(forecasts.length, "forecast")} recorded.`);
 

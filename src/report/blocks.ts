@@ -37,6 +37,8 @@ export type OpportunityBlock = {
   /** Why the gap exists and has not closed. */
   persistence: string[];
   improved?: string;
+  /** A setting that looked better still and is not the advice, with what it would need first. */
+  passedOver?: string;
   timing?: string;
   /** Short form: only the title, the verdict and the reasons are meant to be shown. */
   compact: boolean;
@@ -75,14 +77,18 @@ export type EvidenceInput = {
   label: string;
   value: string;
   range?: string;
-  basis: "evidence" | "reference-class" | "user" | "assumption" | "open";
+  basis: "evidence" | "reference-class" | "user" | "assumption" | "tested" | "open";
   basisLabel: string;
   critical: boolean;
   origins?: number;
   stale?: boolean;
   conflictsWithPrior?: boolean;
+  /** A sentence that names what the sources say, what is usual, and how the two were weighed, when they cannot both be right. */
+  conflict?: string;
   sources: { title: string; origin: string; kind: string; url?: string; published?: string; quote: string; value?: string; stance: "supports" | "refutes" }[];
   note?: string;
+  /** A sentence about a figure that was found and kept out of the estimate because only a seller vouches for it. */
+  aside?: string;
 };
 
 export type EvidenceBlock = {
@@ -90,7 +96,8 @@ export type EvidenceBlock = {
   id: string;
   title: string;
   inputs: EvidenceInput[];
-  bar: { tier: 0 | 1 | 2; met: boolean; stake: string | null; share: string | null; gaps: string[] };
+  /** `stake` and `share` are money. `atStake` says the money and the person's hours before the first exit, apart, in words. */
+  bar: { tier: 0 | 1 | 2; met: boolean; stake: string | null; share: string | null; atStake: string | null; gaps: string[] };
   /** Figures that were found and not used, and why. */
   cautions: string[];
   /** Short form: shown for an opportunity that is not a lead, to say what is missing. */
@@ -131,6 +138,8 @@ export type ExperimentBlock = {
   figures: Figure[];
   reversible: boolean;
   why: string;
+  /** For a test: how to say what it came to, so that the estimate it measures can be updated on it. */
+  afterwards?: string;
 };
 
 export type QuestionBlock = {

@@ -38,6 +38,7 @@ const USAGE = `Morph Hunter
   hunter serve [options]              the workspace in a browser, on this machine only
   hunter mcp [options]                serve the kernel's tools to another agent over stdio
   hunter bench [options]              the benchmark on synthetic worlds
+  hunter check-model [options]        ask your language model for each thing the system needs of one, and say what it did
 
 Options
   --workspace <name>   which workspace to use (default "default")
@@ -46,6 +47,13 @@ Options
   --demo               use the synthetic corpus shipped with the repository
   --memory             keep nothing on disk
   --port <n>           (serve) the port on this machine (default 4319; 0 picks a free one)
+  --split <dev|heldout> --worlds <n> --from <seed> --n <draws> --regime <name> --truth <1|2> --out <file>
+                       (bench) which worlds, and which account of a trial they are scored against; see bench/run.ts
+  --compare <record> --with <record>
+                       (bench) two records written with --out, compared world by world; nothing is run
+  --timeout <seconds> --only <ids> --out <file>
+                       (check-model) the longest one case may take (default 300), which cases to run, and a file
+                       for the result as JSON. The person and the documents in the cases are invented.
 
 Searching the web is optional and uses a search service you set up yourself. Without --demo or --corpus:
   MORPH_HUNTER_SEARXNG_URL      a SearXNG instance, such as http://127.0.0.1:8888
@@ -72,7 +80,7 @@ export type Args = { command: string; rest: string[]; flags: Record<string, stri
 
 export function parseArgs(argv: string[]): Args {
   const flags: Record<string, string | true> = {}, rest: string[] = [];
-  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "out", "model", "base", "provider"]);
+  const takesValue = new Set(["workspace", "home", "corpus", "port", "seed", "n", "worlds", "split", "regime", "from", "truth", "out", "compare", "with", "model", "base", "provider", "timeout", "only"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
@@ -282,6 +290,42 @@ async function forecasts(args: Args): Promise<void> {
   session.close();
 }
 
+/**
+ * The model the person set up, asked for each thing the system needs of one. Returns the exit code: 1 when a case
+ * failed, so that a script can tell. It opens no workspace of the person's, starts no tool server and searches nothing.
+ */
+export async function checkModelCommand(flags: Args["flags"], env: Record<string, string | undefined> = process.env, provided?: ModelProvider, print: (text: string) => void = out): Promise<number> {
+  const { checkModel, checkText, caseLine, CHECK_CASES } = await import("../harness/check-model.ts");
+  let provider = provided ?? null;
+  if (!provider) {
+    const config = modelConfig(flags, env);
+    if (!config) throw new Error("No language model is set up, so there is nothing to check. Name one with --provider, --base and --model (or MORPH_HUNTER_PROVIDER, MORPH_HUNTER_BASE_URL and MORPH_HUNTER_MODEL); `hunter help` has the details.");
+    provider = (await import("../model/providers/index.ts")).createProvider(config);
+  }
+  const limit = flags.timeout === undefined ? 300 : Number(flags.timeout);
+  if (!Number.isFinite(limit) || limit < 5 || limit > 3600) throw new Error("--timeout is a number of seconds between 5 and 3600");
+  const known = CHECK_CASES.map((c) => c.id);
+  const only = typeof flags.only === "string" ? flags.only.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  const unknown = (only ?? []).filter((id) => !known.includes(id));
+  if (unknown.length || (only && only.length === 0)) throw new Error(`--only takes case names separated by commas. The cases are: ${known.join(", ")}.`);
+  const quiet = flags.quiet === true || flags.json === true;
+  if (!quiet) {
+    print(`Checking "${provider.model}". About fifteen short requests go to the model server and nowhere else.`);
+    print(provider.local ? "The server is on this machine or your network." : "The server is a cloud service: it is sent an invented person's details and documents that ship with the repository, nothing of yours, and it may charge for the requests.");
+    print("");
+  }
+  const report = await checkModel(provider, { corpus: DEMO_CORPUS, timeoutMs: limit * 1000, ...(only ? { only } : {}), ...(quiet ? {} : { on: (c) => print(caseLine(c)) }) });
+  if (flags.json) print(JSON.stringify(report, null, 2));
+  else if (quiet) print(checkText(report));
+  else print("\n" + checkText(report, false));
+  if (typeof flags.out === "string") {
+    const file = path.resolve(flags.out);
+    fs.writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
+    if (!flags.json) print(`The result is in ${file}. It holds no key and no address.`);
+  }
+  return report.failed ? 1 : 0;
+}
+
 function verifyLog(flags: Args["flags"]): void {
   const file = path.join(workspaceDir(flags), "events.jsonl");
   if (!fs.existsSync(file)) { out(`No history at ${file}.`); return; }
@@ -302,6 +346,7 @@ export async function main(argv: string[]): Promise<number> {
       case "serve": { const { serve } = await import("../server/main.ts"); await serve(args); break; }
       case "mcp": { const { serveMcp } = await import("../mcp/main.ts"); await serveMcp(args); break; }
       case "bench": { const { bench } = await import("../../bench/run.ts"); await bench(args); break; }
+      case "check-model": return await checkModelCommand(args.flags);
       case "help": case "--help": case "-h": out(USAGE); break;
       default: out(`Unknown command "${args.command}".\n\n${USAGE}`); return 2;
     }

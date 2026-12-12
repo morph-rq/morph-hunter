@@ -1,0 +1,39 @@
+harsh, seeds 1 to 150, 300 opportunities
+all                         300  worth taking  12  went at once  28, lost 23,    £3,813  after tests  40, lost 29,   £12,537
+no warning                  299  worth taking  12  went at once  27, lost 22,    £4,283  after tests  39, lost 28,   £13,007
+note:base-rate               46  worth taking   1  went at once   3, lost  3,   −£1,514  after tests   4, lost  3,     −£800
+note:contradiction           53  worth taking   1  went at once   5, lost  5,   −£2,102  after tests   6, lost  5,   −£1,387
+note:promotional-only        15  worth taking   1  went at once   1, lost  1,     −£167  after tests   3, lost  2,    £6,187
+note:single-origin          167  worth taking   3  went at once  16, lost 14,   −£2,214  after tests  18, lost 16,   −£3,150
+note:stale                   12  worth taking   1  went at once   0, lost  0,        £0  after tests   1, lost  0,      £678
+note:unmeasured             270  worth taking   8  went at once  28, lost 23,    £3,813  after tests  34, lost 27,    £2,994
+warn:too-good                 1  worth taking   0  went at once   1, lost  1,     −£470  after tests   1, lost  1,     −£470
+
+Go-aheads at the first verdict, by the warnings that stood beside them:
+   27  lost 22     £4,283  (none)
+    1  lost  1      −£470  warn:too-good
+
+Evidence asked for at the first verdict: tier 0 on 257, tier 1 on 43, tier 2 on 0; not valued 33.
+
+19 of 300 opportunities have another verdict than in the rows after step 1:
+  seed 7 sewing machine: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£209; earned −£209 → £0, after tests −£209 → −£17
+  seed 18 data analysis: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£1,220; earned −£1,220 → £0, after tests −£1,220 → −£144
+  seed 19 photography: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays −£738; earned −£738 → £0, after tests −£738 → −£822
+  seed 20 translation: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£735; earned −£735 → £0, after tests −£735 → −£114
+  seed 37 photography: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£333; earned −£333 → £0, after tests −£333 → −£39
+  seed 46 van: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£72; earned −£72 → £0, after tests −£72 → −£14
+  seed 65 design: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays −£570; earned −£570 → £0, after tests −£570 → −£453
+  seed 78 design: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£991; earned −£991 → £0, after tests −£991 → −£123
+  seed 80 translation: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£395; earned −£395 → £0, after tests −£395 → −£48
+  seed 85 teaching: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£295; earned −£295 → £0, after tests −£295 → −£42
+  seed 95 data analysis: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£1,140; earned −£1,140 → £0, after tests −£1,140 → −£147
+  seed 125 design: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£1,597; earned −£1,597 → £0, after tests −£1,597 → −£237
+  seed 127 design: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£270; earned −£270 → £0, after tests −£270 → −£42
+  seed 130 photography: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays −£572; earned −£572 → £0, after tests −£572 → −£680
+  seed 133 boat: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays £694; earned £694 → £0, after tests £694 → £678
+  seed 136 boat: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays £733; earned £733 → £0, after tests £733 → £714
+  seed 140 bookkeeping: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£867; earned −£867 → £0, after tests −£867 → −£105
+  seed 144 sewing machine: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → reject; going ahead really pays −£387; earned −£387 → £0, after tests −£387 → −£31
+  seed 148 camera: pursue-staged:clears → test-first:test:worth; after tests pursue-staged → pursue-staged; going ahead really pays −£233; earned −£233 → £0, after tests −£233 → −£256
+Evidence asked for: more on 0, less on 0, the same on 300.
+Earned in all, later less earlier: at the first verdict £9,198, after tests £7,276, over 150 worlds.

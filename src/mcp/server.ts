@@ -151,6 +151,47 @@ const TOOLS: HunterTool[] = [
     },
   },
   {
+    name: "hunter_test_result",
+    title: "Report what a test came to",
+    description: "Record the result of a test the person ran themselves, when an idea's verdict was to test first. Give a count as `successes` and `trials` (4 people said yes of 30 asked), or one figure read off as `reading` (38 for a price of 38 a day; for a share give the fraction, 0.27). `idea` is the idea's number in the last report; leave it out when only one idea has a test open. The estimate the test measures is updated on the result by Bayes' rule and the ideas are looked at again. Report only what the person observed: an invented result corrupts every later figure.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "integer", minimum: 1, maximum: 99, description: "The idea's number in the last report (1 is the first)." },
+        successes: { type: "integer", minimum: 0 }, trials: { type: "integer", minimum: 1 },
+        reading: { type: "number", description: "A figure above zero." },
+        experiment: { type: "string", minLength: 1, maxLength: 80, description: "The test's id, when the idea offers more than one of the same kind." },
+      },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (args, session) => {
+      const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+      const count = args.successes !== undefined || args.trials !== undefined, read = args.reading !== undefined;
+      if (count === read) throw new Mistake("Give either \"successes\" and \"trials\", or one \"reading\".");
+      if (count && (!whole(args.successes) || !whole(args.trials) || args.trials < 1 || args.successes > args.trials)) throw new Mistake("\"trials\" is a whole number of one or more, and \"successes\" a whole number no larger.");
+      if (read && !(typeof args.reading === "number" && Number.isFinite(args.reading) && args.reading > 0)) throw new Mistake("\"reading\" must be a number above zero.");
+      if (args.idea !== undefined && !(whole(args.idea) && args.idea >= 1)) throw new Mistake("\"idea\" is the idea's number in the last report, starting at 1.");
+      if (!session.last) throw new Mistake("Nothing has been looked at yet, so there is no test to report on. Say something as the person first.");
+      const report = count ? { successes: args.successes as number, trials: args.trials as number } : { reading: args.reading as number };
+      return shown(await session.tested((args.idea as number | undefined) ?? null, report, undefined, typeof args.experiment === "string" ? args.experiment : undefined), session, { listQuestions: true });
+    },
+  },
+  {
+    name: "hunter_test_withdraw",
+    title: "Take back a test result",
+    description: "Remove the results reported for one idea's tests, when a figure was given wrongly. The estimate goes back to what it was before them and the ideas are looked at again. `idea` is the idea's number in the last report; leave it out when only one idea holds a result.",
+    inputSchema: { type: "object", properties: { idea: { type: "integer", minimum: 1, maximum: 99 } }, additionalProperties: false },
+    readOnly: false,
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (args, session) => {
+      if (args.idea !== undefined && !(typeof args.idea === "number" && Number.isInteger(args.idea) && args.idea >= 1)) throw new Mistake("\"idea\" is the idea's number in the last report, starting at 1.");
+      if (!session.last) throw new Mistake("Nothing has been looked at yet.");
+      return shown(await session.untested((args.idea as number | undefined) ?? null), session, { listQuestions: true });
+    },
+  },
+  {
     name: "hunter_skip",
     title: "Skip the open questions",
     description: "Leave the open questions unanswered, when the person does not know or does not want to say. They are not asked again, and the ideas are looked at again without them.",
@@ -230,7 +271,7 @@ const TOOLS: HunterTool[] = [
     run: async (args, session) => {
       const id = String(args.id), raw = args.outcome;
       if (typeof raw !== "boolean" && typeof raw !== "number" && typeof raw !== "string") throw new Mistake("\"outcome\" must be true, false or a number.");
-      const f = session.forecasts.all().find((x) => x.id === id);
+      const f = session.forecasts.find(id);
       if (!f) throw new Mistake(`There is no forecast "${echo(id)}". Call hunter_forecasts for the ids.`);
       if (f.resolution) throw new Mistake("That forecast already has an outcome. It is not changed.");
       let outcome: number | boolean;
@@ -412,7 +453,8 @@ export class McpServer {
     if (errors.length > 0) return failed(`The arguments do not fit: ${errors.slice(0, 4).join("; ")}.`);
     let result: ToolAnswer;
     try {
-      const out = await tool.run(args, this.session);
+      // What an outside agent removes through this server is logged as removed through it, not as the person's own act.
+      const out = await this.session.as("mcp", () => tool.run(args, this.session));
       result = { content: [{ type: "text", text: out.text }], ...(out.structured ? { structuredContent: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}) };
     } catch (e) {
       if (e instanceof Mistake) result = failed(e.message);

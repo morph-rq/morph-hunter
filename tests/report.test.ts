@@ -5,7 +5,7 @@ import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { hunt } from "../src/pipeline/hunt.ts";
 import { Answers } from "../src/pipeline/answers.ts";
-import { buildReport } from "../src/report/report.ts";
+import { buildReport, stakeWords } from "../src/report/report.ts";
 import { BLOCK_TYPES, type Block, type EvidenceBlock, type OpportunityBlock } from "../src/report/blocks.ts";
 import { est, pct, showDist, showRange, showValue, sig } from "../src/report/format.ts";
 
@@ -105,12 +105,51 @@ test("every quote shown as evidence is in a document that was read, word for wor
   assert.ok(activity.type === "activity" && activity.cautions.some((c) => /guaranteed passive income/.test(c)));
 });
 
+test("a figure from sources says it is the market's, and one far from what is usual names both figures and how they were weighed", async () => {
+  const plain = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const inputsOf = (r: typeof plain) => r.report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs);
+  const rate = inputsOf(plain).find((i) => i.label === "rental price per day")!;
+  assert.match(rate.basisLabel!, /^Two independent sources on the market; the range allows for your own figure lying away from the market's$/i);
+  assert.ok(inputsOf(plain).every((i) => i.conflict === undefined), "nothing in the demonstration is far from what is usual");
+  assert.doesNotMatch(plain.report.markdown, /cannot both be right/);
+
+  // The two pages on how often a kit is booked are replaced by one forum post that says nearly always.
+  const survey = DOCS.find((d) => d.id === "camera-owners-survey")!;
+  const docs = DOCS.filter((d) => d.id !== "camera-owners-survey" && d.id !== "camera-lenslend-occupancy")
+    .concat([{ ...survey, text: "We asked a few owners. On average their camera kits were booked on 85% of the days they listed them." }]);
+  const odd = await run(BOOKKEEPER, { [CAMERA]: 4 }, [new CorpusSource("demo", docs)]);
+  const share = inputsOf(odd).find((i) => i.label === "share of offered time that gets rented" && i.conflict !== undefined)!;
+  assert.ok(share, "the camera's share of time rented is marked as a conflict");
+  assert.match(share.conflict!, /^The sources put this at about 85%, and what is usual for this kind of venture is about \d+%\. They cannot both be right\. Going by what kind of sources these are and how many agree, they were given a \d+% chance of being the ones that are right, and the range allows for either\.$/);
+  assert.equal(share.conflictsWithPrior, true);
+  assert.ok(odd.report.markdown.includes(share.conflict!), "the written report says the same sentence");
+  assert.doesNotMatch(share.value, /^8\d%/, "one forum post against the usual share is not taken as the estimate");
+  const camera = odd.result.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.ok(camera.findings.some((f) => f.audit === "base-rate" && /the two cannot both be right\. The estimate weighs which is the likelier to be wrong, and its range allows for either\.$/.test(f.text)));
+});
+
+test("a figure with one source and nothing usual says what chance its range allows that the source is wrong (E12)", async () => {
+  const plain = await run(BOOKKEEPER, { [CAMERA]: 4 });
+  const inputsOf = (r: typeof plain) => r.report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs);
+  const both = inputsOf(plain).find((i) => i.label === "rental price per day")!;
+  assert.equal(both.sources.length, 2);
+  assert.doesNotMatch(both.basisLabel!, /wrong/, "two sources that agree leave too small a chance to mention");
+  // The same report with only the first of the two pages that give the price.
+  const dropped = DOCS.find((d) => d.title === both.sources[1].title)!;
+  const one = await run(BOOKKEEPER, { [CAMERA]: 4 }, [new CorpusSource("demo", DOCS.filter((d) => d !== dropped))]);
+  const rate = inputsOf(one).find((i) => i.label === "rental price per day")!;
+  assert.match(rate.basisLabel!, /^One independent source on the market; the range allows for your own figure lying away from the market's; the range also allows a \d\d% chance that this one source is wrong$/i);
+  assert.ok(one.report.markdown.includes("chance that this one source is wrong"), "the written report says it too");
+});
+
 test("an open figure is shown as not known, and the question for it is in the report", async () => {
   const { report, result } = await run(BOOKKEEPER);
   assert.equal(result.nothing, true);
-  assert.match(report.headline, /^Nothing I looked at can be recommended yet\. Three of them hinge on something only you can tell me\.$/);
+  // Three have a figure missing that only the person has. The fourth is "no" with an hour priced at the rate they
+  // charge and "yes" if a spare hour is worth less to them, which is also theirs to say.
+  assert.match(report.headline, /^Nothing I looked at can be recommended yet\. Four of them hinge on something only you can tell me\.$/);
   const verdict = report.blocks[0];
-  assert.ok(verdict.type === "verdict" && verdict.nothing && verdict.counts.pursue === 0 && verdict.counts.unknown === 3);
+  assert.ok(verdict.type === "verdict" && verdict.nothing && verdict.counts.pursue === 0 && verdict.counts.unknown === 4);
   const open = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").flatMap((b) => b.inputs.filter((i) => i.basis === "open"));
   assert.equal(open.length, 3);
   for (const i of open) { assert.equal(i.value, "not known"); assert.equal(i.range, undefined); }
@@ -119,6 +158,56 @@ test("an open figure is shown as not known, and the question for it is in the re
   assert.match(report.markdown, /## What I need from you/);
   assert.match(report.markdown, /not known\. Nothing was assumed in its place\./);
   assert.doesNotMatch(report.markdown, /## What I expect/);
+});
+
+test("a figure nobody gives: the report names the cheapest way to get it and the figure it has to beat, and calls nothing worth running", async () => {
+  const { report, result } = await run(BOOKKEEPER, {}, []);
+  const service = result.assessments.find((a) => a.genome.title.includes("bookkeeping"))!;
+  assert.deepEqual([service.verdict, service.cause, service.test!.id], ["test-first", "open-input:test", "ask-price"]);
+  assert.equal(report.headline, `Nothing can be recommended yet. For "Offer bookkeeping as a fixed-price service" one figure is missing, and there is a cheap way to find it out.`);
+  assert.doesNotMatch(report.markdown, /worth running|worth a small test/);
+  assert.match(report.markdown, /It is expected to beat doing nothing only if "price per job" comes to more than about GBP \d[\d,]*\./);
+  assert.match(report.markdown, /Ask five buyers what they pay now/);
+  assert.doesNotMatch(report.markdown, /Expected to be worth/);
+});
+
+test("money at stake and hours are shown apart, with what the work pays for each hour of it", async () => {
+  const { report, result } = await run(BOOKKEEPER, { [CAMERA]: 4, [GPU]: 0.11 });
+  const block = (part: string): OpportunityBlock => report.blocks.find((b): b is OpportunityBlock => b.type === "opportunity" && b.title.includes(part))!;
+  const figure = (b: OpportunityBlock, label: string) => b.figures.find((f) => f.label === label);
+  // A kit the person already owns: hours go in, and no money. Before 12 December 2026 the hours were priced and
+  // shown as money at stake (docs/CRITIQUE.md, fault 9).
+  const camera = block("camera");
+  assert.equal(figure(camera, "Money at stake before the first exit")!.value, "none");
+  assert.match(figure(camera, "Your time before the first exit")!.value, /^about \d+ hours$/);
+  assert.match(figure(camera, "Your time before the first exit")!.note!, /^\d+% of a year of your spare hours$/);
+  const a = result.assessments.find((x) => x.genome.title.includes("camera"))!;
+  const perHour = a.sim!.summary.meanCashNpv / (a.sim!.summary.meanHours * (1 - result.inputs.taxRate.value));
+  assert.deepEqual(figure(camera, "What it pays for each hour"), { label: "What it pays for each hour", value: `about ${est(perHour, "GBP")}`, note: "on average, before tax; against GBP 35 put on an hour of yours" });
+  const bars = report.blocks.filter((b): b is EvidenceBlock => b.type === "evidence").map((b) => b.bar.atStake);
+  assert.ok(bars.some((s) => s !== null && /^no money of yours at stake and about \d+ hours of your time \(\d+% of a year of your spare hours\)$/.test(s)));
+  assert.match(report.markdown, /With no money of yours at stake and about \d+ hours of your time \(\d+% of a year of your spare hours\) before the first exit, the evidence is enough\./);
+  assert.ok(!/GBP 0 (of your money )?at stake/.test(report.markdown));
+
+  // Stock bought to sell again is money that can be lost, and it is said as money. Five hours in all is too
+  // little for a figure per hour to mean anything.
+  const chair = block("chair");
+  assert.match(figure(chair, "Money at stake before the first exit")!.value, /^GBP \d/);
+  assert.match(figure(chair, "Money at stake before the first exit")!.note!, /^\d+% of your capital$/);
+  assert.equal(figure(chair, "What it pays for each hour"), undefined);
+
+  // A no that turns on what a spare hour is worth says so, shows what the work pays an hour, and asks.
+  const fixed = block("bookkeeping");
+  assert.equal(fixed.verdict, "insufficient-evidence");
+  assert.match(fixed.reasons[0], /With an hour charged at GBP 35 it does not pay; it does if a spare hour is worth less than about GBP \d+ to you\./);
+  assert.match(figure(fixed, "What it pays for each hour")!.value, /^about GBP \d+$/);
+  assert.ok(report.blocks.some((b) => b.type === "question" && b.text === "What is an hour of your spare time worth to you?"));
+
+  // The phrase itself, on cases worked by hand.
+  assert.equal(stakeWords({ stake: 412, atRiskShare: 0.07, hours: 1, timeShare: null }, "GBP"), "GBP 410 of your money at stake (7% of your capital) and about 1 hour of your time");
+  assert.equal(stakeWords({ stake: 0, atRiskShare: 0, hours: 0.4, timeShare: 0.001 }, "GBP"), "no money of yours at stake");
+  assert.equal(stakeWords({ stake: 0, atRiskShare: null, hours: 30, timeShare: 0.07 }, "GBP"), "no money of yours at stake and about 30 hours of your time (7% of a year of your spare hours)");
+  assert.equal(stakeWords({ stake: null, atRiskShare: null, hours: null, timeShare: null }, "GBP"), null);
 });
 
 test("with nothing to go on, the report says so plainly and recommends nothing", async () => {

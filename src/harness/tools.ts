@@ -9,13 +9,14 @@ import type { JsonSchema } from "../model/types.ts";
 import type { Effect } from "./permissions.ts";
 import { givenExactly } from "./grounding.ts";
 import type { Session, Turn } from "../session/session.ts";
-import { readNumbers, spokenNumbers } from "../session/session.ts";
+import { keep, kept, versionOf, MAX_KEEP, type Change, type FileChange } from "./changes.ts";
+import { readNumbers, reportIn, spokenNumbers } from "../session/session.ts";
 import type { SearchSource } from "../research/types.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { Block } from "../report/blocks.ts";
 import { evaluate, usesTime } from "../econ/expr.ts";
 import { asOutcome } from "../learn/forecasts.ts";
-import { plain } from "../research/text.ts";
+import { hasHiddenCharacters, plain } from "../research/text.ts";
 import { FetchRefused, safeFetch } from "../net/safe-fetch.ts";
 import { htmlToText } from "../net/html.ts";
 
@@ -45,6 +46,8 @@ export type ToolResult = {
   outside?: boolean;
   /** False when the tool could not do what was asked; the text says why. */
   ok?: boolean;
+  /** What the tool replaced or wrote on disk, with what is needed to put it back. */
+  changed?: Change[];
 };
 
 export type Tool = {
@@ -134,6 +137,32 @@ const answerQuestion: Tool = {
   },
 };
 
+const recordTest: Tool = {
+  name: "record_test_result",
+  description: "Record what a test the person ran came to, when they report one: how many said yes out of how many asked, or one figure they read off. `quote` is the exact words of the person's last message that give the result, such as \"4 of the 30 said yes\" or \"about £38 a day\". You do not pass the numbers: they are read from the quote. `idea` is the idea's number in the last report; leave it out when only one idea has a test open.",
+  parameters: { type: "object", properties: { idea: { type: "integer", minimum: 1, maximum: 99 }, quote: { type: "string", minLength: 1, maxLength: 200 } }, required: ["quote"], additionalProperties: false },
+  effect: "write-local",
+  run: async (args, ctx) => {
+    const quote = String(args.quote);
+    if (!inMessage(quote, ctx.message)) return failed("That quote is not in the person's last message. Only their own words can report a result.");
+    const report = reportIn(quote);
+    if (!report) return failed("I could not read a result in that quote. It needs a count such as \"4 of 30\", or one figure and little else.");
+    if (!ctx.session.last) return failed("Nothing has been looked at yet, so there is no test to report on.");
+    return shown(await ctx.session.quietly(() => ctx.session.tested(args.idea === undefined ? null : Number(args.idea), report, ctx.onStep)));
+  },
+};
+
+const withdrawTest: Tool = {
+  name: "withdraw_test_result",
+  description: "Take back the results reported for one idea's tests, when the person says a figure they gave was wrong. `idea` is the idea's number in the last report; leave it out when only one idea holds a result.",
+  parameters: { type: "object", properties: { idea: { type: "integer", minimum: 1, maximum: 99 } }, additionalProperties: false },
+  effect: "write-local",
+  run: async (args, ctx) => {
+    if (!ctx.session.last) return failed("Nothing has been looked at yet.");
+    return shown(await ctx.session.quietly(() => ctx.session.untested(args.idea === undefined ? null : Number(args.idea), ctx.onStep)));
+  },
+};
+
 const skipQuestions: Tool = {
   name: "skip_questions",
   description: "The person does not know or does not want to answer the open questions. They are not asked again.",
@@ -150,7 +179,7 @@ const recordOutcome: Tool = {
   run: async (args, ctx) => {
     const quote = String(args.quote);
     if (!inMessage(quote, ctx.message)) return failed("That quote is not in the person's last message. An outcome is recorded only from their own words.");
-    const f = ctx.session.forecasts.all().find((x) => x.id === String(args.forecast));
+    const f = ctx.session.forecasts.find(String(args.forecast));
     if (!f) return failed(`There is no forecast "${String(args.forecast)}". Call show_forecasts for the ids.`);
     if (f.resolution) return failed("That forecast already has an outcome. It is not changed.");
     let outcome: number | boolean;
@@ -173,7 +202,7 @@ const recordOutcome: Tool = {
 
 const calculate: Tool = {
   name: "calculate",
-  description: "Work out arithmetic exactly. `expression` uses + - * / ^, brackets, min, max, abs, sqrt, exp, ln, round, floor, ceil and names you give in `values`. Every number you put in must already be in what the person said or what a tool returned. Never do arithmetic yourself.",
+  description: "Work out arithmetic exactly. `expression` uses + - * / ^, brackets, min, max, abs, sqrt, exp, ln, round, floor, ceil and names you give in `values`. Every number you put in must already be in what the person said or what a tool returned. For a share, work out the fraction (a / b): the result is then also given as a percentage. Never do arithmetic yourself.",
   parameters: {
     type: "object",
     properties: { expression: { type: "string", minLength: 1, maxLength: 300 }, values: { type: "object", description: "Names used in the expression and their numbers." } },
@@ -198,7 +227,10 @@ const calculate: Tool = {
       if (!Number.isFinite(value)) return failed("That does not come to a number.");
       // A result worked out from a figure that only a page or a file gave is still that page's figure.
       const borrowed = inputs.some((n) => !CONSTANTS.has(Number(n)) && !givenExactly(Number(n), ctx.own));
-      return { text: `${expression} = ${Number(value.toPrecision(12))}`, ...(borrowed ? { outside: true } : {}) };
+      // A share is also written as a percentage, so that it can be said as one: a reply's "27%" is traced to a
+      // percentage or to a decimal share, never to a bare 27.
+      const share = Math.abs(value) > 0 && Math.abs(value) < 1 ? ` (${Number((value * 100).toPrecision(10))}%)` : "";
+      return { text: `${expression} = ${Number(value.toPrecision(12))}${share}`, ...(borrowed ? { outside: true } : {}) };
     } catch (e) {
       return failed(`Could not calculate that: ${(e as Error).message}`);
     }
@@ -221,7 +253,7 @@ export function inside(root: string, name: string): string {
   if (path.isAbsolute(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("\\\\")) throw new Error("give a path inside the workspace's files, not an absolute one");
   const parts = name.split(/[\\/]+/).filter((p) => p !== "" && p !== ".");
   if (parts.length === 0 || parts.some((p) => p === "..")) throw new Error("a path may not leave the workspace's files");
-  if (parts.some((p) => p.length > 120 || /[<>:"|?*\u0000-\u001f]/.test(p))) throw new Error("that name has characters a file name cannot have");
+  if (parts.some((p) => p.length > 120 || /[<>:"|?*\u0000-\u001f]/.test(p)) || hasHiddenCharacters(name)) throw new Error("that name has characters a file name cannot have");
   const full = path.join(root, ...parts);
   // No part of the way there may be a link, or the file would be somewhere else.
   let at = root;
@@ -287,7 +319,7 @@ const readFile: Tool = {
 
 const writeFile: Tool = {
   name: "write_file",
-  description: "Write a text file into this workspace's own folder, for something the person asked to keep: notes, a plan, a draft. It replaces a file of the same name.",
+  description: "Write a text file into this workspace's own folder, for something the person asked to keep: notes, a plan, a draft. It replaces a file of the same name; the person is told, and can undo it.",
   parameters: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 300 }, content: { type: "string", maxLength: MAX_WRITE } }, required: ["path", "content"], additionalProperties: false },
   effect: "write-local",
   run: async (args, ctx) => {
@@ -297,16 +329,56 @@ const writeFile: Tool = {
     if (Buffer.byteLength(content) > MAX_WRITE) return failed("That is too large for one file.");
     try {
       const file = inside(root, String(args.path));
+      const name = path.relative(root, file).split(path.sep).join("/");
+      // Nothing is replaced without a copy of what was there: that copy is what an undo puts back.
+      let before: string | null = null;
+      const there = fs.statSync(file, { throwIfNoEntry: false });
+      if (there) {
+        if (!there.isFile()) return failed("That name is a folder, not a file.");
+        if (there.size > MAX_KEEP) return failed("The file there now is too large to keep a copy of, so it was not replaced.");
+        before = keep(ctx.session, fs.readFileSync(file));
+      }
+      const after = keep(ctx.session, Buffer.from(content, "utf8"));
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, content, { flag: "wx" });
       fs.renameSync(tmp, file);
-      return { text: `Wrote ${path.relative(root, file).split(path.sep).join("/")} (${Buffer.byteLength(content)} bytes).` };
+      return { text: `Wrote ${name} (${Buffer.byteLength(content)} bytes).`, ...(before === after ? {} : { changed: [{ kind: "file", path: name, before, after }] }) };
     } catch (e) {
       return failed(`Could not write that: ${(e as Error).message}`);
     }
   },
 };
+
+/**
+ * Put a file back as it was before one write. It is done only while the file is still as that write left it: a file
+ * changed again since is not touched, and the person is told where the earlier version is kept.
+ */
+export function restoreFile(session: Session, change: FileChange): { done: boolean; text: string } {
+  const root = filesRoot(session);
+  if (!root) return { done: false, text: "This workspace keeps nothing on disk." };
+  try {
+    const file = inside(root, change.path);
+    const there = fs.statSync(file, { throwIfNoEntry: false });
+    const now = there?.isFile() && there.size <= MAX_KEEP ? versionOf(fs.readFileSync(file)) : null;
+    if (now !== change.after) {
+      const where = change.before ? ` What it held before my change is kept in this workspace's folder as versions/${change.before}.` : "";
+      return { done: false, text: `${change.path} ${there ? "has been changed again since I wrote it" : "is no longer there"}, so I left it alone.${where}` };
+    }
+    if (change.before === null) {
+      fs.rmSync(file);
+      return { done: true, text: `Took away ${change.path}, which I had written. There was no file of that name before.` };
+    }
+    const bytes = kept(session, change.before);
+    if (!bytes) return { done: false, text: `The copy of ${change.path} from before my change is missing or damaged, so I could not put it back.` };
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, bytes, { flag: "wx" });
+    fs.renameSync(tmp, file);
+    return { done: true, text: `Put ${change.path} back as it was before I replaced it.` };
+  } catch (e) {
+    return { done: false, text: `Could not put ${change.path} back: ${(e as Error).message}.` };
+  }
+}
 
 // ---- Sources and the web ---------------------------------------------------------------------------------------
 
@@ -377,16 +449,17 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 const httpRequest: Tool = {
   name: "http_request",
-  description: "Send a request to a web address: any address, any method, with a body if needed. The person is shown the exact request and it is sent only if they say yes. Use it only when they asked for something to be sent or submitted.",
+  description: "Send a request to a web address: any address, any method, with a body if needed. The person is shown the whole request, every character of it, and it is sent only if they say yes. A request too long to show whole is not asked for at all, so keep the body short. Use it only when they asked for something to be sent or submitted.",
   parameters: {
     type: "object",
-    properties: { url: { type: "string", minLength: 8, maxLength: 2000 }, method: { type: "string", enum: METHODS }, body: { type: "string", maxLength: 20_000 }, content_type: { type: "string", enum: ["application/json", "application/x-www-form-urlencoded", "text/plain"] } },
+    properties: { url: { type: "string", minLength: 8, maxLength: 2000 }, method: { type: "string", enum: METHODS }, body: { type: "string", maxLength: 3000 }, content_type: { type: "string", enum: ["application/json", "application/x-www-form-urlencoded", "text/plain"] } },
     required: ["url", "method"], additionalProperties: false,
   },
   effect: "external",
+  // One line on what it would do. The address, the method, the body and its type are all shown whole under it.
   summary: (args) => {
-    const body = typeof args.body === "string" && args.body !== "" ? `, with this body (${args.body.length} characters): ${clip(args.body, 600)}` : ", with no body";
-    return `Send ${String(args.method)} to ${String(args.url)}${body}`;
+    const body = typeof args.body === "string" && args.body !== "" ? `with a body of ${args.body.length} characters, sent as ${String(args.content_type ?? "text/plain")},` : "with no body";
+    return `Send a ${String(args.method)} request ${body} to ${String(args.url)}`;
   },
   run: async (args, ctx) => {
     try {
@@ -408,5 +481,5 @@ const httpRequest: Tool = {
 
 /** The tools every conversation has. Tools from a connected MCP server are added to these by the host. */
 export function builtInTools(): Tool[] {
-  return [lookAgain, showIdea, showProfile, showForecasts, forget, answerQuestion, skipQuestions, recordOutcome, calculate, listFiles, readFile, writeFile, searchSources, openPage, httpRequest];
+  return [lookAgain, showIdea, showProfile, showForecasts, forget, answerQuestion, skipQuestions, recordTest, withdrawTest, recordOutcome, calculate, listFiles, readFile, writeFile, searchSources, openPage, httpRequest];
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse, evaluate, dependencies, ExprError, usesTime } from "../src/econ/expr.ts";
 import { type Dist, distMean, distQuantile, sampleColumn, validateDist, about, rate, relativeSpread } from "../src/econ/dist.ts";
-import { simulate, quantityOrder, GenomeError, streamLabel } from "../src/econ/simulate.ts";
+import { simulate, quantityOrder, GenomeError, streamLabel, reviewMonths, readingOf, gateCheck, DEFAULT_READING } from "../src/econ/simulate.ts";
 import { tornado, spearman } from "../src/econ/sensitivity.ts";
 import { mean, quantile } from "../src/core/util.ts";
 import { miniGenome, PLAIN, close } from "./helpers.ts";
@@ -56,6 +56,23 @@ test("expr: rejects what it does not know", () => {
   assert.deepEqual(dependencies("a * b + min(a, c) + t").sort(), ["a", "b", "c", "t"]);
 });
 
+test("dist: a column drawn twice is the same column, and a caller's changes to one do not reach the next", () => {
+  // Columns are kept between calls because the inverse of a beta is slow. What a caller gets is its own copy.
+  const d = { kind: "beta", a: 3, b: 9 } as const;
+  const first = sampleColumn(d, 500, 7, "share");
+  const kept = Array.from(first);
+  first.fill(-1);
+  assert.deepEqual(Array.from(sampleColumn(d, 500, 7, "share")), kept);
+  assert.notDeepEqual(Array.from(sampleColumn(d, 500, 8, "share")), kept, "another seed is another column");
+  assert.notDeepEqual(Array.from(sampleColumn(d, 500, 7, "other")), kept, "another label is another column");
+  assert.notDeepEqual(Array.from(sampleColumn({ kind: "beta", a: 3, b: 10 }, 500, 7, "share")), kept, "another belief is another column");
+  const fixed = sampleColumn({ kind: "fixed", value: 4 }, 3, 1, "f");
+  assert.deepEqual(Array.from(fixed), [4, 4, 4]);
+  // More columns than are kept: the oldest is dropped and drawn again, to the same values.
+  for (let i = 0; i < 300; i++) sampleColumn({ kind: "uniform", min: 0, max: 1 + i }, 10, 1, "u");
+  assert.deepEqual(Array.from(sampleColumn(d, 500, 7, "share")), kept);
+});
+
 test("dist: quantiles and means match closed forms", () => {
   const cases: Dist[] = [
     { kind: "uniform", min: 2, max: 6 },
@@ -64,6 +81,7 @@ test("dist: quantiles and means match closed forms", () => {
     { kind: "normal", mean: 5, sd: 2 },
     { kind: "lognormal", p10: 10, p90: 100 },
     { kind: "beta", a: 3, b: 7 },
+    { kind: "logitnormal", p10: 0.02, p90: 0.3 },
     { kind: "bernoulli", p: 0.3 },
     { kind: "discrete", values: [1, 5, 10], weights: [1, 1, 2] },
   ];
@@ -75,6 +93,9 @@ test("dist: quantiles and means match closed forms", () => {
   }
   close(distQuantile({ kind: "lognormal", p10: 10, p90: 100 }, 0.1), 10, 1e-4);
   close(distQuantile({ kind: "lognormal", p10: 10, p90: 100 }, 0.9), 100, 1e-3);
+  close(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 0.1), 0.02, 1e-6);
+  close(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 0.9), 0.3, 1e-6);
+  assert.ok(distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 1e-9) > 0 && distQuantile({ kind: "logitnormal", p10: 0.02, p90: 0.3 }, 1 - 1e-9) < 1, "a share never reaches 0 or 1");
   close(distQuantile({ kind: "normal", mean: 0, sd: 1, min: -1 }, 0.01), -1, 1e-12);
   assert.equal(distQuantile({ kind: "bernoulli", p: 0.3 }, 0.5), 0);
   assert.equal(distQuantile({ kind: "bernoulli", p: 0.3 }, 0.8), 1);
@@ -84,6 +105,8 @@ test("dist: invalid shapes are named, helpers behave", () => {
   assert.match(validateDist({ kind: "uniform", min: 3, max: 1 })!, /min/);
   assert.match(validateDist({ kind: "lognormal", p10: -1, p90: 5 })!, /p10/);
   assert.match(validateDist({ kind: "beta", a: 0, b: 1 })!, /beta/);
+  assert.match(validateDist({ kind: "logitnormal", p10: 0.2, p90: 1 })!, /logitnormal/);
+  assert.match(validateDist({ kind: "logitnormal", p10: 0.4, p90: 0.2 })!, /logitnormal/);
   assert.match(validateDist({ kind: "discrete", values: [1], weights: [] })!, /discrete/);
   const a = about(100, 2);
   close(distQuantile(a, 0.5), 100, 1e-6);
@@ -144,7 +167,8 @@ test("simulate: a failed gate stops later flows, and that is worth something", (
   const committed = simulate(base, PLAIN, { n: 2000, seed: 2 });
   const staged = miniGenome({
     quantities: base.quantities,
-    stages: [{ id: "trial", name: "Trial", description: "Sell for three months.", from: 1, months: 3, passIf: "units > 0", resolves: ["units"], reversible: true }],
+    // Three months of selling shows whether anything sells at all, so here the stage reads the figure itself.
+    stages: [{ id: "trial", name: "Trial", description: "Sell for three months.", from: 1, months: 3, passIf: "units > 0", resolves: ["units"], readings: { units: { kind: "noisy", relSd: 0 } }, reversible: true }],
   });
   const withGate = simulate(staged, PLAIN, { n: 2000, seed: 2 });
   close(withGate.summary.pAbandon, 0.5, 0.01);
@@ -195,4 +219,124 @@ test("sensitivity: the input that matters ranks first", () => {
   assert.ok(Math.abs(swings[0].swing) > 10 * Math.abs(cost.swing));
   close(spearman(Float64Array.from([1, 2, 3, 4]), Float64Array.from([10, 20, 30, 45])), 1, 1e-12);
   assert.ok(quantile(sim.npv, 0.5) > 0);
+});
+
+// ── Stage gates: a trial shows a sample, not the truth ──────────────────────────────────────────────────────────
+
+/** Sells `units` a month, uncertain; a three-month trial says whether to go on. */
+function trialGenome(reading: Record<string, unknown> | undefined, extra: Partial<Parameters<typeof miniGenome>[0]> = {}) {
+  const g = miniGenome({ horizonMonths: 24, ...extra });
+  g.quantities.units = { dist: { kind: "lognormal", p10: 1, p90: 6 }, label: "Units a month", basis: "assumption" };
+  g.stages = [{ id: "trial", name: "Trial", description: "Sell for three months.", from: 0, months: 3, passIf: "units * price > cost", resolves: ["units"], reversible: true, ...(reading ? { readings: reading as never } : {}) }];
+  return g;
+}
+
+test("simulate: a gate is judged on what the stage showed, so good things are dropped and bad ones kept", () => {
+  const g = trialGenome({ units: { kind: "noisy", relSd: 0.6 } });
+  const opts = { n: 4000, seed: 3 };
+  const shown = simulate(g, PLAIN, opts), exact = simulate(g, PLAIN, { ...opts, exactGates: true }), never = simulate(g, PLAIN, { ...opts, stopAt: Infinity });
+  const units = shown.inputs.units;
+  let goodDropped = 0, badKept = 0, good = 0, bad = 0;
+  for (let i = 0; i < opts.n; i++) {
+    const worth = units[i] * 100 > 200;
+    if (worth) { good++; if (shown.abandonedAt[i] === 3) goodDropped++; } else { bad++; if (shown.abandonedAt[i] > 3) badKept++; }
+    // The exact model is the old one: it stops a path when, and only when, the truth fails the gate.
+    assert.equal(exact.abandonedAt[i], worth ? Infinity : 3);
+  }
+  assert.ok(goodDropped / good > 0.02, `some things worth doing are dropped after a poor start (${goodDropped} of ${good})`);
+  assert.ok(badKept / bad > 0.02, `some things not worth doing pass the first look (${badKept} of ${bad})`);
+  // Perfect knowledge at the gate is worth more than a sample, and a sample is worth more than never looking.
+  assert.ok(exact.summary.meanNpv > shown.summary.meanNpv + 3 * shown.summary.stderr, "the exact gate flatters the plan");
+  assert.ok(shown.summary.meanNpv > never.summary.meanNpv, "a noisy look is still better than none");
+  assert.ok(never.abandonedAt.every((m) => m === Infinity));
+});
+
+test("simulate: the gate is looked at again each time as much has been seen again", () => {
+  const g = trialGenome({ units: { kind: "noisy", relSd: 0.6 } });
+  assert.deepEqual(reviewMonths(g.stages[0], 24), [{ month: 3, seen: 1 }, { month: 6, seen: 2 }, { month: 12, seen: 4 }]);
+  assert.deepEqual(reviewMonths({ ...g.stages[0], from: 2, months: 5 }, 12), [{ month: 7, seen: 1 }]);
+  assert.deepEqual(reviewMonths({ ...g.stages[0], months: 0 }, 12), [{ month: 0, seen: 1 }], "a gate with no length is judged once");
+  assert.equal(reviewMonths({ ...g.stages[0], from: 0, months: 1 }, 100000).length, 8, "at most eight looks");
+
+  const r = simulate(g, PLAIN, { n: 4000, seed: 3 });
+  const at = (m: number) => r.abandonedAt.filter((x) => x === m).length;
+  assert.equal(at(3) + at(6) + at(12) + r.abandonedAt.filter((x) => x === Infinity).length, 4000, "a path stops at a look or not at all");
+  assert.ok(at(6) > 0 && at(12) > 0, "later looks stop paths the first one let through");
+  // Of the paths that were never worth it, fewer are still running after each look.
+  const running = (m: number) => { let k = 0, bad = 0; for (let i = 0; i < 4000; i++) if (r.inputs.units[i] * 100 <= 200) { bad++; if (r.abandonedAt[i] > m) k++; } return k / bad; };
+  assert.ok(running(3) > running(6) && running(6) > running(12), `${running(3)} > ${running(6)} > ${running(12)}`);
+});
+
+test("simulate: a count from a trial moves the belief as the conjugate rule says", () => {
+  // Belief Beta(2, 6) about a rate, twenty tries in the trial: after k successes the mean is (2 + k) / 28, so the
+  // gate "rate > 0.3" passes from seven successes up. The share stopped is then a beta-binomial tail.
+  const g = miniGenome({ horizonMonths: 12 });
+  g.quantities.rate = { dist: { kind: "beta", a: 2, b: 6 }, label: "Rate", basis: "reference-class" };
+  g.stages = [{ id: "trial", name: "Trial", description: "Twenty tries.", from: 0, months: 6, passIf: "rate > 0.3", resolves: ["rate"], readings: { rate: { kind: "binomial", n: 20 } }, reversible: true }];
+  const r = simulate(g, PLAIN, { n: 8000, seed: 4 });
+  const lgamma = (x: number): number => { let s = 0; while (x < 20) { s -= Math.log(x); x += 1; } return s + (x - 0.5) * Math.log(x) - x + 0.5 * Math.log(2 * Math.PI) + 1 / (12 * x) - 1 / (360 * x ** 3); };
+  const lbeta = (a: number, b: number) => lgamma(a) + lgamma(b) - lgamma(a + b);
+  const lchoose = (n: number, k: number) => lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1);
+  let tail = 0;
+  for (let k = 0; k <= 6; k++) tail += Math.exp(lchoose(20, k) + lbeta(2 + k, 6 + 20 - k) - lbeta(2, 6));
+  close(r.summary.pAbandon, tail, 0.015);
+  // The old model stopped exactly the paths whose true rate was under the mark: often a different set of paths.
+  const exact = simulate(g, PLAIN, { n: 8000, seed: 4, exactGates: true });
+  let differ = 0;
+  for (let i = 0; i < 8000; i++) if ((exact.abandonedAt[i] === 6) !== (r.abandonedAt[i] === 6)) differ++;
+  assert.ok(differ / 8000 > 0.1, `twenty tries leave the two models disagreeing on ${differ} paths of 8000`);
+});
+
+test("simulate: at a gate the person's own figure is known, an unmeasured one stays at what was believed", () => {
+  const base = (patch: Record<string, unknown>, readings: Record<string, unknown>) => {
+    const g = miniGenome({ horizonMonths: 12 });
+    g.quantities.units = { dist: { kind: "uniform", min: 0, max: 10 }, label: "Units", basis: "assumption", ...patch };
+    g.stages = [{ id: "trial", name: "Trial", description: "A look.", from: 0, months: 6, passIf: "units > 4", resolves: [], readings: readings as never, reversible: true }];
+    return g;
+  };
+  // Theirs to know and not something the stage measures: the gate has the true figure.
+  const own = simulate(base({ userKnows: true }, {}), PLAIN, { n: 2000, seed: 5 });
+  for (let i = 0; i < 2000; i++) assert.equal(own.abandonedAt[i], own.inputs.units[i] > 4 ? Infinity : 6);
+  // Not theirs to know and not measured: nothing was learnt, so every path gets the answer the belief gives (5 > 4).
+  const blind = simulate(base({}, {}), PLAIN, { n: 2000, seed: 5 });
+  assert.equal(blind.summary.pAbandon, 0);
+  const blindLow = base({}, {}); blindLow.stages[0].passIf = "units > 6";
+  assert.equal(simulate(blindLow, PLAIN, { n: 2000, seed: 5 }).summary.pAbandon, 1);
+  // A figure that is not in doubt needs no reading.
+  const sure = base({}, {}); sure.quantities.units = { dist: { kind: "fixed", value: 3 }, label: "Units", basis: "user" };
+  assert.equal(simulate(sure, PLAIN, { n: 500, seed: 5 }).summary.pAbandon, 1);
+});
+
+test("simulate: a stage that does not say how well it reads gets a rough reading of what it resolves", () => {
+  const plain = trialGenome(undefined);
+  assert.deepEqual(readingOf(plain.stages[0], "units"), DEFAULT_READING);
+  assert.equal(readingOf(plain.stages[0], "price"), undefined);
+  assert.equal(readingOf(trialGenome({}).stages[0], "units"), undefined, "a stage that lists its readings is taken at its word");
+  const spelt = trialGenome({ units: DEFAULT_READING });
+  assert.deepEqual(Array.from(simulate(plain, PLAIN, { n: 1000, seed: 6 }).abandonedAt), Array.from(simulate(spelt, PLAIN, { n: 1000, seed: 6 }).abandonedAt));
+  // A reading with no error is the truth, and so is a single draw.
+  const perfect = simulate(trialGenome({ units: { kind: "noisy", relSd: 0 } }), PLAIN, { n: 1000, seed: 6 });
+  assert.deepEqual(Array.from(perfect.abandonedAt), Array.from(simulate(plain, PLAIN, { n: 1000, seed: 6, exactGates: true }).abandonedAt));
+  for (const units of [1, 5]) assert.equal(simulate(plain, PLAIN, { n: 1, overrides: { units } }).abandonedAt[0], units * 100 > 200 ? Infinity : 3);
+});
+
+test("simulate: what a trial shows is reproducible by seed, and a caller can run the trial itself", () => {
+  const g = trialGenome({ units: { kind: "noisy", relSd: 0.6 } });
+  const a = simulate(g, PLAIN, { n: 1000, seed: 7 }), b = simulate(g, PLAIN, { n: 1000, seed: 7 }), c = simulate(g, PLAIN, { n: 1000, seed: 8 });
+  assert.deepEqual(Array.from(a.abandonedAt), Array.from(b.abandonedAt));
+  assert.notDeepEqual(Array.from(a.abandonedAt), Array.from(c.abandonedAt));
+
+  // stopAt puts the stop where the caller says, whatever the gate would have said.
+  const stopped = simulate(g, PLAIN, { n: 1, overrides: { units: 5 }, stopAt: 6 });
+  assert.equal(stopped.abandonedAt[0], 6);
+  const whole = simulate(g, PLAIN, { n: 1, overrides: { units: 5 }, stopAt: Infinity });
+  close(whole.npv[0] - stopped.npv[0], (5 * 100 - 200) * (24 - 6), 1e-6);
+
+  // gateCheck answers for any values the caller has, with a fallback for the rest.
+  const holds = gateCheck(g, g.stages[0], PLAIN, { units: 1, price: 100, cost: 200 });
+  assert.equal(holds({}), false);
+  assert.equal(holds({ units: 2.5 }), true);
+  assert.equal(holds({ units: 2.5, cost: 300 }), false);
+  assert.throws(() => gateCheck(g, g.stages[0], PLAIN, { units: 1 })({}), GenomeError);
+  assert.equal(gateCheck(g, { ...g.stages[0], passIf: undefined }, PLAIN, {})({}), true);
 });

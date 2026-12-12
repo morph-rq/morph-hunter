@@ -7,7 +7,7 @@ import { World } from "../src/world/world.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { Answers, answerKey } from "../src/pipeline/answers.ts";
 import { Forecasts } from "../src/learn/forecasts.ts";
-import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import { hunt, questionsFor, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
 import { instantiate } from "../src/genome/templates.ts";
 import { adapt, recombine } from "../src/genome/ops.ts";
 import { close } from "./helpers.ts";
@@ -83,10 +83,96 @@ test("what the person answers is used, never asked again, and changes what is wo
   assert.ok(gpu.sim!.summary.meanNpv < 0);
   assert.ok(!r.questions.some((q) => q.id.includes("running_cost")));
   assert.equal(r.nothing, false);
+});
 
-  // A question that is still asked is one whose answer could change the plan.
+test("a question about an assumed figure is asked when its answer could change the plan, and the answer does change it", async () => {
+  // Someone whose hour is worth a little less, so that fixed-price work is a closer call than at 35 an hour.
+  // They say what a spare hour is worth to them, so the rate they charge is not left standing in for it.
+  const message = `${BOOKKEEPER.replace("£35", "£28")} A spare hour is worth £28 to me.`;
+  const before = await run({ message });
+  const costs = { [key(before, "RTX 4090", "running_cost")]: 0.11, [key(before, "camera", "running_cost")]: 4 };
+  const r = await run({ message, answers: costs });
+  // On the market's price the fixed fee does not beat the hourly rate. The person's own price may lie away from
+  // the market's, though, and asking a few buyers is cheap, so the advice is to test before anything else.
+  const fixed = titled(r, "bookkeeping");
+  assert.equal(fixed.verdict, "test-first");
+  assert.ok(Math.abs(fixed.sim!.summary.meanNpv) < 4 * fixed.sim!.summary.stderr + 150, "a close call, not a clear yes or no");
+  assert.ok(fixed.grounded.find((x) => x.quantity === "price")!.allowsForOwn);
   const hours = r.questions.find((q) => q.target.kind === "input" && q.target.quantity === "hours_per_job");
   assert.ok(hours && hours.worth! > 0, "how long a job takes decides whether fixed-price work beats the hourly rate");
+  assert.deepEqual(hours.bearsOn, [titled(r, "bookkeeping").genome.title]);
+
+  const hoursKey = key(r, "bookkeeping", "hours_per_job");
+  const quick = await run({ message, answers: { ...costs, [hoursKey]: 4 } });
+  assert.equal(titled(quick, "bookkeeping").verdict, "pursue-staged", "four hours a job makes it worth a first stage");
+  assert.ok(!quick.questions.some((q) => q.id.includes("hours_per_job")), "and it is not asked twice");
+  const slow = await run({ message, answers: { ...costs, [hoursKey]: 12 } });
+  assert.equal(titled(slow, "bookkeeping").verdict, "reject", "twelve hours a job does not");
+});
+
+test("a no that rests on the rate the person charges waits for them: what a spare hour is worth is asked, and the answer decides", async () => {
+  const first = await run();
+  const costs = { [key(first, "RTX 4090", "running_cost")]: 0.11, [key(first, "camera", "running_cost")]: 4 };
+  // "I charge £35 an hour" is what a client pays. At that price fixed-price bookkeeping does not pay, and at a
+  // lower one it does. Before 12 December 2026 the rate was taken for what any hour of theirs is worth, and this
+  // was a flat no (docs/CRITIQUE.md, fault 9).
+  const r = await run({ answers: costs });
+  const fixed = titled(r, "bookkeeping");
+  assert.deepEqual([fixed.verdict, fixed.cause], ["insufficient-evidence", "person-unknown"]);
+  assert.ok(fixed.valuation!.certaintyEquivalent < 0, "at the rate charged it does not pay");
+  assert.ok(fixed.turnsOnHour!.under > 5 && fixed.turnsOnHour!.under < 35);
+  assert.match(fixed.reasons[0], /^It takes about \d+ hours of your time over 12 months\. With an hour charged at GBP 35 it does not pay; it does if a spare hour is worth less than about GBP \d+ to you\./);
+  const q = r.questions.find((x) => x.id === "profile:time.spare-value");
+  assert.ok(q && q.target.kind === "profile" && q.target.tag === "time.spare-value" && q.worth === null);
+  assert.equal(q.text, "What is an hour of your spare time worth to you?");
+  assert.deepEqual(q.bearsOn, [fixed.genome.title]);
+  assert.match(q.why, /^So far an hour of yours is priced at GBP 35, the rate you charge, which is what a client pays\. An hour you would not have sold may be worth less to you\./);
+  // A no that would be a no at any price for the hour waits on nobody.
+  assert.deepEqual([titled(r, "RTX 4090").verdict, titled(r, "RTX 4090").turnsOnHour], ["reject", null]);
+
+  // The answer decides, either way, and is not asked for again.
+  const cheap = await run({ message: `${BOOKKEEPER} A spare hour is worth £10 to me.`, answers: costs });
+  assert.equal(titled(cheap, "bookkeeping").verdict, "pursue-staged");
+  assert.ok(titled(cheap, "bookkeeping").valuation!.certaintyEquivalent > 0);
+  const dear = await run({ message: `${BOOKKEEPER} A spare hour is worth £35 to me.`, answers: costs });
+  assert.deepEqual([titled(dear, "bookkeeping").verdict, titled(dear, "bookkeeping").cause], ["reject", "not-worth-it"]);
+  for (const x of [cheap, dear]) assert.ok(!x.questions.some((y) => y.id === "profile:time.spare-value"));
+  // The more an hour is worth, the sooner a plan that is going badly is stopped, so fewer hours go into it.
+  assert.ok(titled(cheap, "bookkeeping").sim!.summary.meanHours > titled(dear, "bookkeeping").sim!.summary.meanHours);
+});
+
+test("where an opportunity does not fit a figure about the person that was only assumed, the verdict waits and the question is asked", async () => {
+  // Nothing is said about hours, so ten a week are assumed. Serving three thousand traders takes more than that.
+  const silent = BOOKKEEPER.replace(" and 10 hours a week spare", "");
+  const first = await run({ message: silent });
+  const given = { [key(first, "RTX 4090", "running_cost")]: 0.11, [key(first, "camera", "running_cost")]: 4, [key(first, "Quarterly", "affected")]: 3000, [key(first, "bookkeeping", "hours_per_job")]: 3 };
+  const r = await run({ message: silent, answers: given, maxQuestions: 6 });
+  const returns = titled(r, "Quarterly");
+  assert.deepEqual(returns.findings.filter((f) => f.severity === "warn").map((f) => f.audit), ["capacity"]);
+  assert.deepEqual([returns.verdict, returns.cause], ["insufficient-evidence", "person-unknown"]);
+  assert.match(returns.reasons.join(" "), /It needs about \d+ hours a week on average; you have an assumed 10\. That is yours to say/);
+  const asked = r.questions.find((q) => q.id === "profile:time.weekly");
+  assert.ok(asked, "a verdict that waits on the person is never left without its question");
+  assert.equal(asked.worth, null, "it is needed, not weighed against other questions");
+  assert.deepEqual(asked.bearsOn, [returns.genome.title]);
+  assert.match(asked.why, /Something here needs more than that\./);
+
+  // Said outright, the same hours settle it one way or the other and nothing waits.
+  for (const hours of [10, 25]) {
+    const told = await run({ message: `${silent.replace("I charge", `I have ${hours} hours a week spare. I charge`)} A spare hour is worth £35 to me.`, answers: given, maxQuestions: 6 });
+    assert.notEqual(titled(told, "Quarterly").cause, "person-unknown", `${hours} hours`);
+    assert.ok(!told.questions.some((q) => q.id === "profile:time.weekly" && q.worth === null), `${hours} hours`);
+    assert.equal(titled(told, "Quarterly").findings.some((f) => f.audit === "capacity" && f.severity === "block"), hours === 10);
+  }
+
+  // The same for what they could afford to lose, shown on an assessment made to carry that warning.
+  const camera = titled(r, "camera");
+  const loss: Assessed = { ...camera, verdict: "insufficient-evidence", cause: "person-unknown", findings: [...camera.findings, { audit: "affordable-loss", severity: "warn", text: "In the worst tenth of outcomes it loses more than you are assumed to be able to lose." }] };
+  const questions = questionsFor([loss], r.inputs, SIM, 6);
+  const afford = questions.find((q) => q.id === "profile:risk.affordable-loss");
+  assert.ok(afford && afford.target.kind === "profile" && afford.target.tag === "risk.affordable-loss" && afford.target.resource === "risk");
+  assert.deepEqual(afford.bearsOn, [camera.genome.title]);
+  assert.ok(!questionsFor([camera], r.inputs, SIM, 6).some((q) => q.id === "profile:risk.affordable-loss"), "and it is not asked of an opportunity nothing waits on");
 });
 
 test("a page that sells is not taken at its word", async () => {
@@ -111,9 +197,21 @@ test("it can conclude that nothing is worth doing", async () => {
 
 test("with no sources there is nothing to stand on, and it says so instead of guessing", async () => {
   const r = await run({ docs: [] });
-  assert.equal(r.nothing, true);
   assert.equal(r.research.documents, 0);
-  for (const a of r.assessments) assert.ok(a.verdict === "insufficient-evidence" || a.verdict === "reject", `${a.genome.title}: ${a.verdict}`);
+  assert.deepEqual(r.chosen, []);
+  assert.equal(r.portfolio, null);
+  // Nothing is valued and nothing is recommended. The most it does is name the cheapest way to get a first figure
+  // where one figure is all that is missing, with no worth claimed for the result.
+  for (const a of r.assessments) assert.ok(a.verdict === "insufficient-evidence" || a.verdict === "reject" || a.cause === "open-input:test", `${a.genome.title}: ${a.verdict}`);
+  const named = r.assessments.filter((a) => a.verdict === "test-first");
+  assert.equal(named.length, r.tests.length);
+  for (const a of named) {
+    assert.deepEqual([a.cause, a.sim, a.valuation, a.test!.unvalued, a.test!.value], ["open-input:test", null, null, true, 0], a.genome.title);
+    assert.match(a.reasons[0], /No figure was invented/);
+  }
+  assert.equal(r.nothing, named.length === 0);
+  const said = r.steps.find((s) => s.id === "choose")!.detail;
+  assert.ok(!/worth running/.test(said), `no test is called worth running when its worth was never worked out: ${said}`);
   assert.ok(!r.assessments.some((a) => a.genome.title.includes("Quarterly")), "no development was read, so none is acted on");
 });
 

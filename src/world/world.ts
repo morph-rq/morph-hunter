@@ -159,38 +159,59 @@ export class World {
     return { p: sigmoid(lo), origins: byOrigin.size, supporting, refuting };
   }
 
-  private reports(claim: Claim, now: string): { scale: "log" | "logit" | "linear"; reports: OriginReport[] } {
+  /**
+   * The figures given for a numeric claim, one report an origin. A source less reliable than a coin flip is treated
+   * here as it is for a yes-or-no claim: its word counts for nothing where a better source speaks, so its figure is
+   * returned apart (`aside`) and is no part of the pool. Where nobody better gives a figure, such sources are the
+   * reports, and `sellerOnly` says what they are.
+   */
+  private reports(claim: Claim, now: string): { scale: "log" | "logit" | "linear"; reports: OriginReport[]; aside: OriginReport[] } {
     const evidence = this.usable(claim).filter((e) => e.stance === "supports" && typeof e.value === "number" && Number.isFinite(e.value));
-    const values = evidence.map((e) => e.value!);
+    const weak = (e: Evidence): boolean => RELIABILITY[this.sources.get(e.sourceId)!.kind] < 0.5;
+    const better = evidence.some((e) => !weak(e));
+    const pooled = better ? evidence.filter((e) => !weak(e)) : evidence;
+    // The scale and the typical size come from the figures that are pooled. A figure that is left out has no say in
+    // how the others are read; it is placed on their scale, at the scale's edge where it lies beyond it.
+    const values = pooled.map((e) => e.value!);
     const scale = claim.unit === "percent" && values.every((v) => v > 0 && v < 1) ? "logit" : values.every((v) => v > 0) ? "log" : "linear";
-    const tf = (v: number): number => (scale === "log" ? Math.log(v) : scale === "logit" ? logit(v) : v);
+    const edge = (v: number): number => (scale === "log" ? Math.max(v, 1e-9) : scale === "logit" ? Math.min(Math.max(v, 1e-6), 1 - 1e-6) : v);
     const typical = values.length ? Math.max(...values.map((v) => Math.abs(v)), 1e-9) : 1;
-    const byOrigin = new Map<string, { wx: number; w: number; minVar: number; ids: string[]; newest: string; raws: number[] }>();
-    for (const e of evidence) {
-      const s = this.sources.get(e.sourceId)!;
-      let v = Math.pow(NUMERIC_NOISE[s.kind], 2) * this.ageFactor(claim, s, now);
-      if (scale === "linear") v *= typical * typical;
-      const o = byOrigin.get(s.origin) ?? { wx: 0, w: 0, minVar: Infinity, ids: [], newest: "", raws: [] };
-      o.wx += tf(e.value!) / v; o.w += 1 / v; o.minVar = Math.min(o.minVar, v);
-      o.ids.push(s.id); o.raws.push(e.value!);
-      const when = s.publishedAt ?? s.retrievedAt;
-      if (when > o.newest) o.newest = when;
-      byOrigin.set(s.origin, o);
-    }
-    const reports = [...byOrigin.entries()].map(([origin, o]) => ({
-      origin, x: o.wx / o.w, var: o.minVar, sourceIds: o.ids, newest: o.newest, raw: o.raws.reduce((a, b) => a + b, 0) / o.raws.length,
-    }));
-    return { scale, reports };
+    const gather = (from: Evidence[], apart = false): OriginReport[] => {
+      const tf = (v: number): number => { const x = apart ? edge(v) : v; return scale === "log" ? Math.log(x) : scale === "logit" ? logit(x) : x; };
+      const byOrigin = new Map<string, { wx: number; w: number; minVar: number; ids: string[]; newest: string; raws: number[] }>();
+      for (const e of from) {
+        const s = this.sources.get(e.sourceId)!;
+        let v = Math.pow(NUMERIC_NOISE[s.kind], 2) * this.ageFactor(claim, s, now);
+        if (scale === "linear") v *= typical * typical;
+        const o = byOrigin.get(s.origin) ?? { wx: 0, w: 0, minVar: Infinity, ids: [], newest: "", raws: [] };
+        o.wx += tf(e.value!) / v; o.w += 1 / v; o.minVar = Math.min(o.minVar, v);
+        o.ids.push(s.id); o.raws.push(e.value!);
+        const when = s.publishedAt ?? s.retrievedAt;
+        if (when > o.newest) o.newest = when;
+        byOrigin.set(s.origin, o);
+      }
+      return [...byOrigin.entries()].map(([origin, o]) => ({
+        origin, x: o.wx / o.w, var: o.minVar, sourceIds: o.ids, newest: o.newest, raw: o.raws.reduce((a, b) => a + b, 0) / o.raws.length,
+      }));
+    };
+    return { scale, reports: gather(pooled), aside: better ? gather(evidence.filter(weak), true) : [] };
+  }
+
+  /** The sources whose figure for a numeric claim was left out of its estimate because a better source gave one. */
+  leftOut(key: string, now: string = this.asOf ?? new Date().toISOString()): string[] {
+    const claim = this.claims.get(key);
+    return claim ? this.reports(claim, now).aside.flatMap((r) => r.sourceIds) : [];
   }
 
   /**
    * Pooled estimate of a numeric claim. Reports from one origin count once; the spread narrows only as independent
-   * origins agree, and widens when they disagree by more than their own noise explains.
+   * origins agree, and widens when they disagree by more than their own noise explains. A seller's figure is left
+   * out where anyone else gives one (see `reports`).
    */
   estimate(key: string, now: string = this.asOf ?? new Date().toISOString()): Estimate | null {
     const claim = this.claims.get(key);
     if (!claim) return null;
-    const { scale, reports } = this.reports(claim, now);
+    const { scale, reports, aside } = this.reports(claim, now);
     if (reports.length === 0) return null;
     let w = 0, wx = 0;
     for (const r of reports) { w += 1 / r.var; wx += r.x / r.var; }
@@ -209,7 +230,33 @@ export class World {
     return {
       median: back(mu), p10: back(mu - Z90 * sdv), p90: back(mu + Z90 * sdv),
       origins: reports.length, sources: reports.reduce((a, r) => a + r.sourceIds.length, 0), disagreement, newest, stale,
+      leftOut: aside.length,
     };
+  }
+
+  /**
+   * True when every usable figure for a numeric claim comes from someone selling the thing it is about. Such a
+   * figure says what a seller would like believed; taken alone it is not an estimate.
+   */
+  sellerOnly(key: string): boolean {
+    const claim = this.claims.get(key);
+    if (!claim) return false;
+    const figures = this.usable(claim).filter((e) => e.stance === "supports" && typeof e.value === "number" && Number.isFinite(e.value));
+    return figures.length > 0 && figures.every((e) => this.sources.get(e.sourceId)!.kind === "promotional");
+  }
+
+  /**
+   * Chance that the sources behind a numeric claim are right about it: at least one independent origin is, each
+   * counted by the best kind of source it has. Origins that disagree with each other by more than their own
+   * noise explains back the pooled figure less, as if there were fewer of them.
+   */
+  backing(key: string, now: string = this.asOf ?? new Date().toISOString()): number | null {
+    const claim = this.claims.get(key);
+    const est = this.estimate(key, now);
+    if (!claim || !est) return null;
+    let miss = 1;
+    for (const r of this.reports(claim, now).reports) miss *= 1 - Math.max(...r.sourceIds.map((id) => RELIABILITY[this.sources.get(id)!.kind]));
+    return 1 - Math.pow(miss, 1 / Math.max(1, est.disagreement));
   }
 
   /** The estimate as a distribution a genome can sample. */
@@ -243,7 +290,9 @@ export class World {
         }
         continue;
       }
-      const { reports } = this.reports(claim, now);
+      // A seller's figure that was left out of the estimate still contradicts the others, and that is still said.
+      const { reports: pooled, aside } = this.reports(claim, now);
+      const reports = [...pooled, ...aside];
       if (reports.length < 2) continue;
       const sorted = [...reports].sort((a, b) => a.x - b.x);
       const lo = sorted[0], hi = sorted[sorted.length - 1];

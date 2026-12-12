@@ -18,28 +18,52 @@ function v4Kind(ip: string): AddressKind {
   return "public";
 }
 
-/** What kind of place an IP address is. Anything not plainly public is treated as not public. */
+/**
+ * What kind of place an IP address is. Anything not plainly public is treated as not public. An IPv6 address that
+ * carries an IPv4 address (mapped, translated, IPv4-compatible, 6to4, NAT64) is judged by the address it carries,
+ * however it is written: a URL parser turns "::127.0.0.1" into "::7f00:1" before anything here sees it.
+ */
 export function addressKind(ip: string): AddressKind {
   const family = net.isIP(ip);
   if (family === 4) return v4Kind(ip);
   if (family !== 6) return "reserved";
-  const lower = ip.toLowerCase().replace(/%.*$/, "");
-  const mapped = /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-  if (mapped) return v4Kind(mapped[1]);
+  let lower = ip.toLowerCase().replace(/%.*$/, "");
+  // A dotted tail is the last two groups written another way.
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(lower);
+  if (dotted) lower = `${dotted[1]}${((Number(dotted[2]) << 8) | Number(dotted[3])).toString(16)}:${((Number(dotted[4]) << 8) | Number(dotted[5])).toString(16)}`;
   // Expand to eight groups.
   const [head, tail = ""] = lower.split("::");
   const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
   const groups = lower.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
   if (groups.length !== 8) return "reserved";
   const g = groups.map((x) => parseInt(x || "0", 16));
-  if (g.every((x) => x === 0)) return "reserved";
-  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return "loopback";
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return v4Kind(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+  if (g.some((x) => !Number.isInteger(x) || x < 0 || x > 0xffff)) return "reserved";
+  const zero = (from: number, to: number): boolean => g.slice(from, to).every((x) => x === 0);
+  const carried = (hi: number, lo: number): AddressKind => v4Kind(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  if (zero(0, 8)) return "reserved";
+  if (zero(0, 7) && g[7] === 1) return "loopback";
+  // IPv4-mapped (::ffff:a.b.c.d) and IPv4-translated (::ffff:0:a.b.c.d): the IPv4 host itself.
+  if (zero(0, 5) && g[5] === 0xffff) return carried(g[6], g[7]);
+  if (zero(0, 4) && g[4] === 0xffff && g[5] === 0) return carried(g[6], g[7]);
+  // NAT64: the well-known prefix carries the address in its last two groups. Its local-use neighbours are not public.
+  if (g[0] === 0x64 && g[1] === 0xff9b) return zero(2, 6) ? carried(g[6], g[7]) : "reserved";
+  // 6to4: the second and third groups are the IPv4 address of the relay's far end.
+  if (g[0] === 0x2002) return carried(g[1], g[2]);
+  // The rest of ::/8. IPv4-compatible addresses (::a.b.c.d) live here; they are long retired, so one that carries
+  // a public address is still not a public host, and one that carries a private address is that private host.
+  if ((g[0] & 0xff00) === 0) {
+    const inside = zero(0, 6) ? carried(g[6], g[7]) : "reserved";
+    return inside === "public" ? "reserved" : inside;
+  }
   if ((g[0] & 0xfe00) === 0xfc00) return "private";
   if ((g[0] & 0xffc0) === 0xfe80) return "link-local";
+  // Site-local, retired in 2004 and still routed inside some networks.
+  if ((g[0] & 0xffc0) === 0xfec0) return "private";
   if ((g[0] & 0xff00) === 0xff00) return "reserved";
+  // Discard-only (100::/64), protocol assignments (2001::/23, Teredo among them), documentation (2001:db8::/32).
+  if (g[0] === 0x100 && zero(1, 4)) return "reserved";
+  if (g[0] === 0x2001 && g[1] < 0x200) return "reserved";
   if (g[0] === 0x2001 && g[1] === 0x0db8) return "reserved";
-  if (g[0] === 0x64 && g[1] === 0xff9b) return "reserved";
   return "public";
 }
 

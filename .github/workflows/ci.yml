@@ -29,4 +29,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      # All tests, and a check that every declared test was reported (scripts/test-counted.ts says why).
+      - run: npm run test:counted

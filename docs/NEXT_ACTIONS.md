@@ -9,14 +9,158 @@ Working rules for whoever picks this up:
   takes a range of seeds that was never run before (`--from <first seed>`), and says which in `docs/EXPERIMENTS.md`.
 - Never weaken a test or the benchmark to make a number look better. A result that goes against the system is
   recorded as it came out.
-- `npm test` prints only dots: read the exit code, or use `npm run test:verbose`.
+- `npm test` prints only dots: read the exit code, or use `npm run test:verbose`. Before a push run
+  `npm run test:counted`, which CI runs: it also fails when fewer tests were reported than are declared. A test
+  that replaces `process.stdout.write` hides the tests of its file that ran before it, and the plain run still
+  ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
+  a function to print with, so that a test never has to take the process's output.
 
-## Now: what the first benchmark says to fix
+## Now: the order of repair from the critique
+
+`docs/CRITIQUE.md`, section 8, is the order; its section 9 says which are done. In short:
+
+1. Done. An approval shows everything it covers, or refuses.
+2. Done. The reader stops recording misreadings as confirmed and stops deleting on ordinary sentences.
+3. Done. Forecasts keep their identity.
+4. Done. Yes-or-no evidence is read only from a plain statement about the subject, and it ages.
+5. Done. A trial stage shows a sample, in the product and, modelled differently, in the benchmark's second truth
+   (`--truth 2`, the default; `--truth 1` is the first). Experiment E4.
+6. Done. A person's own test result updates the figure it measured, through every way in; the benchmark follows
+   each test to the end as two arms (`hunter-follow`, `sim-mean-follow`). Experiment E5.
+7. Done. A figure only a seller backs is set aside: no part of the estimate, the usual range where the template
+   has one, and otherwise a verdict that names the test which measures it; the person's result becomes the belief.
+   Experiment E6.
+8. Done. Pages are read as estimates of the market's figure, the person's own figure gets a spread around it, and
+   a usual range and the pages are weighed by which is likelier wrong (`src/genome/pool.ts`). Experiment E7:
+   ranges hold the truth as often as they say where people differ from the market, too often where they do not;
+   money earned did not move; close-call tests more than doubled.
+9. Done (E11). Hours are kept apart from money at risk, a billing rate is a ceiling on the worth of a spare hour,
+   the worth is asked where it could decide, pay per hour is shown, and a larger setting passed over for want of
+   evidence is named. No difference in money earned on development seeds; two predictions wrong; the first
+   version of the valuation was wrong and was replaced.
+10. Partly done (E8): the estimate of what a test or a question is worth no longer rises out of noise, and a
+    figure nobody gives gets its cheapest test and the figure to beat. Done (E9): a seller's figure is left out of
+    an estimate that any better source gives; wins said against wins seen went from 52.5 to 49.5 against 35 in the
+    usual setting. Done (E10): every warning holds a go-ahead in a way named for its kind, and what the numbers
+    already count is a note; nothing in the benchmark moved, so it rests on unit tests. **Next, in this order:**
+    (a) Done: E12, see "After E12" below. (b) Still open from "sources that
+    disagree", and smaller than it looked before E9 measured it: with three or more sources where one stands
+    apart (11 opportunities on the development seeds), `World.estimate` widens the pooled range evenly and never
+    asks which source is wrong. A weighing over which origins can all be right (each right with the reliability
+    of its kind; a report from a wrong origin spread widely around the rest) would discount the odd one out.
+    Write the test first; judge it with `node bench/by-source.ts`. It will not help the largest remaining part,
+    a sales page written as a forum post with one honest page or none beside it (17 opportunities): nothing the
+    system can see says which is the seller, and a rule that the higher figure is wrong would fit the generator.
+    What would help there is a second kind of evidence, such as the person's own test, which the system already
+    asks for on a close call. (Done 12 December 2026: IPv6 forms, `tests/net.test.ts`; number checking with
+    sign and kind, and undo for what a model's call replaces or removes, `tests/harness.test.ts`.)
+    What follows is the earlier note, kept for its figures. Value-of-information bias, findings that count or go,
+    number checking with sign and unit, IPv6 forms, undo for unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
+    asked how long a bookkeeping job takes them, though four or five hours would change the verdict
+    (`docs/LIMITATIONS.md`). And from E5: a test asked for on a close call cost £6 to £9 a world and led to going
+    ahead on 3 of 45 opportunities; the estimate should come down near break-even and should count the test's
+    hours against the size of the payoff. Tune it on the `hunter-follow` arm, which is the only score that pays
+    for tests. E7 raised the stakes: with the allowance for a person's own figure, close-call tests went from 17,
+    18 and 12 opportunities to 41, 32 and 26, cost £14 to £28 a world, and paid only where people really differ
+    from the market. This is now the largest known leak in the followed arm, and it comes before item 9 if only
+    one can be done.
+
+## After E12
+
+E12 is done and recorded (`docs/EXPERIMENTS.md`, "E12, result"): the belief keeps the chance that its one source
+is wrong, and a test worth its cost comes before a go-ahead. Money earned after tests did not move on development
+seeds; most of the predictions were wrong. In this order:
+
+1. Done (C1, `docs/EXPERIMENTS.md`): the confirmation run on seeds 20,001 to 20,150. With tests followed the
+   system is ahead of the plain rule without tests in all three settings; nearly all of that is the tests; at
+   its first verdict alone it is not better than the plain rule. That block is used. **The next fresh block
+   starts at seed 30,001** and is for the next set of repairs, once.
+
+   **What C1 points to, ahead of more tuning of the decision rule:** (i) the first verdict. Where the system
+   says "test first" and the person runs nothing, it earns nothing; a go-ahead on the smallest setting beside
+   the test, where the first stage is cheap and can be undone, is the candidate ("Go ahead small, and run this
+   test to grow", below), and it needs the benchmark to score a test run beside a go-ahead. (ii) Learning from
+   outcomes in the harsh setting: a benchmark arm in which outcomes of earlier worlds in the same market come
+   back before the next hunt, to see whether forecasts stop being too hopeful. (iii) The parts of the brief not
+   built (`docs/CRITIQUE.md` section 6), which no benchmark number will supply: a real model, real search, real
+   outcomes. For the model, `hunter check-model` is built (item 7 below) and the next step is the owner's.
+2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
+   answer to price in the templates (a price well above the market's with as many clients as at the market's
+   price is not a real possibility), or let doubt about a source add to the reasons for checking and never to
+   the value of acting unchecked. Do not move `POOLING.wrongSpread` to get a better table, and do not add a rule
+   that the higher figure is the wrong one.
+3. **The order of free questions.** A question to the person costs nothing; whether it is asked should not
+   depend on how wide another figure is. Look at the limit of two questions and the ordering by worth
+   (development world 131, usual setting, design).
+4. **Whether the extra tests are worth it.** Tests asked for rose by half to two thirds with no measured gain.
+   The estimate of a test's worth should be checked against what tests really did on development seeds (worth
+   said against money saved), per cause (`test:worth`, `test:stress`, `test:value`, `test:bar`).
+
+Found by E11 and not in the list above:
+
+- "Go ahead small, and run this test to grow": the report names a larger setting that was passed over and what
+  it would need. Offering the test with the go-ahead needs the benchmark to run tests beside a go-ahead and to
+  score a setting that changes after the first stage (`bench/run.ts`, where tests are followed).
+- The benchmark needs people whose spare hour is worth less than the rate they charge (and some for whom it is
+  worth nothing), or it cannot show what repair 9 is for.
+- The tables of `bench/by-finding.ts` leave out tests paid for on opportunities then turned down in their
+  "after tests" total; its last line and the benchmark record count them. Make the table say which it shows.
+
+Found by E4 and not in the list above: every world of the benchmark has a first stage that is short and costs a
+few hundred pounds, so a wrong start is always cheap and caution is never put to the test. The generator needs
+opportunities whose first stage is dear or cannot be undone (stock bought up front, a lease, a licence), as a third
+version with the first two kept runnable. Also unmeasured: a system that advises when to stop a trial, or reads its
+results; the world's person stops by their own rule. The days a test takes are free in the benchmark, and the
+template for buying and reselling offers no test of the buying price.
+
+Found by E8 and not in the list above:
+
+- The benchmark's person always comes back from "collect ten comparable listings" with a figure near the truth.
+  Add worlds where a price no page gives cannot be found by the test either (the test costs its hours and returns
+  nothing), so that naming a test for a missing figure can lose.
+- `too-small` turned down 7 opportunities worth taking of 13 in the usual setting. Look at what the rule compares.
+- Where people differ from the market, 4 of 10 opportunities turned down after one test on a stressed case were
+  worth taking: one unlucky result ends it. A second look, or a result weighed with the prior instead of replacing
+  it, may be worth its cost there.
+- The largest sum left on the table is on opportunities the system does go ahead on (£39,700 of £88,000 in the
+  usual setting, measured before this repair). Find out whether it stops them too early or stakes too little.
+
+Found by E9 and not in the list above:
+
+- What is worth asking about one opportunity depends on the person's other one, so a change to one opportunity's
+  figures can change which questions the other gets (seed 94; the exact step is not traced). Any before-and-after
+  comparison that expects "the others do not move" has to allow for that path, or hold the questions fixed.
+- The benchmark's recognisable sales pages always overstate. Add worlds where a seller's printed price is the
+  price, so that leaving a seller's figure out can lose; until then E9's gain in pounds says nothing.
+- In the harsh setting the stated 5% to 95% range holds the real payoff 76% of the time. Leaving a seller's
+  figure out narrowed it a little further. This is item 4 of the older list below and is still not started.
+
+Found by E7 and not in the list above:
+
+- The benchmark never puts an honest-looking page that is badly wrong against a usual range that is right, nor a
+  usual range that does not apply against pages that are right. Until it does, the weighing in `pool.ts` is
+  checked by hand-built cases only. Add both as a setting of the generator (a new version, the old ones kept
+  runnable), with the size and direction of the error drawn from ranges written down before the pooling is run on
+  them.
+- The allowance for a person's own figure is one declared number per scale. It should be learned: every resolved
+  test is a pair (what the pages said, what the person measured), and the spread of those pairs is the allowance.
+  `src/learn` has the registry; nothing feeds this back yet. Until then, mark more template inputs that are the
+  same for everyone (`ownSpread: 0`), as the posted buying price and today's market price already are.
+- The plain rule's simulated average rises with wider ranges because a staged plan can be stopped, so `sim-mean`
+  went ahead on 10 to 14 more losing opportunities. Any future comparison "against the plain rule" has to be read
+  beside the paired before-and-after comparison (`bench --compare`), or a fall in the rival will pass for a gain.
+
+Items 1 to 4 change no benchmark number. Items 5 to 9 do: tune on development seeds only, confirm once on seeds from
+20,001. From item 5 on, every run is scored against the second truth unless it says otherwise; the records of E1 to
+E3 are of the first and are not comparable line for line with later ones.
+
+## What the first benchmark said to fix (kept for its detail)
 
 Ordered by how much payoff the first run left on the table (E1 and E2 in `docs/EXPERIMENTS.md`). Seeds used so far:
 development 1 to 150, held-out 10,001 to 10,300. The next confirmation run starts at 20,001.
 
-1. **Follow a test through.** The system often answers `test-first` or `insufficient-evidence` on opportunities that
+1. **Follow a test through.** Done for `test-first` (E5); not yet for the questions an `insufficient-evidence`
+   verdict asks. The system often answers `test-first` or `insufficient-evidence` on opportunities that
    were worth taking (48, 45 and 19 of them in the three held-out settings), and nothing can happen next: there is no
    way to record what a small test showed.
    - Product: an outcome of a test becomes evidence (`user`/`experiment` basis) that updates the genome's quantity by
@@ -24,7 +168,8 @@ development 1 to 150, held-out 10,001 to 10,300. The next confirmation run start
    - Benchmark: a two-step score. When the verdict is `test-first`, the person pays the test's cost, sees a noisy
      reading of their true figure, and the system decides again. `insufficient-evidence` gets the same treatment for
      the questions it asks.
-2. **Tell a person's own figure from the market's.** `ground()` takes the pooled market average as the person's own
+2. **Tell a person's own figure from the market's.** Done as a declared allowance (repair 8, E7); learning it from
+   outcomes is open, see above. As first written: `ground()` takes the pooled market average as the person's own
    outcome. Where people differ from the average, the true value was inside the stated 10–90% range 49% of the time.
    Add a between-person spread to the range for a quantity taken from market pages (a prior per quantity kind, later
    learned from resolved forecasts), and keep the market's own uncertainty separate from it.
@@ -50,8 +195,12 @@ development 1 to 150, held-out 10,001 to 10,300. The next confirmation run start
 
 ## Next: make it true outside the tests
 
-7. Run the roles against a real model, local and hosted, and record schema validity, repairs and benchmark results per
-   model. Needs the owner to name an endpoint (and accept its cost, if any).
+7. **The owner's step, and the cheapest real check there is:** run `hunter check-model` against your own model
+   (README, "Optional: a language model") and keep the file `--out` writes; it holds no key and no address. The
+   command is built and tested against scripted models and a stand-in server (`tests/check-model.test.ts`). No
+   real model has been put through it. What it reports decides what to repair first in the providers and the
+   prompts. After that: run the roles against a real model, local and hosted, and record schema validity, repairs
+   and benchmark results per model. Needs the owner to name an endpoint (and accept its cost, if any).
 8. Run the web source against a real search service. Needs a SearXNG address or a Brave key from the owner. Real
    SearXNG and Brave response formats are unverified.
 9. Open the workspace page in a real browser and walk it. Needs the owner's yes to install a headless browser on the

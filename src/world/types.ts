@@ -75,6 +75,11 @@ export type Estimate = {
   disagreement: number;
   newest: string;
   stale: boolean;
+  /**
+   * Origins that gave a figure and were left out because a better source gave one too: sources less reliable than
+   * a coin flip, which today means pages recognised as a seller's. They are no part of the figures above.
+   */
+  leftOut: number;
 };
 
 export type Contradiction = {
