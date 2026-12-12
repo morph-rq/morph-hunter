@@ -1641,3 +1641,43 @@ of 1 is where I put it before the runs. I have not added a rule that the higher 
 benchmark's wrong sources always overstate, which flatters the lower half of this belief and makes its upper half
 pure cost. No model has been run against any of this. The confirmation run on seeds from 20,001 is next, once,
 for repairs 5 to 10, 9 and this one together.
+
+### C1. Confirmation run on seeds 20,001 to 20,150: what I expect (12 December 2026)
+
+Every repair since the held-out run (5 to 10, 9 and E12) was judged on development seeds 1 to 150, which I have
+read many times. This run is the same benchmark on 150 worlds from seed 20,001, three settings, which no code was
+ever run on. It is run once, at commit `77ef7fd`:
+
+`node src/cli/main.ts bench --split dev --worlds 150 --regime all --from 20001 --out bench/records/track-a-v2-confirmation-seeds-20001-20150.json`
+
+The run was started a few minutes before this was written. Its output had not been read when this was committed.
+
+**What it can show.** How the system as it now stands does against the plain rules on worlds it was not changed
+on, and whether its ranges and forecasts hold there. **What it cannot show.** What any one repair did: there is no
+record of the earlier code on these seeds, and I will not make one, because running old versions on a block until
+the comparison looks right is how a fresh block stops being fresh. Nor does it say anything about real people:
+the worlds come from the same generator, which I wrote.
+
+Figures in brackets are the development seeds' (`…-one-source.txt`). "With tests followed" is the arm in which a
+proposed test is run, paid for and reported, and the system looks again.
+
+1. *Usual setting.* With tests followed, the system earns more per world than going ahead on a positive average
+   with no test ("sim-mean"), and the interval leaves out zero (+£347, +£169 to +£562).
+2. *Usual setting, against the same plain rule with tests followed* ("sim-mean-follow"): the difference is
+   positive and under £100 a world (+£34). I do not predict that its interval leaves out zero.
+3. *Where the person differs from the market.* With tests followed, the system is not told apart from either
+   plain rule: both intervals hold zero (+£55 and −£3). At the first verdict alone it earns less than "sim-mean"
+   by more than chance (−£671).
+4. *Harsh setting.* With tests followed it earns more than "sim-mean" by more than chance (+£192), and it is not
+   shown to beat doing nothing: that interval holds zero (+£40, −£103 to +£226).
+5. *Every setting.* With tests followed it is above going ahead on everything and below knowing the truth, both
+   by more than chance.
+6. *Ranges and forecasts, usual setting.* The 5% to 95% range of a payoff forecast holds the real payoff 88% to
+   97% of the time (94%). Ranges for a figure taken from evidence hold the truth more than 90% of the time, which
+   is too often (97%); ranges taken from a usual range hold it 75% to 87% of the time (81%).
+7. *Go-aheads at the first verdict that lose money.* 25% to 45% of them in the usual setting (13 of 38), more
+   than 70% in the harsh one (23 of 28).
+8. *Pages dated after the day of the hunt that were opened:* none.
+
+What would count against the development results: 1 or the first half of 4 failing, or the system with tests
+followed falling below "sim-mean-follow" by more than chance in any setting.
