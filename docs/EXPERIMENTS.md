@@ -1394,3 +1394,92 @@ spare hour is worth, the question is asked where it could decide, and the report
 seeds it earns no more and no less than before that the data can show, with the point estimates below zero in two
 settings. It removed a wrong reason for testing and with it tests that were worth having; E12 is to give them back
 their right reason.
+
+### E12. A figure from one source, and a test that is worth its cost: plan, written before the change (12 December 2026)
+
+**The fault.** E11 found it (point 2 of its result). Where nothing is usual for an input (a price, a rental rate),
+the range kept is the sources' own figure with the spread between one person and the next added
+(`src/genome/pool.ts`, the branch with no usual range). The chance that the sources are right, which the world
+model works out from what kind they are and how many independent ones agree, is not used there at all. A price
+from one forum post, which the system itself calls right 55 times in 100, gets the same kind of range as a price
+from two market sources. The step that works out what a test is worth then sees no chance of a much lower figure,
+so asking a client the price looks worthless.
+
+**What I measured before writing this (code at `616ba2b`, development seeds 1 to 150, no change made).**
+
+How often the range kept (10% to 90%, so 80 in 100 is what an honest range gives) holds the true figure, for
+figures with no usual range and one independent source, by the chance the system gives the source of being right:
+
+| Chance the source is right | Usual setting | Person differs | Harsh |
+|---|---|---|---|
+| 0.55 (a forum post) | 28 of 39 (72%), 9 true figures below, 2 above | 22 of 31 (71%), 7 below, 2 above | 28 of 39 (72%) |
+| 0.70 | 30 of 30 | 18 of 25 (72%), 1 below, 6 above | 30 of 30 |
+| 0.85 | 52 of 52 | 33 of 46 (72%), 3 below, 10 above | 52 of 52 |
+
+Two things are in that table and they are not the same thing. The ranges for the weakest sources miss on one side,
+below: that is the planted promotion of the benchmark, which poses as a forum post. And where the person differs
+from the market, every group misses about as often and mostly above: that is the spread between people, which this
+repair does not touch. Where the person does not differ, the ranges for the better sources are wider than they
+need to be.
+
+Of the go-aheads at first verdict that the system passes without a word about testing, the number where its own
+estimate says a test is worth more than it costs, beyond what chance could show: 2 of 40, 10 of 53, 3 of 35. The
+rule in `decide` (`src/verify/assess.ts`) proposes such a test only when the evidence bar is not met, the stress
+test turns negative, or the worth is not above zero. So the system already goes ahead against its own arithmetic
+in a few cases, and after the first change below it would in more.
+
+**The repair, in two steps, measured one after the other.**
+
+*Step 1, the belief.* Where nothing is usual, the belief becomes two cases and is kept as two cases: the sources
+are right (the range as it is today), with the chance the world model gives them; or the sources are wrong and the
+figure lies only somewhere around theirs, with a declared spread (`POOLING.wrongSpread`: standard deviation 1 of
+the logarithm for amounts, about a factor of 2.7 either way; 1.5 of the log-odds for shares; three times the
+sources' own spread for a figure that can be negative). The wrong case has the same average as the right one, as
+the spread between people already does: not knowing whether a source is right is no reason to expect more. A new
+kind of distribution, a mixture, carries it (`src/econ/dist.ts`), because one curve fitted to both cases would
+widen the likely case too. Nothing changes where a usual range exists; there the sources are already weighed
+against it.
+
+The declared spread is my judgement, like the other numbers in `POOLING`. It is not fitted: I chose 1 before
+running anything, and I will not move it after seeing the result. I do not add a rule that the higher figure is
+the wrong one, although in this benchmark it is.
+
+*Step 2, the rule.* A test whose worth beats its cost beyond chance comes first, whether or not the opportunity
+clears as it stands. Today's three conditions fall away; the reason given is the one that applies (evidence bar,
+stress, worth not above zero, or simply that the test costs less than what its answer is expected to save or add).
+The evidence bar's thresholds are not touched. "Too small to matter" is not touched.
+
+**What I have already seen, so that the predictions are read for what they are.** The tables above, the list of the
+17 opportunities in the E11 result, and a probe of those 17 at `616ba2b` showing that for most of them the worth
+of the test is nothing or below its cost today. I have not run either step.
+
+**Predictions for step 1, against the rows at `616ba2b`.**
+
+1. Ranges that hold the truth, one source, nothing usual: at 0.55, 31 to 35 of 39 in the usual setting and 24 to 27
+   of 31 where the person differs. At 0.70 and 0.85: unchanged in the usual setting; where the person differs, no
+   more than 2 more figures held in each group, because the range grows downward and the misses there are above.
+2. In development world 47 (usual setting, bookkeeping), asking the price becomes worth more than it costs,
+   beyond chance. The test for the repair is built on that world and has to fail on the code before.
+3. Go-aheads at first verdict change by no more than 6 in each setting, either way, and at least 11 of the 17
+   opportunities named in E11 are still go-aheads at once: the rule passes whatever clears.
+4. Go-aheads that clear with a test worth its cost: at least 10 in each setting (2, 10, 3 before).
+5. Money earned, per world against the rows before: every interval holds zero, at first verdict and after tests.
+
+**Predictions for step 2, against the rows after step 1.**
+
+6. At least 10 of the 17 are "test first".
+7. Go-aheads at first verdict fall by 10 to 25 in each setting, and what is earned at first verdict falls with
+   them: a test comes first, and at first verdict that earns nothing.
+8. Earned after tests, every test paid for: up by £500 to £3,000 in the usual setting and in the harsh one;
+   between −£1,500 and +£1,500 where the person differs. Per world, every interval still holds zero.
+9. Tests that turn down an opportunity really worth taking: more than before in every setting. That is the cost
+   of this step, and the count goes in the result.
+
+**What would make me withdraw a step.** Step 1 stays if prediction 1 holds in direction (the weakest sources'
+ranges hold the truth more often and no group holds it less often), whatever the money does, because it removes
+an inconsistency in what the system believes. Step 2 stays unless what is earned after tests falls per world by
+more than chance in any setting; if it does, the result says so and the rule goes back.
+
+**What this cannot show.** Development seeds, read many times by now. The benchmark's promotion always overstates,
+so a belief that only grows downward in its likely part is flattered by it. The confirmation run on seeds from
+20,001 follows, once, for repairs 5 to 10, 9 and this one together.
