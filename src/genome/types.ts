@@ -24,7 +24,23 @@ export const BARRIERS = [
 export type BarrierKind = (typeof BARRIERS)[number];
 
 /** Where a number comes from. Reports show it next to every figure. */
-export type Basis = "evidence" | "reference-class" | "user" | "assumption";
+export type Basis = "evidence" | "reference-class" | "user" | "assumption" | "tested";
+
+/** What the person's own tests of an input came to, taken together. */
+export type TestedSummary = {
+  /** How many results were used. */
+  results: number;
+  /** Tries and successes over every count reported. */
+  trials?: number;
+  successes?: number;
+  /** Every figure read, and how far off the readings taken together can be, as a share of the figure. */
+  readings?: number[];
+  relSd?: number;
+  /** The size of the plan's own test of this input, when it offers one. */
+  plannedTrials?: number;
+  /** True when the test was at least as large as the plan asks for: the input then counts as measured. */
+  enough: boolean;
+};
 
 export type ResearchQuestion = {
   /** A plain question a person or a model could answer from a document. */
@@ -59,6 +75,8 @@ export type Quantity = {
   /** Random stream to draw from, when an operator needs the value to stay tied to the genome it came from. */
   stream?: string;
   note?: string;
+  /** Set when the person has reported results of their own test of this input. */
+  tested?: TestedSummary;
 };
 
 /** A choice the person controls, as opposed to something uncertain: scale, price point, how hard to push. */

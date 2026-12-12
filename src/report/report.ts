@@ -6,6 +6,7 @@ import type { HuntResult, Assessed } from "../pipeline/hunt.ts";
 import type { Profile, DecisionInputs, Known } from "../profile/types.ts";
 import type { World } from "../world/world.ts";
 import type { Verdict } from "../verify/types.ts";
+import type { TestedSummary } from "../genome/types.ts";
 import type {
   ActivityBlock, Block, CashflowBlock, DistributionBlock, EvidenceBlock, EvidenceInput, ExperimentBlock, Figure,
   FitBlock, ForecastsBlock, OpportunityBlock, PortfolioBlock, ProfileBlock, QuestionBlock, Report, SensitivityBlock,
@@ -35,10 +36,19 @@ const BASIS_LABEL = {
   "reference-class": "typical for ventures of this kind",
   user: "you told me",
   assumption: "assumed, not measured",
+  tested: "your own test",
   open: "not known",
 } as const;
 
-const BASIS_ORDER = { open: 0, evidence: 1, user: 2, "reference-class": 3, assumption: 4 } as const;
+const BASIS_ORDER = { open: 0, evidence: 1, tested: 2, user: 3, "reference-class": 4, assumption: 5 } as const;
+
+/** What a person's own results came to, in a few words: "4 of 30", "a reading of 38". */
+export function testWords(t: TestedSummary, show: (v: number) => string = String): string {
+  const parts: string[] = [];
+  if (t.trials !== undefined) parts.push(`${t.successes ?? 0} of ${t.trials}`);
+  if (t.readings?.length) parts.push(t.readings.length === 1 ? `a reading of ${show(t.readings[0])}` : `${t.readings.length} readings, ${list(t.readings.map(show))}`);
+  return parts.join(", and ");
+}
 
 function histogram(values: Float64Array, bins = 24): DistributionBlock["bins"] {
   const sorted = sortedCopy(values);
@@ -135,9 +145,14 @@ function evidence(a: Assessed, ctx: ReportContext, rejected: HuntResult["researc
         });
       }
     }
-    const basisLabel = basis === "evidence"
+    const stated = basis === "evidence"
       ? `${count(grounding?.origins ?? 0)} independent ${grounding?.origins === 1 ? "source" : "sources"}${grounding?.how === "prior-and-evidence" ? ", combined with what is typical" : ""}`
       : BASIS_LABEL[basis];
+    // A person's own result is named with the figure it gave. One too small to count as a measurement is named as that.
+    const own = q.tested ? testWords(q.tested, (v) => showValue(v, unit, cur, true)) : "";
+    const basisLabel = !q.tested ? stated
+      : basis === "tested" ? `your own test (${own}), weighed with what was known before`
+      : `${stated}, moved by your test so far (${own}${q.tested.plannedTrials !== undefined ? `; the test as planned is ${q.tested.plannedTrials}` : ""})`;
     inputs.push({
       name, label: q.label, value: shown.value, ...(shown.range ? { range: shown.range } : {}), basis, basisLabel, critical: q.critical === true,
       ...(grounding ? { origins: grounding.origins, stale: grounding.stale, conflictsWithPrior: grounding.conflictsWithPrior } : {}),
@@ -195,6 +210,9 @@ function nextStep(a: Assessed): ExperimentBlock | null {
       ].map((f) => (f.note === undefined ? { label: f.label, value: f.value } : f)),
       reversible: true,
       why: a.reasons[a.reasons.length - 1] ?? "",
+      ...(e ? { afterwards: e.kind === "binomial"
+        ? `When you have run it, tell me how it went, for example "test result: 4 of ${e.n ?? 30}" (how many said yes, of how many). I will update the estimate on it and look again.`
+        : `When you have run it, tell me the figure you read off, for example "test result: 38". I will update the estimate on it and look again.` } : {}),
     };
   }
   if (a.verdict === "pursue-staged" && g.stages[0]) {
@@ -392,6 +410,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         push(`### ${b.kind === "test" ? "The test to run first" : "The first step"}: ${b.name}`, b.description, "");
         if (b.measures) push(`It settles: ${b.measures}.`, "");
         push(...b.figures.map(figureLine), "", b.why, "");
+        if (b.afterwards) push(b.afterwards, "");
         break;
       case "distribution":
         push("### Range of outcomes", `\`${sparkline(b.bins.map((x) => x.share))}\`  from ${money(sig(b.bins[0].from, 2), b.currency)} to ${money(sig(b.bins[b.bins.length - 1].to, 2), b.currency)}`, "",
@@ -403,7 +422,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         break;
       case "evidence": {
         push(`### What "${b.title}" rests on`, "");
-        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user") : b.inputs;
+        const shown = b.compact ? b.inputs.filter((i) => i.basis === "open" || i.basis === "evidence" || i.basis === "user" || i.basis === "tested") : b.inputs;
         for (const i of shown) {
           if (i.basis === "open") { push(`- **${capital(i.label)}:** not known. Nothing was assumed in its place.`); continue; }
           const flags = [i.stale ? "the newest report is old" : "", i.conflictsWithPrior ? "the evidence is far from what is typical, so the range was widened" : ""].filter(Boolean);

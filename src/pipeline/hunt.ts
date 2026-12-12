@@ -21,6 +21,8 @@ import { evppi } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
 import { mean, quantile } from "../core/util.ts";
 import { Answers, answerKey } from "./answers.ts";
+import { Results } from "./results.ts";
+import type { Tested } from "../genome/tested.ts";
 import { eventOf, type Forecast, type Forecasts, type NewForecast } from "../learn/forecasts.ts";
 
 export type HuntOptions = {
@@ -47,6 +49,8 @@ export type HuntDeps = {
   sources: SearchSource[];
   log?: EventLog | null;
   answers?: Answers;
+  /** What the person's own tests came to. */
+  results?: Results;
   forecasts?: Forecasts;
   extractor?: Extractor;
   onStep?: (step: Step) => void;
@@ -64,6 +68,8 @@ export type Assessed = Assessment & {
   improved?: { setting: string; to: number; gain: number };
   /** Inputs fixed from the person's own answers. */
   answered: string[];
+  /** Inputs moved by results of the person's own tests. */
+  tested: Tested[];
 };
 
 export type Question = {
@@ -288,7 +294,7 @@ function questionsFor(all: Assessed[], inputs: DecisionInputs, sim: SimOptions, 
   for (const a of valued) {
     const zero = new Float64Array(a.sim!.n);
     for (const [name, q] of Object.entries(a.genome.quantities)) {
-      if (!q.userKnows || q.formula !== undefined || q.basis === "user" || !q.dist || q.dist.kind === "fixed") continue;
+      if (!q.userKnows || q.formula !== undefined || q.basis === "user" || q.basis === "tested" || !q.dist || q.dist.kind === "fixed") continue;
       const worth = evppi([a.sim!.npv, zero], a.sim!.inputs[name]);
       if (worth <= bar) continue;
       const key = answerKey(a.genome, name);
@@ -331,6 +337,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   const { profile, world, now } = { ...deps, now: options.now };
   const sim: SimOptions = { n: options.sim?.n ?? 4000, seed: options.sim?.seed ?? 1 };
   const answers = deps.answers ?? new Answers(null);
+  const results = deps.results ?? new Results(null);
   const steps: Step[] = [];
   const step = (id: string, title: string, detail: string): void => {
     const s = { id, title, detail };
@@ -387,7 +394,9 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
   // 6. Trial.
   const judge = (l: Live): Assessed => {
     const g = ground(l.genome, world, now);
-    return { ...assess({ genome: g.genome, fit: l.fit, grounded: g.grounded, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered };
+    // The person's own results come last: they update what is typical and what the sources say, never the reverse.
+    const t = results.apply(g.genome);
+    return { ...assess({ genome: t.genome, fit: l.fit, grounded: g.grounded, world, inputs, now, sim }), candidate: l.candidate, strategy: l.strategy, why: l.why, answered: l.answered, tested: t.tested };
   };
   let assessed = live.map(judge);
 
@@ -432,7 +441,7 @@ export async function hunt(deps: HuntDeps, options: HuntOptions): Promise<HuntRe
     const lever = a.genome.levers!.find((l) => best!.g.quantities[l.quantity].dist?.kind === "fixed" && JSON.stringify(best!.g.quantities[l.quantity].dist) !== JSON.stringify(a.genome.quantities[l.quantity].dist))!;
     improvedCount++;
     const to = (best.g.quantities[lever.quantity].dist as { value: number }).value;
-    return { ...better, genome: { ...best.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current } };
+    return { ...better, genome: { ...best.g, title: a.genome.title }, candidate: a.candidate, strategy: a.strategy, why: a.why, answered: a.answered, tested: a.tested, improved: { setting: lever.label, to, gain: better.valuation!.certaintyEquivalent - current } };
   });
   if (improvedCount > 0) step("improve", "Tried each survivor's own settings", `${plural(improvedCount, "candidate")} improved by changing one setting.`);
 

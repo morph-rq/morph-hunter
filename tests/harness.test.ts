@@ -305,6 +305,32 @@ test("an answer to a question is read from the person's own words, never taken f
   assert.equal(s.history().length, before, "a tool's work is not a message of its own");
 });
 
+test("a test's result is read from the person's own words, never taken from the model, and can be taken back", async () => {
+  const s = open();
+  await s.say(BOOKKEEPER);
+  const camera = s.last!.assessments.findIndex((a) => a.genome.title.includes("camera")) + 1;
+  const message = "I listed the camera for the two weeks like you said and it was booked 9 of the 14 days.";
+  const ctx = ctxFor(s, { message });
+  const record = tool("record_test_result"), withdraw = tool("withdraw_test_result");
+  assert.equal(record.effect, "write-local");
+  assert.ok(!("successes" in (record.parameters.properties ?? {})) && !("reading" in (record.parameters.properties ?? {})), "the model has no place to put a figure of its own");
+
+  assert.match((await record.run({ idea: camera, quote: "booked 12 of the 14 days" }, ctx)).text, /not in the person's last message/);
+  assert.match((await record.run({ idea: camera, quote: "like you said" }, ctx)).text, /could not read a result/);
+  assert.equal(s.results.all().length, 0);
+
+  const before = s.history().length;
+  const took = await record.run({ idea: camera, quote: "booked 9 of the 14 days" }, ctx);
+  assert.notEqual(took.ok, false);
+  assert.match(took.text, /Recorded your test of "Rent out your camera" \(List it for two weeks\): 9 of 14\./);
+  assert.deepEqual(s.results.all().map((r) => r.result), [{ kind: "binomial", trials: 14, successes: 9 }]);
+  assert.equal(s.history().length, before, "a tool's work is not a message of its own");
+
+  const back = await withdraw.run({ idea: camera }, ctx);
+  assert.match(back.text, /Took back the test result for "Rent out your camera"\./);
+  assert.equal(s.results.all().length, 0);
+});
+
 test("an outcome is recorded from the person's words, once", async () => {
   const s = open();
   await s.say(BOOKKEEPER);

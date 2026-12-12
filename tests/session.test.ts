@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Session, asksToForget, readNumbers, spokenNumbers } from "../src/session/session.ts";
+import { Session, asksToForget, asksToWithdrawTest, readNumbers, readTestReport, reportIn, spokenNumbers } from "../src/session/session.ts";
 import { CorpusSource, loadCorpus } from "../src/research/corpus.ts";
 import { fixedClock } from "../src/store/log.ts";
 import { decisionInputs } from "../src/profile/profile.ts";
 import { parseArgs, DEMO_CORPUS } from "../src/cli/main.ts";
+import { close } from "./helpers.ts";
 
 const SIM = { n: 1200, seed: 5 };
 const BOOKKEEPER = "I'm a freelance bookkeeper in Leeds. I have about £6,000 in savings and 10 hours a week spare. I own a cinema camera kit I barely use and an RTX 4090. I charge £35 an hour.";
@@ -341,4 +342,137 @@ test("a search that could not be made is told apart from a search that found not
   const well = await open().say(BOOKKEEPER, (step) => quiet.push(step));
   assert.doesNotMatch(well.markdown, /Not everything could be looked up/);
   assert.ok(quiet.length > 0 && !quiet.some((x) => x.id === "sources"));
+});
+
+test("a test's result is read only from a message that says it is one", () => {
+  assert.deepEqual(readTestReport("test result: 4 of 30"), { which: null, report: { successes: 4, trials: 30 } });
+  assert.deepEqual(readTestReport("The test came back 4 out of 30"), { which: null, report: { successes: 4, trials: 30 } });
+  assert.deepEqual(readTestReport("test on 3: 0 of 30"), { which: 3, report: { successes: 0, trials: 30 } });
+  assert.deepEqual(readTestReport("I ran the test on idea 2: 7/14 days booked"), { which: 2, report: { successes: 7, trials: 14 } });
+  assert.deepEqual(readTestReport("test result: about £38 a day"), { which: null, report: { reading: 38 } });
+  assert.deepEqual(readTestReport("My test for 1 showed 27%"), { which: 1, report: { reading: 0.27 } });
+  // Ordinary talk with a count or a figure in it is not a result.
+  for (const not of [
+    "The test is 4 weeks long",
+    "I could test the water with 4 of 30 customers",
+    "4 of 30 people I know run shops",
+    "what would the test on 2 show?",
+    "test result: 31 of 30",
+    "test result: it went fine",
+    "the test came back with £38 for the first ten and £52 for the rest",
+    "I charge £38 a day",
+  ]) assert.equal(readTestReport(not), null, not);
+  assert.deepEqual(reportIn("4 of the 30 said yes"), { successes: 4, trials: 30 });
+  assert.equal(reportIn("between 30 and 40"), null);
+
+  assert.deepEqual(asksToWithdrawTest("forget the test on 2"), { which: 2 });
+  assert.deepEqual(asksToWithdrawTest("Take back the test result."), { which: null });
+  assert.equal(asksToWithdrawTest("forget the camera"), null);
+  assert.equal(asksToWithdrawTest("I want to forget the test of last year and move on"), null);
+});
+
+test("a reported test moves the estimate it measures, counts once it is as large as planned, and can be taken back", async () => {
+  const dir = tmp();
+  const s = open(dir);
+  await s.say(BOOKKEEPER);
+  await s.say("About £0.11 an hour in electricity for the card, and £4 a day in wear for the camera.");
+  const idea = (part: string) => s.last!.assessments.find((a) => a.genome.title.includes(part))!;
+  const camera = s.last!.assessments.indexOf(idea("camera")) + 1, service = s.last!.assessments.indexOf(idea("fixed-price")) + 1;
+  const priced = idea("camera").sim!.summary.meanNpv;
+
+  // No idea here asked for a test, so a bare result is asked about rather than guessed at.
+  const bare = await s.say("test result: 4 of 30");
+  assert.equal(bare.kind, "noted");
+  assert.match(bare.text, /No test of that kind is open\..*say which idea/s);
+  assert.equal(s.results.all().length, 0);
+
+  // Five days of a fourteen-day listing: the estimate may move, and it is not yet a measurement.
+  const part = await s.say(`test on ${camera}: 2 of 5`);
+  assert.equal(part.kind, "hunt");
+  assert.match(part.took[0], /^Recorded your test of "Rent out your camera" \(List it for two weeks\): 2 of 5\. My estimate of share of offered time that gets rented (moves from \d+% to \d+%|stays at about \d+%)/);
+  assert.match(part.took[1], /^That is 5 of the 14 the test asks for, so it moves the estimate but does not yet count as a measurement\.$/);
+  assert.equal(idea("camera").genome.quantities.utilisation.basis === "tested", false);
+  assert.deepEqual(idea("camera").tested.map((t) => [t.quantity, t.enough, t.trials]), [["utilisation", false, 5]]);
+
+  // The other nine days make the fourteen.
+  const rest = await s.say(`the test on ${camera} came back 7 out of 9`);
+  assert.equal(rest.took.length, 1);
+  assert.equal(idea("camera").genome.quantities.utilisation.basis, "tested");
+  assert.deepEqual(idea("camera").tested.map((t) => [t.trials, t.successes, t.enough]), [[14, 9, true]]);
+  assert.match(rest.markdown + JSON.stringify(rest.blocks), /your own test \(9 of 14\)/i);
+
+  // A figure read off ten listings is a test of the other kind, and the idea's value follows it down.
+  const low = await s.say(`test on ${camera}: £60`);
+  assert.match(low.took[0], /\(Collect ten comparable listings\): GBP 60 per day\. My estimate of rental price per day moves from GBP [\d.]+ per day to GBP [\d.]+ per day\./);
+  assert.ok(idea("camera").sim!.summary.meanNpv < priced, "a lower price read off real listings lowers what the idea is worth");
+  assert.equal(s.results.all().length, 3);
+
+  // Nobody is asked about a figure they have already tested.
+  assert.ok(!s.questions.some((q) => /share of offered time|rental price/.test(q.text)));
+
+  // A count cannot report a price, and an idea that does not exist is not guessed at.
+  assert.match((await s.tested(camera, { reading: -5 })).text, /could not take that as a result|above zero/);
+  assert.match((await s.say("test on 9: 1 of 2")).text, /could not tell which idea/);
+  assert.equal(s.results.all().length, 3);
+
+  // After a restart the results are still there, before anything has been looked at again.
+  s.close();
+  const again = open(dir);
+  assert.equal(again.results.all().length, 3);
+  const zero = await again.say(`test on ${service}: 0 of 30`);
+  assert.match(zero.took[0], /Send the offer to thirty prospects\): 0 of 30\. My estimate of share of contacts who buy moves from \d+% to \d+%\./);
+  const cam = again.last!.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.deepEqual(cam.tested.map((t) => t.quantity).sort(), ["rate", "utilisation"]);
+
+  // Taking the camera's results back puts its estimates where they were, and leaves the other idea's result alone.
+  const back = await again.say(`forget the test on ${camera}`);
+  assert.match(back.took[0], /^Took back 3 test results for "Rent out your camera"\. The estimate is as it was before\.$/);
+  const after = again.last!.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.deepEqual(after.tested, []);
+  close(after.sim!.summary.meanNpv, priced, 0.01, "the value is what it was before any test");
+  assert.equal(again.results.all().length, 1);
+  assert.match((await again.say(`forget the test on ${camera}`)).text, /No test result is held for "Rent out your camera"\./);
+  assert.equal(again.log!.verify().ok, true);
+  again.close();
+});
+
+test("a test the report asks for is followed through: the result is taken without naming the idea, and the verdict follows it", async () => {
+  const RESELLER = "I have £3,000 in savings and 15 hours a week. I charge £10 an hour.";
+  const start = async () => { const s = open(); const first = await s.say(RESELLER); return { s, first }; };
+  const chair = (s: Session) => s.last!.assessments.find((a) => a.genome.title.includes("mesh task chair"))!;
+
+  // The report asks for a test, names it, and says how to report what it came to.
+  const { s, first } = await start();
+  assert.equal(chair(s).verdict, "test-first");
+  assert.equal(chair(s).test!.id, "sold-listings");
+  assert.ok(chair(s).bar.gapQuantities.includes("sell_price"));
+  const block = first.blocks.find((b) => b.type === "experiment" && b.kind === "test");
+  assert.ok(block && block.type === "experiment");
+  assert.match(block.afterwards ?? "", /^When you have run it, tell me the figure you read off, for example "test result: 38"\. I will update the estimate on it and look again\.$/);
+  assert.ok(first.markdown.includes(block.afterwards!), "the written report says how to report the result too");
+
+  // A good reading: the price is now measured, so it is no longer the gap; what is left is the buying price.
+  const good = await s.say("test result: £150");
+  assert.equal(good.kind, "hunt");
+  assert.match(good.took[0], /^Recorded your test of "Resell mesh task chair[^"]*" \(Check ten completed sales[^)]*\): GBP 150\. My estimate of price on Homeboard moves from GBP [\d.]+ to GBP [\d.]+\./);
+  assert.equal(chair(s).genome.quantities.sell_price.basis, "tested");
+  assert.deepEqual(chair(s).bar.gapQuantities, ["buy_price"]);
+  assert.notEqual(chair(s).verdict, "test-first");
+  assert.ok(!chair(s).findings.some((f) => f.quantity === "sell_price" && f.audit === "single-origin"), "a price the person measured is not doubted for having one source");
+  assert.match(good.markdown + JSON.stringify(good.blocks), /your own test/);
+
+  // A poor reading, from the same start: the idea is turned down, and no further test is asked for.
+  const other = await start();
+  const poor = await other.s.say("test result: £70");
+  assert.equal(chair(other.s).verdict, "reject");
+  assert.equal(chair(other.s).test, null);
+  assert.ok(chair(other.s).sim!.summary.meanNpv < chair(s).sim!.summary.meanNpv);
+  assert.ok(!poor.blocks.some((b) => b.type === "experiment" && b.kind === "test"));
+
+  // A count is a result of the other test this idea offers, so it goes there and the price stays unmeasured.
+  const third = await start();
+  const count = await third.s.say("test result: 4 of 5");
+  assert.match(count.took[0], /\(Buy and sell five units\): 4 of 5\./);
+  assert.notEqual(chair(third.s).genome.quantities.sell_price.basis, "tested");
+  assert.equal(chair(third.s).verdict, "test-first");
 });

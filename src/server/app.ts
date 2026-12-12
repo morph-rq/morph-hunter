@@ -202,6 +202,26 @@ export async function startServer(options: ServerOptions): Promise<Running> {
       await readJson(req);
       return stream(res, (on) => session.skip(step(on)));
     }
+    if (route === "/api/tests" || route === "/api/tests/withdraw") {
+      if (method !== "POST") throw new Refused(405, "Use POST.");
+      const body = await readJson(req);
+      // The idea by its number in the last report or by the id its blocks carry; left out when only one idea has a test open.
+      const idea = body.idea === undefined || body.idea === null ? null : body.idea;
+      const numbered = typeof idea === "number" && Number.isInteger(idea) && idea >= 1 && idea <= 99;
+      const named = typeof idea === "string" && /^[A-Za-z0-9_.:-]{1,120}$/.test(idea);
+      if (idea !== null && !numbered && !named) throw new Refused(400, "\"idea\" is the idea's number in the last report, starting at 1, or its id.");
+      if (named && !session.last?.assessments.some((a) => a.candidate === idea)) throw new Refused(404, "No idea with that id is in the last report.");
+      if (!session.last) throw new Refused(409, "Nothing has been looked at yet, so there is no test to report on.");
+      if (route.endsWith("withdraw")) return stream(res, (on) => session.untested(idea as string | number | null, step(on)));
+      const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1_000_000;
+      const count = body.successes !== undefined || body.trials !== undefined, read = body.reading !== undefined;
+      if (count === read) throw new Refused(400, "Give either \"successes\" and \"trials\", or one \"reading\".");
+      if (count && (!whole(body.successes) || !whole(body.trials) || body.trials < 1 || body.successes > body.trials)) throw new Refused(400, "\"trials\" is a whole number of one or more, and \"successes\" a whole number no larger.");
+      if (read && !(typeof body.reading === "number" && Number.isFinite(body.reading) && body.reading > 0)) throw new Refused(400, "\"reading\" must be a number above zero.");
+      const experiment = body.experiment === undefined ? undefined : text(body, "experiment", 80);
+      const report = count ? { successes: body.successes as number, trials: body.trials as number } : { reading: body.reading as number };
+      return stream(res, (on) => session.tested(idea as string | number | null, report, step(on), experiment));
+    }
     if (route === "/api/profile/confirm" || route === "/api/profile/remove") {
       if (method !== "POST") throw new Refused(405, "Use POST.");
       const tag = text(await readJson(req), "tag", 200);

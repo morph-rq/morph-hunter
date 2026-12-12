@@ -40,7 +40,7 @@ export function stressOverrides(genome: Genome, swings: Swing[]): Record<string,
   for (const s of swings) {
     const q = genome.quantities[s.quantity];
     if (!q?.dist || q.dist.kind === "fixed") continue;
-    if (q.basis === "evidence" || q.basis === "user") continue;
+    if (q.basis === "evidence" || q.basis === "user" || q.basis === "tested") continue;
     if (Math.abs(s.rank) < 0.05) continue;
     overrides[s.quantity] = distQuantile(q.dist, s.rank > 0 ? 0.2 : 0.8);
   }
@@ -56,7 +56,8 @@ function experimentValues(genome: Genome, sim: SimResult, ctx: EconContext, seed
     const spec = e.kind === "binomial" ? { kind: "binomial" as const, n: e.n ?? 30 } : { kind: "noisy" as const, relSd: e.relSd ?? 0.2 };
     const worth = evsi([sim.npv, zero], x, spec, seed, `evsi:${e.id}`);
     const cost = e.cost + e.hours * ctx.hourlyValue;
-    out.push({ id: e.id, name: e.name, measures: e.measures, value: worth, cost, net: worth - cost, days: e.days });
+    const repeat = genome.quantities[e.measures]?.tested !== undefined;
+    out.push({ id: e.id, name: e.name, measures: e.measures, value: worth, cost, net: worth - cost, days: e.days, ...(repeat ? { repeat } : {}) });
   }
   return out.sort((a, b) => b.net - a.net);
 }
@@ -175,7 +176,7 @@ export function decide(d: DecideInput): { verdict: Verdict; cause: Cause; reason
   if (unconfirmed.length > 0) return { verdict: "monitor", cause: "enabler-unconfirmed", reasons: [...unconfirmed.map((f) => f.text), "Worth watching until that is confirmed; nothing to commit yet."] };
   if (worthTesting && (!d.bar.met || stressed || v.certaintyEquivalent <= 0)) {
     const why = !d.bar.met ? d.bar.gaps[0] : stressed ? "it turns negative if the unmeasured inputs come out on the unfavourable side" : "it is not worth committing to as it stands";
-    return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : "test:value", test: best, reasons: [`A small test is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
+    return { verdict: "test-first", cause: !d.bar.met ? "test:bar" : stressed ? "test:stress" : "test:value", test: best, reasons: [`${best.repeat ? "A further round of a test you have run" : "A small test"} is worth more than it costs: ${best.name}.`, `Why test before committing: ${why}.`] };
   }
   if (!d.bar.met) {
     // The simulation takes each source at its stated reliability. The bar is the guard against a source that is

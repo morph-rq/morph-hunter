@@ -36,6 +36,8 @@ export type ExperimentValue = {
   cost: number;
   net: number;
   days: number;
+  /** True when the person has already reported a result for the input it measures: this would be a further round. */
+  repeat?: boolean;
 };
 
 export type EvidenceBar = {

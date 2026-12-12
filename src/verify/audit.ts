@@ -93,7 +93,10 @@ export function audit(a: AuditInput): AuditFinding[] {
     const gr = byQuantity.get(name);
     if (gr) {
       const kinds = kindsBehind(world, gr.claim);
-      if (kinds.length > 0 && kinds.every((k) => k === "promotional")) add("promotional-only", q.critical ? "block" : "warn", `The only support for "${q.label}" comes from someone with something to sell.`, { quantity: name, claim: gr.claim });
+      // The person's own test, done as far as the plan asks, is support of another kind: it comes from no seller and
+      // from no single page.
+      if (q.basis === "tested") { /* measured by the person */ }
+      else if (kinds.length > 0 && kinds.every((k) => k === "promotional")) add("promotional-only", q.critical ? "block" : "warn", `The only support for "${q.label}" comes from someone with something to sell.`, { quantity: name, claim: gr.claim });
       else if (gr.origins < 2 && q.critical) add("single-origin", "warn", `"${q.label}" rests on a single independent source.`, { quantity: name, claim: gr.claim });
       if (gr.stale) add("stale", "warn", `The evidence for "${q.label}" is old enough that it may no longer hold.`, { quantity: name, claim: gr.claim });
       if (gr.conflictsWithPrior) add("base-rate", "warn", `What the sources say about "${q.label}" is far from what is typical for this kind of venture; the range was widened to cover both.`, { quantity: name, claim: gr.claim });
@@ -117,7 +120,7 @@ export function audit(a: AuditInput): AuditFinding[] {
     }
     // Is it too good?
     const put = -Object.entries(sim.byCategory).filter(([, v]) => v < 0).reduce((t, [, v]) => t + v, 0);
-    const measured = Object.values(g.quantities).some((q) => q.critical && (q.basis === "evidence" || q.basis === "user"));
+    const measured = Object.values(g.quantities).some((q) => q.critical && (q.basis === "evidence" || q.basis === "user" || q.basis === "tested"));
     if (s.meanNpv > 0 && put > 0 && s.meanNpv / put > 3) add("too-good", "warn", `It returns more than three times everything put in (${money(s.meanNpv, cur)} on ${money(put, cur)} of cost and time). Gaps that wide rarely stay open; look for what is missing.`);
     if (s.meanNpv > 0 && s.pLoss < 0.03 && !measured) add("too-good", "warn", "It almost never loses, yet none of the inputs that matter has been measured.");
     if (s.pNeverPaysBack > 0.5 && s.meanNpv > 0) add("payback", "note", "In more than half the outcomes the money put in does not come back within the horizon; the average is carried by a few good ones.");
@@ -146,6 +149,9 @@ export function evidenceBar(a: AuditInput, stake: number | null): EvidenceBar {
     if (q.formula !== undefined || !q.critical) continue;
     if (demand(name, q.label)) demandInputs.push(name);
     if (q.basis === "user") continue;
+    // A test of the person's own, as large as the plan asks for, is what the gaps below ask for. A count of real
+    // people who said yes or no is demand tested with real buyers; a figure read off listings is not.
+    if (q.basis === "tested") { if (q.tested?.trials !== undefined && demand(name, q.label)) demandValidated = true; continue; }
     const gr = byQuantity.get(name);
     const kinds = gr ? kindsBehind(world, gr.claim) : [];
     const credible = kinds.filter((k) => k !== "promotional");

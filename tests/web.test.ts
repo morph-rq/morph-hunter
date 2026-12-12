@@ -666,6 +666,10 @@ test("each card shows the facts that matter for its kind", async () => {
   assert.ok(e.words.includes(source.title) && e.words.includes("Supports the figure."));
   assert.ok(source.url && byClass(e.node, "address").some((a) => a.textContent === source.url));
   assert.equal(byTag(e.node, "a").length, 0, "an address from a source became a link");
+  // A figure the person measured says so, in the server's words when it sent some and in the page's own otherwise.
+  const measured = { ...evidence, inputs: [{ ...evidence.inputs[0], basis: "tested", basisLabel: "your own test (9 of 14)" }, { ...evidence.inputs[0], label: "another figure", basis: "tested", basisLabel: undefined }] };
+  const m = draw(measured);
+  assert.ok(m.words.includes("Your own test (9 of 14)") && m.words.includes("Your own test"));
 
   // Sensitivity: each input with its two results in words, and a bar sized through the style object.
   const sensitivity = first("sensitivity");
@@ -682,6 +686,10 @@ test("each card shows the facts that matter for its kind", async () => {
   const experiment = first("experiment");
   const x = draw(experiment);
   assert.ok(x.words.includes(experiment.name) && x.words.includes(experiment.why) && x.words.includes("It can be undone."));
+  // A test says how to report its result; a first stage has nothing of the kind to say.
+  const asked = draw({ ...experiment, kind: "test", afterwards: 'When you have run it, tell me the figure you read off, for example "test result: 38".' });
+  assert.ok(asked.words.includes("Afterwards") && asked.words.includes('tell me the figure you read off, for example "test result: 38".'));
+  assert.equal(x.words.includes("Afterwards"), experiment.afterwards !== undefined);
   const p = draw(PORTFOLIO);
   assert.ok(p.words.includes("Taken together") && p.words.includes("Worth together") && p.words.includes("GBP 1,900"));
   assert.ok(p.words.includes("Through your spare hours: Rent out your camera and Help sole traders meet Quarterly Digital Returns."));

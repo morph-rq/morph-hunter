@@ -9,7 +9,7 @@ import type { JsonSchema } from "../model/types.ts";
 import type { Effect } from "./permissions.ts";
 import { givenExactly } from "./grounding.ts";
 import type { Session, Turn } from "../session/session.ts";
-import { readNumbers, spokenNumbers } from "../session/session.ts";
+import { readNumbers, reportIn, spokenNumbers } from "../session/session.ts";
 import type { SearchSource } from "../research/types.ts";
 import type { Step } from "../pipeline/hunt.ts";
 import type { Block } from "../report/blocks.ts";
@@ -131,6 +131,32 @@ const answerQuestion: Tool = {
     const read = readNumbers(quote).length ? readNumbers(quote) : spokenNumbers(quote);
     if (read.length !== 1) return failed(read.length === 0 ? "There is no number in that quote. Ask the person for a figure." : "That quote holds more than one number. Quote the part with the one that answers the question.");
     return shown(await ctx.session.quietly(() => ctx.session.answer(Number(args.question), read[0].value, ctx.onStep)));
+  },
+};
+
+const recordTest: Tool = {
+  name: "record_test_result",
+  description: "Record what a test the person ran came to, when they report one: how many said yes out of how many asked, or one figure they read off. `quote` is the exact words of the person's last message that give the result, such as \"4 of the 30 said yes\" or \"about £38 a day\". You do not pass the numbers: they are read from the quote. `idea` is the idea's number in the last report; leave it out when only one idea has a test open.",
+  parameters: { type: "object", properties: { idea: { type: "integer", minimum: 1, maximum: 99 }, quote: { type: "string", minLength: 1, maxLength: 200 } }, required: ["quote"], additionalProperties: false },
+  effect: "write-local",
+  run: async (args, ctx) => {
+    const quote = String(args.quote);
+    if (!inMessage(quote, ctx.message)) return failed("That quote is not in the person's last message. Only their own words can report a result.");
+    const report = reportIn(quote);
+    if (!report) return failed("I could not read a result in that quote. It needs a count such as \"4 of 30\", or one figure and little else.");
+    if (!ctx.session.last) return failed("Nothing has been looked at yet, so there is no test to report on.");
+    return shown(await ctx.session.quietly(() => ctx.session.tested(args.idea === undefined ? null : Number(args.idea), report, ctx.onStep)));
+  },
+};
+
+const withdrawTest: Tool = {
+  name: "withdraw_test_result",
+  description: "Take back the results reported for one idea's tests, when the person says a figure they gave was wrong. `idea` is the idea's number in the last report; leave it out when only one idea holds a result.",
+  parameters: { type: "object", properties: { idea: { type: "integer", minimum: 1, maximum: 99 } }, additionalProperties: false },
+  effect: "write-local",
+  run: async (args, ctx) => {
+    if (!ctx.session.last) return failed("Nothing has been looked at yet.");
+    return shown(await ctx.session.quietly(() => ctx.session.untested(args.idea === undefined ? null : Number(args.idea), ctx.onStep)));
   },
 };
 
@@ -409,5 +435,5 @@ const httpRequest: Tool = {
 
 /** The tools every conversation has. Tools from a connected MCP server are added to these by the host. */
 export function builtInTools(): Tool[] {
-  return [lookAgain, showIdea, showProfile, showForecasts, forget, answerQuestion, skipQuestions, recordOutcome, calculate, listFiles, readFile, writeFile, searchSources, openPage, httpRequest];
+  return [lookAgain, showIdea, showProfile, showForecasts, forget, answerQuestion, skipQuestions, recordTest, withdrawTest, recordOutcome, calculate, listFiles, readFile, writeFile, searchSources, openPage, httpRequest];
 }

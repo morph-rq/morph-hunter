@@ -224,7 +224,7 @@ test("the list of tools names every operation, each with a schema this system ca
   const { rpc, ready } = serverOn(session);
   await ready();
   const listed = (await rpc("tools/list")).result!.tools as ReturnType<typeof toolList>;
-  assert.deepEqual(listed.map((t) => t.name), ["hunter_say", "hunter_answer", "hunter_skip", "hunter_profile", "hunter_confirm", "hunter_forget", "hunter_forecasts", "hunter_resolve_forecast", "hunter_detail", "hunter_calculate", "hunter_verify_log"]);
+  assert.deepEqual(listed.map((t) => t.name), ["hunter_say", "hunter_answer", "hunter_test_result", "hunter_test_withdraw", "hunter_skip", "hunter_profile", "hunter_confirm", "hunter_forget", "hunter_forecasts", "hunter_resolve_forecast", "hunter_detail", "hunter_calculate", "hunter_verify_log"]);
   assert.deepEqual(listed, toolList());
   for (const t of listed) {
     assert.match(t.name, /^[a-z_]{1,64}$/);
@@ -292,6 +292,22 @@ test("the whole path through the tools: say, answer, skip, forecasts, outcomes, 
   const byId = await call("hunter_answer", { question: next[0].id, value: 0.5 });
   blocksAreKnown(byId);
   assert.ok(!structured(byId).questions.some((q) => q.id === next[0].id));
+
+  // What a test of the person's own came to, and taking it back.
+  const camera = session.last!.assessments.findIndex((a) => a.genome.title.includes("camera")) + 1;
+  const wrong = await call("hunter_test_result", { idea: camera, successes: 9, trials: 5 });
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.content[0].text, /"successes" a whole number no larger/);
+  assert.equal((await call("hunter_test_result", { idea: camera })).isError, true);
+  assert.equal((await call("hunter_test_result", { idea: camera, successes: 1, trials: 5, reading: 3 })).isError, true);
+  const tested = await call("hunter_test_result", { idea: camera, successes: 9, trials: 14 });
+  blocksAreKnown(tested);
+  assert.match(tested.content[0].text, /Recorded your test of "Rent out your camera" \(List it for two weeks\): 9 of 14\./);
+  assert.equal(session.results.all().length, 1);
+  const untested = await call("hunter_test_withdraw", { idea: camera });
+  blocksAreKnown(untested);
+  assert.match(untested.content[0].text, /Took back the test result for "Rent out your camera"\./);
+  assert.equal(session.results.all().length, 0);
 
   // Leaving the rest unanswered.
   const skipped = await call("hunter_skip");

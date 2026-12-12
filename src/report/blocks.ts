@@ -75,7 +75,7 @@ export type EvidenceInput = {
   label: string;
   value: string;
   range?: string;
-  basis: "evidence" | "reference-class" | "user" | "assumption" | "open";
+  basis: "evidence" | "reference-class" | "user" | "assumption" | "tested" | "open";
   basisLabel: string;
   critical: boolean;
   origins?: number;
@@ -131,6 +131,8 @@ export type ExperimentBlock = {
   figures: Figure[];
   reversible: boolean;
   why: string;
+  /** For a test: how to say what it came to, so that the estimate it measures can be updated on it. */
+  afterwards?: string;
 };
 
 export type QuestionBlock = {

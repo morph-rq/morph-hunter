@@ -484,3 +484,43 @@ test("it listens on this machine only, and makes its own token when given none",
     await assert.rejects(startServer({ session, agent: new Agent({ session, provider: null }), webDir: web, port: run.port, workspace: "default" }), /EADDRINUSE/);
   } finally { await run.close(); session.close(); fs.rmSync(web, { recursive: true, force: true }); }
 });
+
+test("a test's result is reported and taken back over the API, and a malformed one is refused before anything is kept", async () => {
+  const f = await start();
+  try {
+    assert.equal((await call(f.port, "/api/tests", { body: { idea: 1, successes: 2, trials: 5 } })).status, 409, "nothing has been looked at yet");
+    const first = turnOf(await call(f.port, "/api/messages", { body: { text: BOOKKEEPER } }));
+    turnOf(await call(f.port, "/api/answers", { body: { id: first.questions[1].id, value: 4 } }));
+    const state = (await call(f.port, "/api/state")).json();
+    const blocks = state.messages[state.messages.length - 1].blocks as any[];
+    const camera = blocks.find((b) => b.type === "opportunity" && String(b.title).includes("camera"))?.id as string;
+    assert.ok(typeof camera === "string" && camera.length > 0, "the camera idea is on the page, with its id");
+
+    for (const body of [
+      { idea: camera },
+      { idea: camera, successes: 2 },
+      { idea: camera, successes: 6, trials: 5 },
+      { idea: camera, successes: 1.5, trials: 5 },
+      { idea: camera, successes: 2, trials: 5, reading: 40 },
+      { idea: camera, reading: 0 },
+      { idea: camera, reading: "40" },
+      { idea: 0, reading: 40 },
+      { idea: "not an id", reading: 40 },
+      { idea: 2.5, reading: 40 },
+    ]) assert.equal((await call(f.port, "/api/tests", { body })).status, 400, JSON.stringify(body));
+    assert.equal((await call(f.port, "/api/tests", { method: "GET" })).status, 405);
+    assert.equal((await call(f.port, "/api/tests", { body: { idea: "c_nowhere", reading: 40 } })).status, 404);
+
+    const counted = turnOf(await call(f.port, "/api/tests", { body: { idea: camera, successes: 9, trials: 14 } }));
+    assert.match(counted.took[0], /^Recorded your test of "Rent out your camera" \(List it for two weeks\): 9 of 14\./);
+    const read = turnOf(await call(f.port, "/api/tests", { body: { idea: camera, reading: 60, experiment: "comparables" } }));
+    assert.match(read.took[0], /\(Collect ten comparable listings\): GBP 60 per day\./);
+    const unknown = turnOf(await call(f.port, "/api/tests", { body: { idea: camera, reading: 60, experiment: "no-such-test" } }));
+    assert.match(unknown.text, /has no test called "no-such-test"/);
+
+    const back = turnOf(await call(f.port, "/api/tests/withdraw", { body: { idea: camera } }));
+    assert.match(back.took[0], /^Took back 2 test results for "Rent out your camera"\./);
+    const none = turnOf(await call(f.port, "/api/tests/withdraw", { body: {} }));
+    assert.match(none.text, /No test result is held\./);
+  } finally { await f.close(); }
+});
