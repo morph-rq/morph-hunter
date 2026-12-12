@@ -4,7 +4,7 @@
 // The kernel calls no model here. A model can sit behind the extractor and, later, behind discovery; every number
 // still comes from the same deterministic tools, and "nothing clears the bar" is an ordinary result.
 
-import type { Genome, Quantity } from "../genome/types.ts";
+import type { Genome, Quantity, Stage } from "../genome/types.ts";
 import type { DecisionInputs, Known, Profile, ResourceKind } from "../profile/types.ts";
 import { decisionInputs, SPARE_HOUR } from "../profile/profile.ts";
 import type { World } from "../world/world.ts";
@@ -16,7 +16,8 @@ import { adapt, ground, leverVariants, type Fit } from "../genome/ops.ts";
 import { assess, econContext, value, TIME_MATTERS_HOURS } from "../verify/assess.ts";
 import { money } from "../verify/audit.ts";
 import type { Assessment, Verdict } from "../verify/types.ts";
-import { simulate, type SimOptions } from "../econ/simulate.ts";
+import { quantityOrder, readingOf, simulate, type SimOptions } from "../econ/simulate.ts";
+import { evaluate } from "../econ/expr.ts";
 import { distQuantile, type Dist } from "../econ/dist.ts";
 import { clearOf, evppiEstimate } from "../decision/voi.ts";
 import { expectedShortfall } from "../decision/utility.ts";
@@ -383,6 +384,22 @@ function footingOf(start: Genome, a: Assessed, name: string, world: World, now: 
   return { scale: f.scale, centre: f.centre, sd: f.sd, usualSd: u.sd, usualWeight, moved: usual.learned?.shift ?? 0 };
 }
 
+/** Over how many goes a stage counts an input, as planned: a number, or a formula read at the middle of every input. Undefined where it does not count it. */
+function goesOf(genome: Genome, stage: Stage, name: string): number | undefined {
+  const reading = readingOf(stage, name);
+  if (!reading || reading.kind !== "binomial") return undefined;
+  let n = NaN;
+  if (typeof reading.n === "number") n = reading.n;
+  else {
+    const at: Record<string, number> = {};
+    for (const [q, x] of Object.entries(genome.quantities)) if (x.formula === undefined && x.dist) at[q] = distQuantile(x.dist, 0.5);
+    // A formula that needs something of the person's (what an hour is worth) is left out: a count never does.
+    for (const q of quantityOrder(genome)) { const f = genome.quantities[q].formula; if (f !== undefined) try { at[q] = evaluate(f, at); } catch { /* not needed for a count */ } }
+    try { n = evaluate(reading.n, at); } catch { return undefined; }
+  }
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : undefined;
+}
+
 function forecastsFor(a: Assessed, now: string, foot: (name: string) => Footing | undefined = () => undefined): NewForecast[] {
   if (!a.sim) return [];
   const out: NewForecast[] = [];
@@ -397,7 +414,8 @@ function forecastsFor(a: Assessed, now: string, foot: (name: string) => Footing 
     for (const name of first.resolves) {
       const x = a.sim.inputs[name], q = a.genome.quantities[name];
       if (!x || !q || q.dist?.kind === "fixed") continue;
-      const footing = foot(name);
+      const rests = foot(name), goes = rests ? goesOf(a.genome, first, name) : undefined;
+      const footing = rests && goes ? { ...rests, goes } : rests;
       out.push({ ...base, kind: "interval", question: `What ${q.label} turns out to be`, quantity: name, input: answerKey(a.genome, name), ...(footing ? { footing } : {}), lo: quantile(x, 0.1), hi: quantile(x, 0.9), level: 0.8, unit: q.unit, due });
     }
   }

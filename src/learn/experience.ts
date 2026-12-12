@@ -25,6 +25,8 @@ export const LEARNING = Object.freeze({
   minResults: 3,
   /** The most a usual range is ever moved, in its own spreads, whatever the results say. */
   maxShift: 2,
+  /** The most any one result counts for, in spreads of its own forecast. A mistyped figure cannot swing a lesson. */
+  maxMiss: 3,
 } as const);
 
 /** One result that bears on a usual range: what was forecast, on what footing, and what it came to. */
@@ -39,7 +41,7 @@ export type Observation = {
   footing: Footing;
   /** What it came to, on the footing's scale. */
   value: number;
-  /** How exact that reading is, as a standard deviation on the scale. 0 for an outcome. */
+  /** How exact that reading is, as a standard deviation on the scale. 0 for an outcome that is not a count. */
   readingSd: number;
   from: "outcome" | "test";
   at: string;
@@ -98,9 +100,12 @@ export function readingOf(results: TestResult[], scale: Scale): { value: number;
 type Recorded = Forecast & { resolution?: Resolution };
 
 /**
- * The results on record that bear on a usual range, as they stood at `now`. Each event gives at most one: its
- * outcome if it has one, else what the person's own tests of that input came to. The footing is that of the first
- * forecast of the event, made before any result of the person's own was in it.
+ * The results on record that bear on a usual range, as they stood at `now`. Each input of each venture gives at
+ * most one: its outcome if it has one, else what the person's own tests of that input came to. The footing is
+ * that of the first forecast of the event, made before any result of the person's own was in it.
+ *
+ * An input that is forecast twice, once in a plan and once in a plan joined to another, is still one input: one
+ * test of it is one result. The outcome of a share the first stage counts is read as that count.
  */
 export function observationsOf(history: Recorded[], tests: { key: string; result: TestResult; at: string }[] = [], now?: string): Observation[] {
   const first = new Map<string, Recorded>();
@@ -116,14 +121,22 @@ export function observationsOf(history: Recorded[], tests: { key: string; result
     const base = { id: f.event, template: f.template!.split(":")[0], quantity: f.quantity!, input: f.input, label: f.question.replace(/^What /, "").replace(/ turns out to be$/, ""), footing };
     const r = f.resolution;
     if (r && typeof r.outcome === "number" && (now === undefined || r.at <= now)) {
-      out.push({ ...base, value: onScale(footing.scale, r.outcome), readingSd: 0, from: "outcome", at: r.at });
+      const counted = footing.goes && footing.scale !== "linear" && r.outcome >= 0 && r.outcome <= 1
+        ? readingOf([{ kind: "binomial", trials: footing.goes, successes: Math.round(r.outcome * footing.goes) }], footing.scale) : null;
+      out.push({ ...base, value: counted ? counted.value : onScale(footing.scale, r.outcome), readingSd: counted ? counted.sd : 0, from: "outcome", at: r.at });
       continue;
     }
     const mine = tests.filter((t) => t.key === f.input && (now === undefined || t.at <= now));
     const reading = mine.length ? readingOf(mine.map((t) => t.result), footing.scale) : null;
     if (reading) out.push({ ...base, value: reading.value, readingSd: reading.sd, from: "test", at: mine[mine.length - 1].at });
   }
-  return out;
+  // One result per input: an outcome before a test, and otherwise the forecast made first.
+  const kept = new Map<string, Observation>();
+  for (const o of out) {
+    const key = o.input ?? o.id, had = kept.get(key);
+    if (!had || (had.from === "test" && o.from === "outcome")) kept.set(key, o);
+  }
+  return out.filter((o) => kept.get(o.input ?? o.id) === o);
 }
 
 /**
@@ -133,7 +146,7 @@ export function observationsOf(history: Recorded[], tests: { key: string; result
  * Bayes' rule for normal figures. A result counts for as much as its forecast rested on the usual range: where
  * good sources had settled the figure, a miss says little about the usual range, and it is weighed so. A forecast
  * made after an earlier lesson had moved the range has that move added back, so the lesson is always about the
- * range as first written.
+ * range as first written. No one result counts for more than `maxMiss` spreads of its own forecast.
  */
 export function lessonsFrom(observations: Observation[]): Lesson[] {
   const groups = new Map<string, Observation[]>();
@@ -148,7 +161,8 @@ export function lessonsFrom(observations: Observation[]): Lesson[] {
     let precision = 1 / (tau * tau), weighted = 0;
     for (const o of group) {
       const w = Math.min(Math.max(o.footing.usualWeight, 0), 1), v = o.footing.sd * o.footing.sd + o.readingSd * o.readingSd;
-      const miss = o.value - o.footing.centre + w * o.footing.moved;
+      const most = LEARNING.maxMiss * Math.sqrt(v);
+      const miss = Math.min(Math.max(o.value - o.footing.centre, -most), most) + w * o.footing.moved;
       precision += (w * w) / v;
       weighted += (w * miss) / v;
     }

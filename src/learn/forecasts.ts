@@ -24,6 +24,11 @@ export type Footing = {
   usualWeight: number;
   /** How far earlier results had already moved the usual range when the forecast was made. */
   moved: number;
+  /**
+   * Where the first stage counts this figure (so many rented days out of so many offered), over how many goes it
+   * counts as planned. The outcome of a counted share is a count, and "none in twelve" is not an exact zero.
+   */
+  goes?: number;
 };
 
 export type Forecast = {

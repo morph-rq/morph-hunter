@@ -255,6 +255,7 @@ test("a forecast of an input keeps what it rested on, and results from other ven
   assert.ok(said.footing.usualWeight > 0 && said.footing.usualWeight < 0.5, "sources carried most of this one, and the footing says so");
   assert.ok(said.footing.sd > 0 && said.footing.usualSd > 0);
   assert.equal(said.footing.moved, 0);
+  assert.equal(said.footing.goes, 12, "the first stage counts rented days out of the twelve on offer, and the forecast says so");
   assert.equal(plain.forecasts.find((f) => f.quantity === "rate")!.footing, undefined, "nothing is usual for this price, so there is no usual range to learn about");
   assert.ok(plain.assessments.every((a) => a.learned.length === 0));
 

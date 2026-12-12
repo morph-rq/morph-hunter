@@ -52,6 +52,19 @@ writes them. Learning changes one kind of number, a starting range, inside decla
 - Only inputs with a usual range can be taught. Prices that rest on sources alone have none.
 - Binary forecasts ("the first stage passes") are scored as before and teach nothing here.
 
+## Amended before E13 ran (12 December 2026)
+Three faults were found by reading the code against the plan for E13, and repaired before any run of it.
+
+- **One result per input.** An input that stands in a plan and in a plan joined to another is kept under one key,
+  and one test of it gave two results. `observationsOf` now keeps one result per input: its outcome if it has one,
+  else its test.
+- **A counted share's outcome is a count.** "None rented in twelve days" was read as a share of exactly zero, which
+  lies at the far end of the log-odds scale and came with no doubt at all. A forecast of a share the first stage
+  counts now keeps over how many goes it counts it (`Footing.goes`), and the outcome is read as that count, with
+  the half-success-half-failure allowance and the doubt a count of that size has.
+- **No one result swings a lesson.** A result's miss counts for at most `LEARNING.maxMiss` (3) spreads of its own
+  forecast. A mistyped figure, or one freak stage, cannot move a usual range far.
+
 ## Revisit when
 E13 shows it hurts where the usual ranges are right; or real outcomes exist, which would let the prior spread and the
 three-result rule be measured instead of declared.

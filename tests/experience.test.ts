@@ -93,6 +93,42 @@ test("each venture's input gives one result: its outcome if it has one, else the
   assert.deepEqual(observationsOf(forecasts.history(), results.all()).map((o) => o.from), ["outcome"]);
 });
 
+test("one input is one result however many plans forecast it, a counted share's outcome is read as a count, and no one result swings a lesson", () => {
+  const forecasts = new Forecasts(null), results = new Results(null);
+  const about = (ledger: Forecasts, subject: string, quantity: string, footing: Footing) =>
+    ledger.register({ genome: `g_${subject}`, template: "capacity-rental", subject, question: "What the share of offered time that gets rented turns out to be", kind: "interval", lo: 0.05, hi: 0.4, level: 0.8, quantity, input: "capacity-rental:camera:utilisation", footing, madeAt: AT });
+
+  // The same camera, forecast in its own plan and in a plan joined to another.
+  about(forecasts, "Rent out the camera", "utilisation", { ...FOOT, goes: 12 });
+  const joined = about(forecasts, "Camera hire with tuition", "a.utilisation", { ...FOOT, goes: 12 });
+  results.add("capacity-rental:camera:utilisation", { kind: "binomial", trials: 14, successes: 2 }, "reported in the test");
+  let all = observationsOf(forecasts.history(), results.all());
+  assert.deepEqual(all.map((o) => o.from), ["test"], "one test of one input is one result, not one per plan");
+
+  // An outcome takes the test's place, and the input still counts once.
+  forecasts.resolve(joined.id, 0);
+  all = observationsOf(forecasts.history(), results.all());
+  assert.deepEqual(all.map((o) => o.from), ["outcome"]);
+  // None rented in twelve days is a count: half a success in thirteen, and far from exact.
+  close(all[0].value, logit(0.5 / 13), 1e-12);
+  close(all[0].readingSd, 1 / Math.sqrt(13 * (0.5 / 13) * (12.5 / 13)), 1e-12);
+  assert.ok(all[0].readingSd > 1);
+
+  // Where nothing says how it was counted, the figure is taken as typed: the far end of the scale, and exact.
+  const bare = new Forecasts(null);
+  bare.resolve(about(bare, "Rent out the camera", "utilisation", FOOT).id, 0);
+  const [typed] = observationsOf(bare.history());
+  assert.ok(typed.value < -9);
+  assert.equal(typed.readingSd, 0);
+  // Even so it counts for three spreads of its forecast and no more, beside two results that were dead on.
+  const prior = 1 / LEARNING.priorSpread ** 2;
+  const [capped] = lessonsFrom([typed, { ...typed, id: "second", input: "capacity-rental:drone:utilisation", value: 0 }, { ...typed, id: "third", input: "capacity-rental:van:utilisation", value: 0 }]);
+  close(capped.shift, -LEARNING.maxMiss / (prior + 3), 1e-12);
+  // A rough reading is given the room its own error calls for.
+  const [rough] = lessonsFrom([1, 2, 3].map((n) => seen(n, -40, {}, { readingSd: 2 })));
+  close(rough.shift, (3 * -LEARNING.maxMiss * Math.sqrt(5)) / 5 / (prior + 3 / 5), 1e-12);
+});
+
 test("results move the starting point by Bayes' rule: a few move it a little, and a forecast the sources had settled says little about what is usual", () => {
   assert.deepEqual(lessonsFrom([]), []);
   const prior = 1 / LEARNING.priorSpread ** 2;
