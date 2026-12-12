@@ -10,7 +10,8 @@ to end, with 485 tests and a benchmark that is rerun after every repair. It has 
 outcome; `hunter check-model` (below) is there for you to put your own model through what the system needs of
 one. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
 three; a run on fresh generated worlds after the repairs found it ahead of that rule in all three when the tests
-it asks for are run, and no better than it when they are not.
+it asks for are run, and no better than it when they are not. A later fresh run found it ahead in two of the
+three with tests, and clearly behind in one without them (E15 in `docs/EXPERIMENTS.md`).
 It now learns from results a person reports, and an experiment on fresh generated worlds found that this changes
 almost nothing yet: twenty worlds leave too few results to learn from.
 **`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security

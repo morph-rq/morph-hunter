@@ -2174,3 +2174,80 @@ them (seed 124).
 Records: `bench/records/e15-track-a-v2-dev-seeds-1-150-after-*.{json,txt}` and
 `bench/records/e15-track-a-v2-practice-seeds-40001-40150-after-*.{json,txt}`; their "before" is
 `bench/records/e14-track-a-v2-dev-seeds-1-150-after-*` and `bench/records/e14-track-a-v2-seeds-40001-40150-after-*`.
+
+### E15, result: one world in 450 moved, for the better; no gain that can be measured (12 December 2026)
+
+Seeds 50,001 to 50,150, run once. Before is `main` at `3d9542b`; after is `7f54966` (the same `src/` as `50e929f`).
+Payoff per world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| The system, no tests | £1,241, £1,241 | £513, £514 | £335, £335 |
+| The system, tests followed | £1,439, £1,439 | £1,202, £1,203 | £302, £302 |
+| The plain rule, no tests | £1,274, £1,269 | £1,137, £1,137 | £190, £190 |
+| The plain rule, tests followed | £1,470, £1,470 | £1,230, £1,231 | £250, £250 |
+| Worlds where the system changed, no tests | 0 | 1 up | 0 |
+| Worlds where the system changed, tests followed | 0 | 1 up | 0 |
+| Paired difference, tests followed (95% interval) | £0 (£0 to £0) | £1 (£0 to £2) | £0 (£0 to £0) |
+| Plans gone ahead with, tests followed (of which lost) | 77 (26), 77 (26) | 70 (24), 69 (23) | 57 (41), 57 (41) |
+| Tests run | 92, 92 | 106, 107 | 92, 92 |
+| Test spending per world | £38.4, £38.4 | £44.4, £44.7 | £39.1, £39.1 |
+| Questions answered in the first conversation | 298, 301 | 291, 294 | 296, 299 |
+
+**The one world, seed 50,119, second setting** (a translation service; the person truly takes 13.2 hours a job).
+Before, the system cut contacts from 60 a month to 20 in the first conversation, on the hours a job it assumed,
+and said to go ahead; the plan truly lost £165. Now it asks first, the person says 13 hours, the verdict becomes
+"test the price first", and after the test the plan is turned down. Without tests the world is £165 better; with
+them £123, because the test cost £42. This is the kind of case the rule was written for, at a hundredth of the
+size of seed 124.
+
+**The predictions, one by one.**
+
+1. Held. The system's earnings changed in 0, 1 and 0 worlds of 150.
+2. Held, on a single world: one up, none down.
+3. Held. £0, £1 and £0, every interval including £0.
+4. Held. Tests 92 to 92, 106 to 107, 92 to 92; spending up 30p a world at most.
+5. Held. The same number of plans gone ahead with in two settings and one fewer in the second, which was a loser.
+6. Held. Three more questions in 150 conversations in each setting.
+7. Held. The plain rule without tests changed in 1, 0 and 0 worlds.
+8. Nothing to check for the system: no world moved by more than £500. The plain rule without tests did fall £752
+   in one world (seed 50,038, usual setting), which is neither of the two kinds I named. There the person says 8.1
+   hours a job, the cut to 20 contacts is no longer made, and the plan at 60 contacts has a simulated average above
+   zero and a certainty equivalent well below it. The plain rule goes ahead and loses £752; the system asks for a
+   test of the price and then turns the plan down, as it did before. So the system's own result is unchanged and
+   the plain rule, which reads the system's simulation, is worse off for a setting the system left alone.
+
+Nothing that I said would count against the change happened.
+
+**What it comes to.** The rule does what it says and costs three questions in 150 conversations. It earns nothing
+that can be measured: one world in 450 world-settings, about £1 a world in one setting. A setting whose change
+turns on a figure the person could give is rare in these worlds. The case it was written after (seed 124, £15,766)
+is one world in the 450 of the development range, and there is no such world in this range. I am keeping the rule
+because the brief asks that a question be put when its answer changes a decision, and because it is cheap, not
+because it was shown to pay. It should not be described as an improvement in earnings.
+
+**What the same run says about the standing comparison**, which matters more than the change does. This is a third
+range of worlds the system was never changed on, and its "before" column is `main` as merged. The system's payoff
+per world less the plain rule's (95% interval):
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| Tests followed, less the plain rule without tests | £169 (£29 to £361) | £67 (−£46 to £181) | £112 (£43 to £201) |
+| Tests followed, less the plain rule with the same tests | −£31 (−£162 to £44) | −£28 (−£108 to £31) | £52 (£28 to £81) |
+| No tests, less the plain rule without tests | −£29 (−£139 to £68) | −£623 (−£1,299 to −£140) | £145 (£97 to £198) |
+
+C1 (seeds from 20,001) and the E14 range (from 40,001) both had the system with its tests ahead of the plain rule
+without tests in all three settings. Here it is ahead in two and not told apart in the second. Against the plain
+rule given the same tests it is ahead only in the harsh setting, as in both earlier ranges. And where the person
+differs from the market, the first verdict alone is behind the plain rule by more than chance for the second range
+running (−£313 on the E14 range, −£623 here): the system holds back for a test where going ahead would have paid.
+So "ahead in all three settings when its tests are run" is two ranges of three, not a settled finding, and the
+largest thing the benchmark shows against the system is its first verdict in that second setting. That is now the
+first next action.
+
+**What this cannot show** is as in the plan: the person here knows the figure and gives it at once; generated
+worlds; written by the system's author; the rule was written after looking at one of them.
+
+Records: `bench/records/e15-track-a-v2-seeds-50001-50150-{before,after}-*.{json,txt}` and
+`bench/records/e15-track-a-v2-seeds-50001-50150-compared-*.txt`. Seeds 50,001 to 50,150 are now used. The next
+fresh range starts at 60,001.
