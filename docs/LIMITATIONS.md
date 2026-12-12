@@ -108,8 +108,14 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   its last number before the outcome; the score on first numbers is kept (`score(…, "first")`) but not yet shown.
 - **A request for a yes that would run past 4,000 characters is refused, not shown in part.** A long form or a long
   argument to a connected server's tool has to be sent in pieces that each fit.
-- **Number checking accepts a figure that matches any number a tool returned,** also times or divided by 100, whatever
-  the sign or the sentence.
+- **Number checking is a check of figures, not of meaning.** A figure in a model's reply has to be one the model was
+  given, of the same kind (an amount in the same currency, a percentage, a length of time, a bare number) and with
+  the same sign. It does not check what the figure is said to be: "the best case is £410" passes when £410 was the
+  middle case. A bare number that was given ("Hours a week: 10") still lets an amount of the same size through,
+  because a calculator's result is a bare number too. A loss has to be said with a minus sign or a word for losing
+  within a few words of the figure, read from a fixed English list; a sentence that puts the word further away is
+  sent back to the model, and cut if it comes back the same. Fractions and multiples in words ("half", "a third",
+  "double") and dates are not checked. No model has been run against it: the tests use scripted replies.
 - **An IPv6 address that carries an IPv4 address is judged by the address it carries,** by a table written from
   the registries (mapped, translated, IPv4-compatible, 6to4, the NAT64 well-known prefix; Teredo and the other
   protocol assignments are refused whole). A network's own NAT64 prefix, or any other local way of wrapping an

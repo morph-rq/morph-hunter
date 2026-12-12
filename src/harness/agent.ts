@@ -27,7 +27,7 @@ import { canonical, type Found } from "../profile/extract.ts";
 import type { Resource, ResourceKind } from "../profile/types.ts";
 import { Approvals, MAX_APPROVAL_CHARS, TooLongToShow, type Approval } from "./approvals.ts";
 import { policy, type Policy } from "./permissions.ts";
-import { untraced, withoutUntraced } from "./grounding.ts";
+import { untraced, withoutUntraced, withSigns, type Figure } from "./grounding.ts";
 import { addressesIn, builtInTools, isKnown, type Tool, type ToolContext, type ToolResult } from "./tools.ts";
 
 export type AgentEvent =
@@ -113,6 +113,16 @@ function brief(session: Session): string {
   const open = session.forecasts.open().length;
   if (open) lines.push(`${open} forecast${open === 1 ? " is" : "s are"} waiting for an outcome.`);
   return lines.join("\n");
+}
+
+/** What is wrong with the figures in a reply, said to the model that wrote it. */
+function faults(bad: Figure[]): string {
+  const list = (why: Figure["why"]): string => [...new Set(bad.filter((f) => f.why === why).map((f) => f.raw))].join(", ");
+  const missing = list("not-given"), sign = list("sign");
+  return [
+    missing ? `These figures are not in anything you were given: ${missing}.` : "",
+    sign ? `These figures were given with the opposite sign (a loss is not a gain): ${sign}.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 export class Agent {
@@ -253,7 +263,8 @@ export class Agent {
     const provider = this.provider!;
     const state = brief(this.session);
     const earlier = this.tail.slice(0, -1).slice(-8);
-    const given = [state, ...earlier.map((m) => m.text), text];
+    // What Hunter said earlier keeps the sign it was said with; what the person said is taken as written.
+    const given = [state, ...earlier.map((m) => (m.role === "assistant" ? withSigns(m.text) : m.text)), text];
     const own = [...given];
     const messages: ChatMessage[] = [
       { role: "system", content: `${SYSTEM}\n\n${state}` },
@@ -304,7 +315,7 @@ export class Agent {
       rewrote = true;
       try {
         const again = await collect(this.provider!.chat({
-          messages: [...messages, { role: "assistant", content: reply }, { role: "user", content: `These figures are not in anything you were given: ${[...new Set(bad.map((f) => f.raw))].join(", ")}. Write the reply again without them, using only figures from the person's messages or the tool results.` }],
+          messages: [...messages, { role: "assistant", content: reply }, { role: "user", content: `${faults(bad)} Write the reply again without them, using only figures from the person's messages or the tool results.` }],
           // The rewrite cannot call a tool: a call made in answer to it is never run, only the words are taken.
           // The tools are named again only when the conversation already holds tool calls, because some services
           // refuse such a conversation without them.

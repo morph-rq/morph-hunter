@@ -11,7 +11,7 @@ import { EventLog, fixedClock } from "../src/store/log.ts";
 import { DEMO_CORPUS } from "../src/cli/main.ts";
 import { ScriptedProvider, type ScriptedReply } from "../src/model/scripted.ts";
 import { ModelError, type ChatChunk, type ChatRequest, type ModelProvider } from "../src/model/types.ts";
-import { figures, givenExactly, untraced, withoutUntraced } from "../src/harness/grounding.ts";
+import { figures, givenExactly, untraced, withoutUntraced, withSigns } from "../src/harness/grounding.ts";
 import { Approvals, APPROVAL_TTL_MS, MAX_APPROVAL_CHARS, TooLongToShow, payloadHash, payloadText } from "../src/harness/approvals.ts";
 import { builtInTools, inside, filesRoot, addressesIn, isKnown, type Tool, type ToolContext } from "../src/harness/tools.ts";
 import { Agent, type AgentEvent } from "../src/harness/agent.ts";
@@ -84,6 +84,95 @@ test("a sentence with an untraced figure is cut, and the rest is kept", () => {
   assert.equal(cut.text, "You said 10 hours a week.");
   assert.equal(cut.removed, 2);
   assert.deepEqual(withoutUntraced("Nothing here needs a number.", []), { text: "Nothing here needs a number.", removed: 0 });
+});
+
+const REPORT = [
+  "Average outcome −GBP 420; chance of ending behind 92%; your time about 71 hours.",
+  "Middle outcome GBP 410; half of outcomes fall between −GBP 240 and GBP 1,500; chance of ending behind 39%.",
+  "- **Share of offered time that gets rented:** 33% (17% to 53%). (How busy are hosts?, rackshare.example, 2026-11-04; market)",
+  "- **Rental price per hour:** GBP 0.25 per hour (GBP 0.17 to GBP 0.38 per hour).",
+  "- **Hours a week:** 10 (confirmed)",
+].join("\n");
+const refused = (reply: string, given: string[] = [REPORT]): string[] => untraced(reply, given).map((f) => `${f.raw}: ${f.why}`);
+
+test("a loss cannot be retold as a gain", () => {
+  // The report gives 420 and 240 only with a minus sign, and 410 and 1,500 only without one.
+  assert.deepEqual(refused("It earns £420 on average."), ["£420: sign"]);
+  assert.deepEqual(refused("It earns £240, and never loses."), ["£240: sign"]);
+  assert.deepEqual(refused("A middle outcome of -£410."), ["-£410: sign"]);
+  assert.deepEqual(refused("The middle outcome is −GBP 1,500."), ["−GBP 1,500: sign"]);
+  for (const said of [
+    "It loses £420 on average.", "On average −£420.", "On average £-420.", "You end up £420 down.", "An average loss of £420.",
+    "You'd be out of pocket by GBP 420.", "It costs you £420 on average.", "It earns £1,500 at best and loses £240 at worst.",
+    "Between −£240 and £1,500.", "The middle outcome is £410.", "A loss of £240 to £420.", "It loses between £240 and £420.",
+  ]) assert.deepEqual(refused(said), [], said);
+  // A word for losing belongs to the figure next to it, not to every figure in the sentence.
+  assert.deepEqual(refused("It loses £240 at worst and earns £420 on average."), ["£420: sign"]);
+  // A range and a subtraction are not minus signs, in what was given or in what is said.
+  assert.deepEqual(figures("10-20, (200)-770 = -570, and - 3 more").map((f) => [f.value, f.negative]), [[10, false], [20, false], [200, false], [770, false], [570, true], [3, false]]);
+  // An earlier reply keeps its signs for the next one. Words are marked from the end, so positions hold.
+  assert.equal(withSigns("That leaves you £420 behind. It loses £240 at worst and earns £1,500 at best."), "That leaves you −£420 behind. It loses −£240 at worst and earns £1,500 at best.");
+  assert.equal(withSigns("On average −£420, as of 2026-11-04."), "On average −£420, as of 2026-11-04.");
+  // A figure the person gave in words of their own has no sign to keep.
+  assert.deepEqual(refused("You lost £570 last year.", ["I lost £570 last year"]), []);
+  assert.deepEqual(refused("You have £570.", ["I lost £570 last year"]), []);
+});
+
+test("a figure is traced only to a figure of its kind", () => {
+  // 71 is hours, 92 a percentage, 0.25 an amount, 10 a bare number, 04 the day of a date.
+  assert.deepEqual(refused("It makes £71 a month."), ["£71: not-given"]);
+  assert.deepEqual(refused("A 71% chance."), ["71%: not-given"]);
+  assert.deepEqual(refused("It makes £92."), ["£92: not-given"]);
+  assert.deepEqual(refused("It takes 92 hours."), ["92 hours: not-given"]);
+  assert.deepEqual(refused("A 25% share."), ["25%: not-given"]);
+  assert.deepEqual(refused("It makes £4."), ["£4: not-given"]);
+  assert.deepEqual(refused("It makes $410."), ["$410: not-given"]);
+  assert.deepEqual(refused("It makes £2,000."), ["£2,000: not-given"], "a year is not an amount");
+  assert.deepEqual(refused("It takes 71 hours, a 92% chance, GBP 0.25 an hour, 410 pounds, 10 hours a week, as of 4 November 2026."), []);
+  // A share may be said either way; nothing else is moved by a hundred.
+  assert.deepEqual(refused("A 31% chance.", ["Chance of loss 0.31."]), []);
+  assert.deepEqual(refused("A chance of 0.39."), []);
+  assert.deepEqual(refused("It makes £41,000.", ["GBP 410"]), ["£41,000: not-given"]);
+  assert.deepEqual(refused("It makes £4.10.", ["GBP 410"]), ["£4.10: not-given"]);
+  assert.deepEqual(refused("A 4,100% rise.", ["a 41% rise"]), ["4,100%: not-given"]);
+  assert.equal(givenExactly(0.31, ["a 31% chance"]), true);
+  assert.equal(givenExactly(31, ["a chance of 0.31"]), true);
+  assert.equal(givenExactly(31, ["GBP 3,100"]), false);
+  assert.equal(givenExactly(3100, ["31 clients"]), false);
+
+  // Of the 45 round amounts from £10 to £900,000 and the 99 whole percentages, the report supports these and no
+  // others. The earlier check, which looked only for the digits, let 19 of the amounts and 19 of the percentages
+  // through.
+  const amounts = [10, 100, 1000, 10000, 100000].flatMap((p) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => d * p));
+  assert.deepEqual(amounts.filter((n) => refused(`It makes £${n.toLocaleString("en-US")} a year.`).length === 0), [10]);
+  const shares = Array.from({ length: 99 }, (_, k) => k + 1);
+  assert.deepEqual(shares.filter((n) => refused(`There is a ${n}% chance of that.`).length === 0), [17, 33, 39, 53, 92]);
+});
+
+test("a figure may be rounded to one digit only where the sentence says it is rounded", () => {
+  assert.deepEqual(refused("An average loss of £400."), ["£400: not-given"]);
+  for (const said of ["An average loss of about £400.", "It loses roughly £400.", "It loses £400 or so.", "It loses ~£400."]) assert.deepEqual(refused(said), [], said);
+  // Two digits or more need no such word, and no rounding makes a figure sharper than it was given.
+  assert.deepEqual(refused("At best £1,500, about 70 hours of your time."), []);
+  assert.deepEqual(refused("At best £1,520."), ["£1,520: not-given"]);
+});
+
+test("a number written in words is checked like one written in digits", () => {
+  assert.deepEqual(figures("five hundred and seventy pounds, forty percent, twenty-one, a hundred, two thousand and five, 2 million").map((f) => [f.value, f.unit]),
+    [[570, "money"], [40, "percent"], [21, "plain"], [100, "plain"], [2005, "plain"], [2_000_000, "plain"]]);
+  assert.deepEqual(figures("fifty-fifty").map((f) => f.value), [50, 50]);
+  assert.deepEqual(refused("The middle outcome is four hundred and ten pounds."), []);
+  assert.deepEqual(refused("Ninety-two percent of the time you end behind, after about seventy hours."), []);
+  assert.deepEqual(refused("The middle outcome is five hundred pounds."), ["five hundred pounds: not-given"]);
+  assert.deepEqual(refused("Forty percent of the time you end behind."), ["Forty percent: not-given"]);
+  assert.deepEqual(refused("It takes fifteen clients."), ["fifteen: not-given"]);
+  // What the person wrote in words can be said back in digits, and a small count in words passes like one in digits.
+  assert.deepEqual(refused("You have £5,000 and three ideas.", ["I have five thousand pounds"]), []);
+});
+
+test("only the sentence with the fault is cut, also when another sentence holds the same figure", () => {
+  const cut = withoutUntraced("It loses £420 on average. Put another way, it earns £420 on average. The best case is £1,500.", [REPORT]);
+  assert.deepEqual(cut, { text: "It loses £420 on average. The best case is £1,500.", removed: 1 });
 });
 
 // ---- Approvals ---------------------------------------------------------------------------------------------------
@@ -259,6 +348,11 @@ test("the calculator combines figures the model was given and refuses one it bro
   const ok = await tool("calculate").run({ expression: "rate * hours * 52", values: { rate: 35, hours: 10 } }, ctx);
   assert.deepEqual(ok, { text: "rate * hours * 52 = 18200" });
   assert.equal((await tool("calculate").run({ expression: "35 * 10 / 12" }, ctx)).text, "35 * 10 / 12 = 29.1666666667");
+  // A share is given both ways, so that it can be said as a percentage: "29%" is not traced to a bare 29.
+  const share = (await tool("calculate").run({ expression: "10 / 35" }, ctx)).text;
+  assert.equal(share, "10 / 35 = 0.285714285714 (28.57142857%)");
+  assert.deepEqual(untraced("That is 29% of it.", [share]), []);
+  assert.deepEqual(untraced("That is 29% of it.", ["35 * 10 / 12 = 29.1666666667"]).map((f) => f.raw), ["29%"]);
 
   const invented = await tool("calculate").run({ expression: "rate * 40", values: { rate: 35 } }, ctx);
   assert.equal(invented.ok, false);
@@ -510,6 +604,28 @@ test("a question the fixed rules cannot read goes to the model, which calls tool
   assert.deepEqual(history.at(-1)!.blocks, JSON.parse(JSON.stringify(t.blocks)), "what the reply showed is kept and comes back");
   const turns = session.log!.replay({ types: ["agent.turn"] }).map((e) => e.data as { steps: number; rewrote: boolean; removed: number });
   assert.deepEqual(turns.map((x) => [x.steps, x.rewrote, x.removed]), [[1, false, 0]]);
+  session.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a loss the model retells as a gain is sent back with the reason, and cut if it comes again", async () => {
+  const dir = tmp();
+  const session = open(dir);
+  const model = brain([
+    { calls: [{ name: "calculate", arguments: { expression: "570 - 990" } }] },
+    "That leaves you £420 ahead.",
+    "That leaves you £420 behind.",
+    { calls: [{ name: "calculate", arguments: { expression: "570 - 990" } }] },
+    "You come out £420 up. It is not the result you wanted.",
+    "You come out with £420. It is not the result you wanted.",
+  ]);
+  const agent = new Agent({ session, provider: model });
+  const fixed = await agent.say("what is 570 less 990?");
+  assert.equal(fixed.text, "That leaves you £420 behind.");
+  const rewrite = model.chats()[2];
+  assert.match(rewrite.messages.at(-1)!.content, /^These figures were given with the opposite sign \(a loss is not a gain\): £420\. Write the reply again/);
+  const cut = await agent.say("so what is 570 less 990?");
+  assert.equal(cut.text, "It is not the result you wanted. I left out a figure I could not trace to what you said or to a calculation.");
   session.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

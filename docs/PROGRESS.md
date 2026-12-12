@@ -3,6 +3,31 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A figure in a model's reply is traced by kind and sign (repair 10, number checking)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **The fault.** A figure in a model's reply passed if its digits matched any number the model had been given, or
+  that number times or divided by a hundred, rounded to one to three figures. "It earns £420" passed when the
+  report said −GBP 420; "£71" and "71%" passed because the report said 71 hours; "£2,000" passed because a source
+  was dated 2026; numbers written as words were not read at all.
+- **The repair** (`src/harness/grounding.ts`). Every figure is read with its kind (money and its currency, a
+  percentage, a length of time, a date, a bare number) and its sign, and is traced only to a figure it could be:
+  money to money in the same currency or a bare number, a percentage to a percentage or a decimal share, hours to
+  hours or a bare number. Only a share moves by a hundred. A figure given only with a minus sign has to be said
+  with one or with a word for losing next to it, and the word belongs to the figure it stands by. Rounding to two
+  figures or more is free; to one figure only where the sentence says "about" or the like. Numbers in words are
+  read. A date is one thing, not three numbers, and a year is traced to only as itself. What Hunter said in an
+  earlier reply is handed to the next with its signs written in, so a loss said in words stays a loss. The model
+  is told which fault it made. The calculator gives a share also as a percentage, so that one can be said.
+- **Verified.** `tests/harness.test.ts`, six new tests and one extended. On the five-line report the tests use, 19
+  of the 45 round amounts from £10 to £900,000 and 19 of the 99 whole percentages passed the earlier check; 1 and 5
+  pass now, and each is in the report. On the first 7,000 characters of the demonstration's report: 35 and 43
+  before, 3 and 17 now. Of the 22 sentences the new tests refuse, the earlier check refused one. The whole suite
+  passes (416 tests).
+- **Not verified, and what it cannot do.** No model has been run against it; the replies are scripted. It checks
+  figures, not what they are said to be. The words for losing and for rounding are a fixed English list.
+
 ## 2026-12-12. An IPv6 address is judged by the IPv4 address it carries (repair 10, security part)
 
 Branch `claude/review-and-refine`, pull request #2.

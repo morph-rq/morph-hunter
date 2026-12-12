@@ -199,7 +199,7 @@ const recordOutcome: Tool = {
 
 const calculate: Tool = {
   name: "calculate",
-  description: "Work out arithmetic exactly. `expression` uses + - * / ^, brackets, min, max, abs, sqrt, exp, ln, round, floor, ceil and names you give in `values`. Every number you put in must already be in what the person said or what a tool returned. Never do arithmetic yourself.",
+  description: "Work out arithmetic exactly. `expression` uses + - * / ^, brackets, min, max, abs, sqrt, exp, ln, round, floor, ceil and names you give in `values`. Every number you put in must already be in what the person said or what a tool returned. For a share, work out the fraction (a / b): the result is then also given as a percentage. Never do arithmetic yourself.",
   parameters: {
     type: "object",
     properties: { expression: { type: "string", minLength: 1, maxLength: 300 }, values: { type: "object", description: "Names used in the expression and their numbers." } },
@@ -224,7 +224,10 @@ const calculate: Tool = {
       if (!Number.isFinite(value)) return failed("That does not come to a number.");
       // A result worked out from a figure that only a page or a file gave is still that page's figure.
       const borrowed = inputs.some((n) => !CONSTANTS.has(Number(n)) && !givenExactly(Number(n), ctx.own));
-      return { text: `${expression} = ${Number(value.toPrecision(12))}`, ...(borrowed ? { outside: true } : {}) };
+      // A share is also written as a percentage, so that it can be said as one: a reply's "27%" is traced to a
+      // percentage or to a decimal share, never to a bare 27.
+      const share = Math.abs(value) > 0 && Math.abs(value) < 1 ? ` (${Number((value * 100).toPrecision(10))}%)` : "";
+      return { text: `${expression} = ${Number(value.toPrecision(12))}${share}`, ...(borrowed ? { outside: true } : {}) };
     } catch (e) {
       return failed(`Could not calculate that: ${(e as Error).message}`);
     }
