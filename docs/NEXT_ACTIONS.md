@@ -21,20 +21,25 @@ Working rules for whoever picks this up:
 4. Done. Yes-or-no evidence is read only from a plain statement about the subject, and it ages.
 5. Done. A trial stage shows a sample, in the product and, modelled differently, in the benchmark's second truth
    (`--truth 2`, the default; `--truth 1` is the first). Experiment E4.
-6. Follow a test through (detail in item 1 of the next list).
+6. Done. A person's own test result updates the figure it measured, through every way in; the benchmark follows
+   each test to the end as two arms (`hunter-follow`, `sim-mean-follow`). Experiment E5.
 7. A price that only a sales page backs falls back to the usual range instead of stopping the opportunity.
 8. Pooling of evidence with the usual range (detail in item 2 of the next list).
 9. Hours kept apart from money at risk; the return per hour shown; the value of a spare hour asked.
 10. Value-of-information bias, findings that count or go, number checking with sign and unit, IPv6 forms, undo for
     unasked writes. A case the estimate should catch and does not: the demonstration's person at £35 an hour is not
     asked how long a bookkeeping job takes them, though four or five hours would change the verdict
-    (`docs/LIMITATIONS.md`).
+    (`docs/LIMITATIONS.md`). And from E5: a test asked for on a close call cost £6 to £9 a world and led to going
+    ahead on 3 of 45 opportunities; the estimate should come down near break-even and should count the test's
+    hours against the size of the payoff. Tune it on the `hunter-follow` arm, which is the only score that pays
+    for tests.
 
 Found by E4 and not in the list above: every world of the benchmark has a first stage that is short and costs a
 few hundred pounds, so a wrong start is always cheap and caution is never put to the test. The generator needs
 opportunities whose first stage is dear or cannot be undone (stock bought up front, a lease, a licence), as a third
 version with the first two kept runnable. Also unmeasured: a system that advises when to stop a trial, or reads its
-results; the world's person stops by their own rule (part of item 6).
+results; the world's person stops by their own rule. The days a test takes are free in the benchmark, and the
+template for buying and reselling offers no test of the buying price.
 
 Items 1 to 4 change no benchmark number. Items 5 to 9 do: tune on development seeds only, confirm once on seeds from
 20,001. From item 5 on, every run is scored against the second truth unless it says otherwise; the records of E1 to
@@ -45,7 +50,8 @@ E3 are of the first and are not comparable line for line with later ones.
 Ordered by how much payoff the first run left on the table (E1 and E2 in `docs/EXPERIMENTS.md`). Seeds used so far:
 development 1 to 150, held-out 10,001 to 10,300. The next confirmation run starts at 20,001.
 
-1. **Follow a test through.** The system often answers `test-first` or `insufficient-evidence` on opportunities that
+1. **Follow a test through.** Done for `test-first` (E5); not yet for the questions an `insufficient-evidence`
+   verdict asks. The system often answers `test-first` or `insufficient-evidence` on opportunities that
    were worth taking (48, 45 and 19 of them in the three held-out settings), and nothing can happen next: there is no
    way to record what a small test showed.
    - Product: an outcome of a test becomes evidence (`user`/`experiment` basis) that updates the genome's quantity by

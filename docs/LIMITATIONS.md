@@ -39,6 +39,21 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   input that is either nothing or a lot never fires. An input the trial does not read stays at the middle of what
   was believed, and the person's own figures (the hours a job takes them) are taken as known by the gate. The gate
   is looked at again after two, four and eight times the stage's length, a schedule chosen, not measured.
+- **A reported test result is taken at its word.** The person's figure is treated as the result of the test as the
+  plan describes it: that many tries, or a reading with the error the plan states. A test that measured something
+  else, a hopeful reading or a wrong count is not detected. When a result is "enough" to treat the figure as
+  measured is a declared rule (at least the tries the plan's test names, 20 where it names none; or an error no
+  wider than the plan's, 30% where it states none), not something measured. A person's own results stay with their
+  answers and are not added to the shared record of sources. For shapes without an exact formula the update is
+  computed on a grid of 400 points.
+- **A good test can still end in "not enough evidence".** The resale template offers a test for the selling price
+  and none for the buying price, so a strong result on one leaves the other without a second source. And a figure
+  that many pages agree on barely moves on a small test of your own, though your own figure may honestly differ
+  from the market's (repair 8).
+- **A test is recommended more often than it pays.** In E5, tests asked for on a close call cost £6 to £9 a world
+  and led to going ahead on 3 of 45 opportunities; the estimate of what a test is worth is too high near
+  break-even, and it does not see that on a small opportunity the hours of the test can exceed the whole payoff
+  (repair 10).
 - **Both accounts of a trial are models.** The benchmark's second truth plays a trial out differently on purpose (a
   noise factor per world that the system never sees, a person who takes the sample at face value and looks every
   stage-length), so the system is not marked against its own arithmetic. Both are still written by the same hand,

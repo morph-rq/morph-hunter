@@ -3,6 +3,33 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. A test followed through (repair 6)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **In the product.** A verdict of "test first" used to be the end: nothing could take in what the test showed.
+  Now a result ("test result: 4 of 30", "test on 2: £60") is kept with the person's answers and updates the figure
+  the test measured by Bayes' rule, each time the opportunity is assessed. A figure counts as tested, and is then
+  treated like a measured one (not stressed, not asked about, no single-source finding), only when the result is at
+  least the test the plan describes; a smaller result moves the estimate and the test is offered again as a
+  further round. A result can be withdrawn ("forget the test on 2"). The report says what to tell it afterwards.
+  The same through the server (`POST /api/tests`), the MCP server and the agent's tools. Verified:
+  `tests/tested.test.ts` (nine tests, among them the exact beta-binomial and lognormal answers and a result the
+  belief rules out), and tests in `session`, `server`, `mcp`, `harness` and `web`; one session test walks a person
+  from "test first" through a good result to a different verdict and through a bad one to a rejection.
+- **In the benchmark.** Two arms: the system's advice taken to the end (the person in the world runs each named
+  test, pays for it in cash and hours, reports it, and the system decides again, up to three tests), and the plain
+  rule after the same tests. Verified: `tests/bench.test.ts` (a test in the world is an unbiased sample with the
+  world's own error; the followed arm pays for its tests and leaves the unfollowed arm untouched).
+- **What it showed** (E5 in `docs/EXPERIMENTS.md`, development seeds 1 to 150). Following earned £38, £114 and
+  −£10 a world more than stopping at the first verdict; no interval excludes zero. Tests asked for want of a
+  second source paid for themselves (+£47 and +£117 a world in two settings). Tests asked on a close call mostly
+  bought a "no" and cost more than they returned, which gives repair 10 a number. The deficit against the plain
+  rule where people differ from the market is £540 a world followed against £655 unfollowed: still there, and
+  still where E3 put it, in opportunities stopped over a sales-only price (repair 7, next).
+- **Not verified.** That real people would run the tests as described or report them straight; the page in a real
+  browser (none is available here).
+
 ## 2026-12-12. A trial shows a sample (repair 5), and the benchmark's second truth
 
 Branch `claude/review-and-refine`, pull request #2.

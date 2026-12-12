@@ -37,6 +37,10 @@ Other commands (`npm run hunter -- help` lists them all):
 | `hunter mcp` | serve its tools to another agent over stdio (Model Context Protocol) |
 | `hunter bench` | the benchmark on generated worlds |
 
+When a report ends in "test first", run the small test it names and tell it what you saw: `test result: 4 of 30`,
+or `test on 2: £60` for the second idea. It updates the figure the test measured and decides again; `forget the
+test on 2` takes a result back.
+
 `--demo` uses the shipped invented pages, `--corpus <dir>` a folder of your own documents, `--memory` keeps nothing
 on disk. Workspaces are kept in `~/.morph-hunter` unless `--home` or `MORPH_HUNTER_HOME` says otherwise.
 
@@ -81,9 +85,11 @@ worlds a setting (E2): the system goes ahead on fewer than half as many money-lo
 ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
 opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
 and where people differ from the market's average (£847 less), and more only where the world is harsher than the
-ranges say (£95 more). Telling sources apart has not been shown to earn anything. The benchmark itself is weak
-evidence either way: in its worlds a person can stop after a short trial knowing every true figure, so a wrong start
-costs little (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything is made here.
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. Two later runs on development
+worlds, which guide work and support no claim, did not change that order: one where a short trial shows only a noisy
+sample instead of every true figure (E4), and one where each test the system asks for is run, paid for and reported
+back (E5). The benchmark itself is weak evidence either way: in its worlds a wrong start is always cheap
+(`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything is made here.
 
 ## Development
 

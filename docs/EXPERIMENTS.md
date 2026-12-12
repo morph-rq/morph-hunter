@@ -399,3 +399,93 @@ luck and the stated range includes that luck, so the first pair of figures flatt
 real two-month trial is, and how a real person reads one, is not known here; the factor of a half to two was chosen
 before the runs and not tuned after. The world's person stops by their own rule whatever the system would advise;
 a system that advised when to stop, or read the trial's results itself, is not yet measured (item 6).
+
+### E5. A test followed through (12 December 2026)
+
+- **Question.** E3 and E4 put part of the system's deficit on a verdict that named a test and then stopped: nothing
+  could take in what the test showed. Now that a person's own result updates the estimate it measured, what does
+  following the system's advice to the end earn, against stopping at the first verdict, and against the plain rule
+  given the same tests?
+- **What changed in the product** (commit `217fea4`, before any run below). A test's result is kept with the
+  person's answers and applied by Bayes' rule to the figure the test measures, every time the opportunity is
+  assessed: through the conversation ("test result: 4 of 30"), the server, the MCP server and the agent's tools. A
+  figure counts as tested, and is then treated like a measured one, only when the result is at least as large as
+  the test the plan describes. A result can be withdrawn. `docs/LIMITATIONS.md` says what in that is assumed.
+- **What changed in the benchmark.** Two more ways of deciding, scored beside the others; no existing row moves.
+  - `hunter-follow`: where the system's verdict is "test first" and it names a test, the person in the world runs
+    that test, pays for it, reports what they saw, and the system decides again; at most three tests an
+    opportunity. The payoff is what going ahead then earns (or nothing), less what the tests cost.
+  - `sim-mean-follow`: the plain rule (go ahead when the simulated average is above zero) after the same tests at
+    the same cost.
+  - A test in the world is a sample of the person's own true figure: so many tries, or one reading with the
+    error the test states, made rougher or finer by the same hidden factor (a half to two) that E4 gave trials.
+    The person reports the result as if the test were exactly as described. A test costs its cash plus its hours
+    at the person's true value of an hour. The days a test takes are not counted.
+- **Rule for reading.** As in E1. Development seeds guide work and support no claim.
+- **Command.** `node src/cli/main.ts bench --split dev --worlds 150`. Records:
+  `bench/records/track-a-v2-dev-seeds-1-150-followed.*`.
+- **Check that nothing else moved.** Every figure of E4's second-truth run that does not involve following (the
+  payoffs of `hunter`, `sim-mean`, `all-trusted`, `face-value` and `oracle`, the verdict counts, the page and
+  forecast statistics) is identical in this run, in all three settings.
+
+**Payoff per world**, pounds, 95% interval, then how many of 300 each went ahead on, how many of those lost money,
+and how many of the opportunities worth taking it took:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| `hunter` | 510 (144 to 1,067) · 42, 21 lost · 21 of 51 | 973 (294 to 2,066) · 45, 19 lost · 26 of 56 | 9 (−100 to 162) · 36, 30 lost · 6 of 12 |
+| `hunter-follow` | 548 (172 to 1,109) · 52, 25 lost · 27 of 51 | 1,087 (371 to 2,209) · 55, 24 lost · 31 of 56 | −1 (−112 to 151) · 40, 33 lost · 7 of 12 |
+| `sim-mean` | 560 (149 to 1,133) · 86, 52 lost · 34 of 51 | 1,628 (636 to 2,914) · 96, 54 lost · 42 of 56 | −56 (−204 to 134) · 69, 61 lost · 8 of 12 |
+| `sim-mean-follow` | 584 (173 to 1,165) · 75, 43 lost · 32 of 51 | 1,628 (634 to 2,910) · 92, 50 lost · 42 of 56 | −26 (−172 to 164) · 61, 53 lost · 8 of 12 |
+| Opportunities tested, tests run, test cost a world | 31, 34, £18 | 27, 31, £12 | 21, 27, £15 |
+
+The system followed to the end, less each of the others (95% interval):
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| less `hunter` (stopping at the first verdict) | 38 (−11 to 104) | 114 (−17 to 305) | −10 (−25 to 10) |
+| less `sim-mean` | −11 (−217 to 115) | −540 (−1,431 to 16) | 56 (−58 to 142) |
+| less `sim-mean-follow` | −36 (−239 to 84) | −541 (−1,432 to 16) | 25 (−88 to 102) |
+| less `all-trusted` | 93 (−3 to 203) | −118 (−891 to 336) | 32 (−13 to 84) |
+| less `oracle` | **−671 (−1,040 to −344)** | **−1,032 (−1,949 to −393)** | **−331 (−578 to −144)** |
+
+**By why the test was asked for.** The system asks for a test for two different reasons: a figure has too little
+behind it and a cheap test would supply the second source ("second source"), or the opportunity is a close call
+and the value-of-information rule says a test is worth more than it costs ("close call"). Opportunities tested,
+how many were worth taking, how many the system then went ahead on (and how many of those lost), test cost a world,
+and what those opportunities earned a world after test costs:
+
+| | Usual | Dispersed | Harsh |
+| --- | --- | --- | --- |
+| Second source | 15, 10 worth taking · went on 10 (4 lost) · £9 · **+£47** | 10, 4 worth taking · went on 7 (4 lost) · £5 · **+£117** | 9, 1 worth taking · went on 4 (3 lost) · £6 · −£1 |
+| Close call | 16, 1 worth taking · went on 0 · £9 · **−£9** | 17, 4 worth taking · went on 3 (1 lost) · £6 · −£2 | 12, 0 worth taking · went on 0 · £9 · **−£9** |
+
+No opportunity was still "test first" after its tests, in any setting.
+
+**Reading.**
+
+1. Following a test through earns a little more in two settings and a little less in the harsh one. No interval
+   excludes zero, so on these seeds nothing is shown either way.
+2. What gain there is comes from tests asked for want of a second source. Those opportunities were mostly worth
+   taking (10 of 15 in the usual setting), the test let the system say so, and they earned £47 and £117 a world
+   after the tests were paid for.
+3. Tests asked for on a close call mostly bought a "no": none of 16 led to going ahead in the usual setting, none
+   of 12 in the harsh one, 3 of 17 in the dispersed one, and only 5 of the 45 were worth taking. A "no" is the
+   right answer for most of them, but the benchmark already scores an unfollowed "test first" as not going ahead,
+   so here those tests cost £6 to £9 a world and returned less. Two things follow. The value-of-information rule
+   says a test is worth its cost more often than it is (item 10 of the order of repair now has a number). And on
+   a small opportunity the hours a test takes can cost more than the whole payoff (a usual-setting case: payoff
+   £53, test £96), which the rule should see and does not.
+4. The deficit against the plain rule where people differ from the market barely moved: £655 a world unfollowed,
+   £540 followed. The interval now reaches just past zero (to +£16), which by the rule for reading is "no
+   difference shown"; it is not the deficit closed, and the plain rule given the same tests still leads by £541.
+   The deficit is where E3 and E4 put it: opportunities stopped because one number has only a sales page behind
+   it. That is item 7, next.
+5. The same tests helped the plain rule a little too (+£24, +£1, +£30 a world): it started 4 to 11 fewer things
+   and lost money on 4 to 9 fewer.
+
+**What this cannot show.** The person reports honestly and the test is as described but for the world's hidden
+noise; a real test can measure the wrong thing, or be read hopefully. The delay a test causes is free here. The
+hours are priced at the person's true value of an hour, which the system does not know. Three tests at most. Both
+the tests and the worlds were written by the same hand. Development seeds only: a confirmation on fresh seeds
+(from 20,001) comes after items 7 to 9, once, for all of them together.

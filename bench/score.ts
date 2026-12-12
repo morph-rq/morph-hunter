@@ -8,7 +8,8 @@ import { gateCheck, quantityOrder, readingOf, simulate } from "../src/econ/simul
 import { evaluate } from "../src/econ/expr.ts";
 import { distQuantile, type Dist } from "../src/econ/dist.ts";
 import { TEMPLATES, instantiate } from "../src/genome/templates.ts";
-import type { Genome, Stage } from "../src/genome/types.ts";
+import type { Experiment, Genome, Stage } from "../src/genome/types.ts";
+import type { TestResult } from "../src/genome/tested.ts";
 import { PhiInv } from "../src/core/math.ts";
 import { makeRng, hashSeed } from "../src/core/rng.ts";
 import { mean, quantileSorted, sortedCopy } from "../src/core/util.ts";
@@ -126,6 +127,33 @@ export function trialStops(w: BenchWorld, item: Item, settings: Record<string, n
   const shares = new Map<number, number>();
   for (const m of stopped) shares.set(m, (shares.get(m) ?? 0) + 1 / TRIAL_RUNS);
   return [...shares.entries()].map(([month, share]) => ({ month, share })).sort((a, b) => a.month - b.month);
+}
+
+/**
+ * What a test the person runs before committing comes to. Like a trial, it is a sample of the truth read with this
+ * world's own error, which the system is never shown. A count is made over more or fewer goes than the test's
+ * description says, and reported as that share of the described number. A reading is off by the stated error
+ * times the world's. `round` tells one run of a test from the next. Null when the world holds no true value for
+ * what the test measures.
+ */
+export function testOutcome(w: BenchWorld, item: Item, e: Experiment, round: number): TestResult | null {
+  const truth = item.truth[e.measures];
+  if (truth === undefined || !Number.isFinite(truth)) return null;
+  const noise = trialNoise(w), rng = makeRng(hashSeed("test", w.seed, item.label, e.id, round));
+  if (e.kind === "binomial") {
+    const stated = Math.max(1, Math.round(e.n ?? 30)), tries = Math.max(1, Math.round(stated / (noise * noise)));
+    const k = countFrom(rng.next(), tries, Math.min(1, Math.max(0, truth)));
+    return { kind: "binomial", trials: stated, successes: Math.round((k / tries) * stated) };
+  }
+  const relSd = e.relSd ?? 0.3;
+  if (!(truth > 0)) return null;
+  const value = truth * (1 + relSd * noise * PhiInv(rng.next()));
+  return { kind: "noisy", reading: value > 0 ? value : truth * 0.01, relSd };
+}
+
+/** What running a test costs this person: its money, and their hours at what an hour of theirs is really worth. */
+export function testCost(w: BenchWorld, e: Experiment): number {
+  return e.cost + e.hours * w.hourly;
 }
 
 /**

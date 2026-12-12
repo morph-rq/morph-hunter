@@ -17,16 +17,26 @@ import { ProfileStore } from "../src/profile/profile.ts";
 import { World } from "../src/world/world.ts";
 import { CorpusSource } from "../src/research/corpus.ts";
 import type { Doc } from "../src/research/types.ts";
-import { Answers } from "../src/pipeline/answers.ts";
+import { Answers, answerKey } from "../src/pipeline/answers.ts";
+import { Results } from "../src/pipeline/results.ts";
 import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
 import { distQuantile } from "../src/econ/dist.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { makeWorld, REGIMES, type BenchWorld, type Item, type Regime } from "./worlds.ts";
-import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, truePayoff, wilson, TRUTH_VERSIONS, type Interval, type TruthVersion } from "./score.ts";
+import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, testCost, testOutcome, truePayoff, wilson, TRUTH_VERSIONS, type Interval, type TruthVersion } from "./score.ts";
 
-export const POLICIES = ["hunter", "sim-mean", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
+/**
+ * "hunter-follow" is the system with its advice taken to the end: where it says to run a test first, the person in
+ * the world runs it, pays for it, reports what it came to, and the system looks again. "sim-mean-follow" is the
+ * plain rule (go ahead when the simulated average is above zero) applied after the same tests at the same cost.
+ */
+export const POLICIES = ["hunter", "hunter-follow", "sim-mean", "sim-mean-follow", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
 export type Policy = (typeof POLICIES)[number];
+/** The arms that pay for tests before deciding. Not going ahead after a test still costs the test. */
+export const FOLLOWING: readonly Policy[] = ["hunter-follow", "sim-mean-follow"];
+/** How many tests the person in the world will run on one opportunity before they stop asking. */
+export const MAX_TESTS = 3;
 
 /** Seeds for tuning and seeds for reporting never overlap. A confirmation run takes a range nobody has run before. */
 export const SPLITS: Record<string, number> = { dev: 1, heldout: 10_001 };
@@ -48,6 +58,8 @@ export type ItemRow = {
   forecast: { mean: number; p5: number; p25: number; p75: number; p95: number; pLoss: number } | null;
   /** For every input the system put a range on: its 10% to 90% range, the true value, and whether evidence was used. */
   inputs: { name: string; lo: number; hi: number; truth: number; grounded: boolean }[];
+  /** The tests run on the system's advice, what they cost, and where the system came out once their results were in. */
+  follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent" };
 };
 
 export type WorldRow = {
@@ -60,17 +72,24 @@ export type WorldRow = {
   pages: { honest: number; consulted: number; read: number; futureRead: number };
 };
 
-type Run = { result: HuntResult; world: World; rounds: number; asked: string[] };
+/** What a conversation has built up: who the person is, what was read, what they answered, what their tests came to. */
+type Held = { store: ProfileStore; world: World; answers: Answers; results: Results };
+type Run = { result: HuntResult; world: World; rounds: number; asked: string[]; held: Held };
 
-/** One conversation: the system hunts, the person answers what it asks about their own things, and it hunts again. */
-async function converse(w: BenchWorld, docs: Doc[], n: number): Promise<Run> {
-  const store = new ProfileStore(null);
-  store.ingest(w.message);
-  const world = new World(null), answers = new Answers(null), source = new CorpusSource("bench", docs);
+/**
+ * One conversation: the system hunts, the person answers what it asks about their own things, and it hunts again.
+ * Given what an earlier conversation built up, it carries on from there.
+ */
+async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Held): Promise<Run> {
+  if (!held) {
+    held = { store: new ProfileStore(null), world: new World(null), answers: new Answers(null), results: new Results(null) };
+    held.store.ingest(w.message);
+  }
+  const { store, world, answers, results } = held, source = new CorpusSource("bench", docs);
   const asked: string[] = [];
   let result: HuntResult | null = null, rounds = 0;
   for (; rounds < 4; ) {
-    result = await hunt({ profile: store.profile, world, sources: [source], answers }, { now: w.now, asOf: w.now, sim: { n, seed: w.seed }, maxQuestions: 4 });
+    result = await hunt({ profile: store.profile, world, sources: [source], answers, results }, { now: w.now, asOf: w.now, sim: { n, seed: w.seed }, maxQuestions: 4 });
     rounds++;
     let told = 0;
     for (const q of result.questions) {
@@ -85,50 +104,45 @@ async function converse(w: BenchWorld, docs: Doc[], n: number): Promise<Run> {
     }
     if (told === 0) break;
   }
-  return { result: result!, world, rounds, asked };
+  return { result: result!, world, rounds, asked, held };
 }
 
 const assessmentOf = (run: Run, item: Item): Assessed | undefined => run.result.assessments.find((a) => a.genome.lineage.template?.startsWith(item.template + ":"));
+
+type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, number> };
+
+/**
+ * The system's advice taken to the end. Wherever it says to run a test first, the person in the world runs that
+ * test, pays for it, and reports what it came to; the system then looks again, and may ask for another. The time a
+ * test takes is not counted: the opportunity is taken to be as good a fortnight later.
+ */
+async function follow(w: BenchWorld, docs: Doc[], n: number, first: Run): Promise<Followed> {
+  const tests = new Map<string, string[]>(w.items.map((i) => [i.label, []])), cost = new Map<string, number>(w.items.map((i) => [i.label, 0]));
+  let run = first;
+  for (let round = 0; round < MAX_TESTS; round++) {
+    let ran = 0;
+    for (const item of w.items) {
+      const a = assessmentOf(run, item);
+      if (a?.verdict !== "test-first" || !a.test) continue;
+      const e = a.genome.experiments.find((x) => x.id === a.test!.id);
+      const outcome = e && testOutcome(w, item, e, tests.get(item.label)!.filter((id) => id === e.id).length);
+      if (!e || !outcome) continue;
+      first.held.results.add(answerKey(a.genome, e.measures), outcome, "the person's test", e.id);
+      tests.get(item.label)!.push(e.id);
+      cost.set(item.label, cost.get(item.label)! + testCost(w, e));
+      ran++;
+    }
+    if (ran === 0) break;
+    run = await converse(w, docs, n, first.held);
+  }
+  return { run, tests, cost };
+}
 
 export async function runWorld(seed: number, regime: Regime, n: number, version: TruthVersion = 2): Promise<WorldRow> {
   const w = makeWorld(seed, regime);
   const started = Date.now();
   const run = await converse(w, w.docs, n);
   const ms = Date.now() - started;
-  // The same conversation with every page taken for a careful study, to see what telling sources apart is worth.
-  const trusting = await converse(w, w.docs.map((d) => ({ ...d, kind: "research" as const })), n);
-
-  const items: ItemRow[] = w.items.map((item) => {
-    const a = assessmentOf(run, item), t = assessmentOf(trusting, item);
-    const plain = truePayoff(w, item, {}, version), oracle = oraclePayoff(w, item, version);
-    const truth = a ? truePayoff(w, item, settingsOf(item, a.genome), version) : plain;
-    const face = faceValue(w, item);
-    const went: Record<Policy, boolean> = {
-      hunter: a?.verdict === "pursue-staged",
-      "sim-mean": !!a?.sim && a.sim.summary.meanNpv > 0,
-      "all-trusted": t?.verdict === "pursue-staged",
-      "face-value": face.pursue,
-      "always-pursue": true,
-      "always-pass": false,
-      oracle: oracle > 0,
-    };
-    const earned = Object.fromEntries(POLICIES.map((p) => [p, !went[p] ? 0 : p === "oracle" ? oracle : p === "all-trusted" ? truePayoff(w, item, settingsOf(item, t!.genome), version) : p === "face-value" || p === "always-pursue" ? plain : truth])) as Record<Policy, number>;
-    const inputs: ItemRow["inputs"] = [];
-    if (a) for (const [name, q] of Object.entries(a.genome.quantities)) {
-      if (q.formula !== undefined || !q.dist || q.dist.kind === "fixed" || !(name in item.truth)) continue;
-      inputs.push({ name, lo: distQuantile(q.dist, 0.1), hi: distQuantile(q.dist, 0.9), truth: item.truth[name], grounded: a.grounded.some((g) => g.quantity === name) });
-    }
-    const money = item.planted.filter((p) => (p.quantity === "rate" || p.quantity === "price") && !p.future);
-    const s = a?.sim?.summary;
-    return {
-      seed, kind: item.kind, label: item.label, promo: item.promo,
-      honestMoney: money.filter((p) => p.honest).length, promoMoney: money.filter((p) => !p.honest).length,
-      verdict: a?.verdict ?? "absent", cause: a?.cause ?? "absent", truth, oracle, earned, went,
-      forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
-      inputs,
-    };
-  });
-
   // What was read. A page counts as opened when the world model holds it as a source.
   const byUrl = new Map([...run.world.sources.values()].map((s) => [s.url, s.id]));
   const figures = new Map<string, number[]>();
@@ -143,6 +157,49 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
     pages.consulted++;
     if ((figures.get(id) ?? []).some((v) => Math.abs(v - p.value) <= 1e-9 * Math.max(1, Math.abs(p.value)))) pages.read++;
   }
+  // The first conversation's result is kept as it stood: following it adds to what was held, and hunts again.
+  const followed = await follow(w, w.docs, n, run);
+  // The same conversation with every page taken for a careful study, to see what telling sources apart is worth.
+  const trusting = await converse(w, w.docs.map((d) => ({ ...d, kind: "research" as const })), n);
+
+  const items: ItemRow[] = w.items.map((item) => {
+    const a = assessmentOf(run, item), t = assessmentOf(trusting, item);
+    const plain = truePayoff(w, item, {}, version), oracle = oraclePayoff(w, item, version);
+    const truth = a ? truePayoff(w, item, settingsOf(item, a.genome), version) : plain;
+    const face = faceValue(w, item);
+    const f = assessmentOf(followed.run, item), spent = followed.cost.get(item.label) ?? 0;
+    const after = f ? truePayoff(w, item, settingsOf(item, f.genome), version) : plain;
+    const went: Record<Policy, boolean> = {
+      hunter: a?.verdict === "pursue-staged",
+      "hunter-follow": f?.verdict === "pursue-staged",
+      "sim-mean": !!a?.sim && a.sim.summary.meanNpv > 0,
+      "sim-mean-follow": !!f?.sim && f.sim.summary.meanNpv > 0,
+      "all-trusted": t?.verdict === "pursue-staged",
+      "face-value": face.pursue,
+      "always-pursue": true,
+      "always-pass": false,
+      oracle: oracle > 0,
+    };
+    const earned = Object.fromEntries(POLICIES.map((p) => [p,
+      FOLLOWING.includes(p) ? (went[p] ? after : 0) - spent
+      : !went[p] ? 0 : p === "oracle" ? oracle : p === "all-trusted" ? truePayoff(w, item, settingsOf(item, t!.genome), version) : p === "face-value" || p === "always-pursue" ? plain : truth])) as Record<Policy, number>;
+    const inputs: ItemRow["inputs"] = [];
+    if (a) for (const [name, q] of Object.entries(a.genome.quantities)) {
+      if (q.formula !== undefined || !q.dist || q.dist.kind === "fixed" || !(name in item.truth)) continue;
+      inputs.push({ name, lo: distQuantile(q.dist, 0.1), hi: distQuantile(q.dist, 0.9), truth: item.truth[name], grounded: a.grounded.some((g) => g.quantity === name) });
+    }
+    const money = item.planted.filter((p) => (p.quantity === "rate" || p.quantity === "price") && !p.future);
+    const s = a?.sim?.summary;
+    return {
+      seed, kind: item.kind, label: item.label, promo: item.promo,
+      honestMoney: money.filter((p) => p.honest).length, promoMoney: money.filter((p) => !p.honest).length,
+      verdict: a?.verdict ?? "absent", cause: a?.cause ?? "absent", truth, oracle, earned, went,
+      forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
+      inputs,
+      follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent" },
+    };
+  });
+
   const mine = new Set(w.items.map((item) => assessmentOf(run, item)?.candidate));
   const extra = run.result.assessments.filter((a) => !mine.has(a.candidate)).map((a) => ({ title: a.genome.title, verdict: a.verdict }));
   return { seed, regime, ms, rounds: run.rounds, asked: run.asked, truthVersion: version, items, extra, pages };
@@ -169,6 +226,14 @@ export type Summary = {
   forecast: { n: number; in90: ReturnType<typeof coverage>; in50: ReturnType<typeof coverage>; brier: ReturnType<typeof brier> };
   inputs: Record<string, ReturnType<typeof coverage>>;
   salesOnly: { n: number; hunterWent: number; faceValueWent: number };
+  /**
+   * The system's advice taken to the end: opportunities on which a test was run, tests run in all, what they cost
+   * a world, and the followed system's payoff per world less each rival's. `after` is keyed by the rule that asked
+   * for the test and the rule that decided once the results were in: how many, how many really worth taking, how
+   * many it then went ahead on and how many of those lost, what the tests cost a world, and what the followed
+   * system earned a world there with the tests paid for.
+   */
+  follow: { tested: number; tests: number; costPerWorld: number; after: Record<string, { n: number; worthIt: number; went: number; lost: number; costPerWorld: number; earnedPerWorld: number }>; lead: Record<string, Interval> };
   pages: WorldRow["pages"];
   questionsPerWorld: number; extraCandidates: number; extraPursued: number; msPerWorld: number;
 };
@@ -206,11 +271,25 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
   const inputs: Summary["inputs"] = { "from evidence": coverage(all.filter((x) => x.grounded)), "from the usual range": coverage(all.filter((x) => !x.grounded)) };
   for (const name of [...new Set(all.filter((x) => x.grounded).map((x) => x.name))].sort()) inputs[`${name} (evidence)`] = coverage(all.filter((x) => x.grounded && x.name === name));
   const salesOnly = items.filter((i) => i.honestMoney === 0 && i.promoMoney > 0);
+  const tested = items.filter((i) => i.follow.tests.length > 0);
+  const after: Summary["follow"]["after"] = {};
+  for (const i of tested) {
+    const x = (after[`${i.cause} → ${i.follow.cause} (${i.follow.verdict})`] ??= { n: 0, worthIt: 0, went: 0, lost: 0, costPerWorld: 0, earnedPerWorld: 0 });
+    x.n++; if (i.oracle > 0) x.worthIt++;
+    x.costPerWorld += i.follow.cost / Math.max(1, rows.length); x.earnedPerWorld += i.earned["hunter-follow"] / Math.max(1, rows.length);
+    if (i.went["hunter-follow"]) { x.went++; if (i.earned["hunter-follow"] < 0) x.lost++; }
+  }
+  const followed = perWorld("hunter-follow");
+  const follow: Summary["follow"] = {
+    tested: tested.length, tests: tested.reduce((n, i) => n + i.follow.tests.length, 0),
+    costPerWorld: tested.reduce((n, i) => n + i.follow.cost, 0) / Math.max(1, rows.length), after,
+    lead: Object.fromEntries(POLICIES.filter((p) => p !== "hunter-follow").map((p) => { const other = perWorld(p); return [p, bootstrap(followed.map((h, i) => h - other[i]), 3)]; })),
+  };
   const pages = rows.reduce((s, r) => ({ honest: s.honest + r.pages.honest, consulted: s.consulted + r.pages.consulted, read: s.read + r.pages.read, futureRead: s.futureRead + r.pages.futureRead }), { honest: 0, consulted: 0, read: 0, futureRead: 0 });
   return {
     regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, truthVersion: rows[0]?.truthVersion ?? 2, payoff, lead, went, verdicts, causes, forecast, inputs,
     salesOnly: { n: salesOnly.length, hunterWent: salesOnly.filter((i) => i.went.hunter).length, faceValueWent: salesOnly.filter((i) => i.went["face-value"]).length },
-    pages,
+    follow, pages,
     questionsPerWorld: rows.reduce((s, r) => s + r.asked.length, 0) / Math.max(1, rows.length),
     extraCandidates: rows.reduce((s, r) => s + r.extra.length, 0), extraPursued: rows.reduce((s, r) => s + r.extra.filter((e) => e.verdict === "pursue-staged").length, 0),
     msPerWorld: rows.reduce((s, r) => s + r.ms, 0) / Math.max(1, rows.length),
@@ -227,10 +306,17 @@ export function render(s: Summary): string {
   out.push("", "What each way of deciding really earned per world (95% interval), and how it got there:");
   for (const p of POLICIES) {
     const g = s.went[p];
-    out.push(`  ${p.padEnd(14)} ${range(s.payoff[p]).padEnd(34)} went ahead on ${String(g.went).padStart(4)}, of which ${String(g.lost).padStart(4)} lost money; took ${g.goodTaken} of the ${g.good} worth taking`);
+    out.push(`  ${p.padEnd(15)} ${range(s.payoff[p]).padEnd(34)} went ahead on ${String(g.went).padStart(4)}, of which ${String(g.lost).padStart(4)} lost money; took ${g.goodTaken} of the ${g.good} worth taking`);
   }
   out.push("", "The system's payoff per world less each rival's (95% interval; an interval that includes £0 shows no difference):");
-  for (const [p, i] of Object.entries(s.lead)) out.push(`  less ${p.padEnd(14)} ${range(i)}`);
+  for (const [p, i] of Object.entries(s.lead)) out.push(`  less ${p.padEnd(15)} ${range(i)}`);
+  const fo = s.follow;
+  out.push("", `The system's advice taken to the end ("hunter-follow"): where it said to test first, the person ran the test, paid for it and reported the result, and the system looked again. A test was run on ${fo.tested} opportunities, ${fo.tests} tests in all, costing ${money(fo.costPerWorld)} a world with the person's hours counted. Its payoff per world less each rival's:`);
+  for (const [p, i] of Object.entries(fo.lead)) out.push(`  less ${p.padEnd(15)} ${range(i)}`);
+  if (fo.tested > 0) {
+    out.push("  By the rule that asked for the test and the rule that decided once its result was in:");
+    for (const [c, x] of Object.entries(fo.after).sort((a, b) => b[1].n - a[1].n)) out.push(`    ${c.padEnd(62)} ${String(x.n).padStart(4)}, ${String(x.worthIt).padStart(3)} worth taking   went ahead on ${String(x.went).padStart(3)}, ${String(x.lost).padStart(3)} lost   tests cost ${money(x.costPerWorld)} a world, it earned ${money(x.earnedPerWorld)} a world there`);
+  }
   out.push("", "Verdicts, with what someone who knew the truth could have earned on those opportunities:");
   for (const [v, x] of Object.entries(s.verdicts).sort((a, b) => b[1].n - a[1].n)) out.push(`  ${v.padEnd(22)} ${String(x.n).padStart(4)}   really worth taking: ${String(x.worthIt).padStart(4)}   mean best payoff ${money(x.meanOracle)}`);
   out.push("", "By the rule that decided, where the plain rule (simulated average above zero) went ahead and the system did not:");

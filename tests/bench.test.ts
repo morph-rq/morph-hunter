@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeWorld, NOW, REGIMES } from "../bench/worlds.ts";
-import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
+import { bootstrap, brier, coverage, faceValue, lookMonths, oraclePayoff, settingChoices, testCost, testOutcome, trialNoise, trialStops, trueContext, truePayoff, wilson } from "../bench/score.ts";
 import { reviewMonths, simulate } from "../src/econ/simulate.ts";
 import { instantiate } from "../src/genome/templates.ts";
-import { bench, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
+import { bench, FOLLOWING, MAX_TESTS, POLICIES, render, runWorld, summarise, SPLITS } from "../bench/run.ts";
 import { ProfileStore } from "../src/profile/profile.ts";
 import { TEMPLATES } from "../src/genome/templates.ts";
 import { close } from "./helpers.ts";
@@ -176,7 +176,17 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
       assert.equal(item.earned["always-pass"], 0);
       for (const p of POLICIES) {
         assert.ok(item.oracle >= item.earned[p] - 1e-9, `${p} earned more than the oracle`);
-        if (!item.went[p]) assert.equal(item.earned[p], 0);
+        // Not going ahead earns nothing, and for the arms that test first it still costs the tests.
+        if (!item.went[p]) close(item.earned[p], FOLLOWING.includes(p) ? -item.follow.cost : 0, 1e-9);
+      }
+      // Where no test was asked for, taking the advice to the end is the advice as it stood.
+      assert.ok(item.follow.tests.length <= MAX_TESTS && item.follow.cost >= 0);
+      if (item.follow.tests.length === 0) {
+        assert.equal(item.follow.cost, 0);
+        assert.deepEqual([item.follow.verdict, item.follow.cause, item.went["hunter-follow"], item.earned["hunter-follow"]], [item.verdict, item.cause, item.went.hunter, item.earned.hunter]);
+        assert.deepEqual([item.went["sim-mean-follow"], item.earned["sim-mean-follow"]], [item.went["sim-mean"], item.earned["sim-mean"]]);
+      } else {
+        assert.equal(item.verdict, "test-first", "a test was run where the system had not asked for one");
       }
     }
   }
@@ -208,6 +218,11 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
   }
   for (const c of Object.values(s.causes)) assert.ok(c.plainLost <= c.plainWent && c.plainWent <= c.n && c.worthIt <= c.n);
   const text = render(s);
+  assert.match(text, /The system's advice taken to the end \("hunter-follow"\)/);
+  assert.equal(s.follow.tested, items.filter((i) => i.follow.tests.length > 0).length);
+  assert.equal(Object.values(s.follow.after).reduce((a, c) => a + c.n, 0), s.follow.tested);
+  close(Object.values(s.follow.after).reduce((a, c) => a + c.costPerWorld, 0), s.follow.costPerWorld, 1e-9);
+  close(s.follow.lead.hunter.mean, s.payoff["hunter-follow"].mean - s.payoff.hunter.mean, 1e-6);
   assert.match(text, /By the rule that decided/);
   assert.match(text, /must be 0/);
   assert.doesNotMatch(text, /NaN|undefined/);
@@ -228,4 +243,64 @@ test("the command scores against the truth it was asked for, and refuses one it 
   assert.match(said, /Truth, version 1: a trial stage shows everything/);
   assert.match(said, /truth version 2\./);
   assert.match(said, /Truth, version 2: a trial stage shows a sample/);
+});
+
+test("a test run in the world is a sample of the truth with the world's own error, costs the person's hours, and repeats differently", () => {
+  const two = { id: "two-weeks", name: "List it", description: "", measures: "utilisation", kind: "binomial" as const, n: 14, cost: 0, days: 14, hours: 3 };
+  const ten = { id: "comparables", name: "Ten listings", description: "", measures: "rate", kind: "noisy" as const, relSd: 0.15, cost: 20, days: 1, hours: 1 };
+  let counts = 0, readings = 0, off = 0, wide = 0, narrow = 0, nWide = 0, nNarrow = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const w = makeWorld(seed, "dispersed"), item = w.items.find((i) => i.kind === "rental")!;
+    const c = testOutcome(w, item, two, 0), r = testOutcome(w, item, ten, 0);
+    assert.ok(c && c.kind === "binomial" && r && r.kind === "noisy");
+    // The same test in the same world comes out the same; a further round is a fresh sample.
+    assert.deepEqual(testOutcome(w, item, two, 0), c);
+    assert.deepEqual(testOutcome(w, item, ten, 0), r);
+    if (JSON.stringify(testOutcome(w, item, ten, 1)) !== JSON.stringify(r)) off++;
+    // A count is reported as so many of the number the test describes, whatever the world's real sample was.
+    assert.equal(c.trials, 14);
+    assert.ok(Number.isInteger(c.successes) && c.successes >= 0 && c.successes <= 14);
+    assert.ok(r.reading > 0 && r.relSd === 0.15);
+    counts += c.successes / 14 - item.truth.utilisation;
+    const err = Math.abs(r.reading / item.truth.rate - 1);
+    readings += r.reading / item.truth.rate - 1;
+    if (trialNoise(w) > 1.3) { wide += err; nWide++; } else if (trialNoise(w) < 0.77) { narrow += err; nNarrow++; }
+    close(testCost(w, ten), 20 + w.hourly, 1e-9);
+    close(testCost(w, two), 3 * w.hourly, 1e-9);
+    // A test of something the world holds no true value for cannot be run.
+    assert.equal(testOutcome(w, item, { ...ten, measures: "nothing_of_the_kind" }, 0), null);
+  }
+  assert.ok(off > 290, "a second round repeated the first");
+  // Neither kind of test leans one way, and a world whose trials are rougher gives rougher readings.
+  assert.ok(Math.abs(counts / 300) < 0.03, `counts lean by ${counts / 300}`);
+  assert.ok(Math.abs(readings / 300) < 0.03, `readings lean by ${readings / 300}`);
+  assert.ok(nWide > 20 && nNarrow > 20 && wide / nWide > 1.5 * (narrow / nNarrow), "rough worlds were no rougher");
+});
+
+test("taking a test-first verdict to the end: the test is run, paid for and reported, and the system decides again", async () => {
+  // Dispersed worlds from the tuning range in which the system asks for a test on at least one opportunity.
+  const rows = [];
+  for (const seed of [2, 3, 5, 7, 8, 9, 10, 12, 14, 15, 16, 18]) { rows.push(await runWorld(seed, "dispersed", 300)); if (rows.filter((r) => r.items.some((i) => i.follow.tests.length > 0)).length >= 2) break; }
+  const tested = rows.flatMap((r) => r.items.map((item) => ({ r, item }))).filter((x) => x.item.follow.tests.length > 0);
+  assert.ok(tested.length >= 1, "no world in the sample asked for a test; pick other seeds");
+  for (const { r, item } of tested) {
+    const w = makeWorld(r.seed, "dispersed"), truth = w.items.find((i) => i.label === item.label)!;
+    const known = instantiate(truth.template, truth.binding, "GBP", "bench").experiments;
+    // Every test run is one the opportunity offers, and the bill is those tests at the person's true hourly rate.
+    for (const id of item.follow.tests) assert.ok(known.some((e) => e.id === id), `"${id}" is not a test this opportunity offers`);
+    close(item.follow.cost, item.follow.tests.reduce((s, id) => s + testCost(w, known.find((e) => e.id === id)!), 0), 1e-9);
+    assert.ok(item.follow.cost > 0);
+    // The un-followed arm is untouched by what came after it.
+    assert.equal(item.verdict, "test-first");
+    assert.equal(item.went.hunter, false);
+    assert.equal(item.earned.hunter, 0);
+    // What following earned is the real payoff of where it came out, less the tests.
+    if (!item.went["hunter-follow"]) close(item.earned["hunter-follow"], -item.follow.cost, 1e-9);
+    else assert.ok(item.earned["hunter-follow"] <= item.oracle - item.follow.cost + 1e-9);
+    // Asking for the same test for ever is not an end: the person stops at a set number.
+    if (item.follow.verdict === "test-first") assert.equal(item.follow.tests.length, MAX_TESTS);
+  }
+  // The same seed gives the same tests and the same outcome.
+  const again = await runWorld(tested[0].r.seed, "dispersed", 300);
+  assert.deepEqual(again.items.map((i) => i.follow), tested[0].r.items.map((i) => i.follow));
 });
