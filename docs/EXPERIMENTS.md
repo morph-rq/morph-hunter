@@ -1954,3 +1954,71 @@ advising tests of shares where the value of information says so, which today it 
 
 **What this cannot show.** As planned: generated worlds, by the system's author, off by a fixed amount on the
 learner's own scale. A null here is a null in the easiest case there is.
+
+### E14. What it costs to stop calling an assumed figure the person's own: plan, written before the fresh run (12 December 2026)
+
+**The change** is ADR 0014 (commit `ad6e7e0`). For a person taken to have clients already, the share of contacts
+who buy is swapped for a kinder range. Until now that range was marked as the person's own word, so the report
+said "you told me" beside it, no check asked for it to be measured, and the unfavourable case left it alone. Now it
+is marked as what is typical for people who start with buyers, pages about cold contact do not speak to it, the
+unfavourable case stresses it, and where enough is at stake the system asks for a test of thirty contacts before
+going ahead. The range itself is the same.
+
+**What is and is not being measured.** That the report no longer says "you told me" about a figure nobody gave is
+pinned by tests, and is not up for a vote: a wrong label is wrong whatever it earns. What the benchmark can price
+is the rest of the change, mainly the test the system now asks for. Before is the code at `bcfb36e`, after is the
+code at `ad6e7e0`, the same worlds, 1,000 draws, all three settings.
+
+**Practice seeds 1 to 150** (already used many times; run to learn what to expect, not as evidence). Payoff per
+world, before and after:
+
+| | Usual | Person differs | Harsh |
+| --- | --- | --- | --- |
+| The system, no tests | £558, £558 | £667, £609 | £25, £28 |
+| The system, tests followed | £804, £802 | £1,393, £1,284 | £40, £39 |
+| The plain rule, tests followed | £770, £768 | £1,396, £1,287 | £1, −£0 |
+| Tests run in 150 worlds | 103, 105 | 102, 107 | 84, 85 |
+| Worlds where any of these three changed | 2 | 5 | 1 |
+| Paired difference, tests followed (95% interval) | −£1 (−£3 to £0) | −£109 (−£322 to −£1) | −£1 (−£2 to £0) |
+
+Half the people in these worlds have clients, and every world has a service, yet the change touches one to five
+worlds of 150. The reason is that a service puts little money at risk, so in most worlds the evidence bar asks for
+nothing more than it did.
+
+Where it does touch, three things happen. (1) Without tests the system holds back where it used to go ahead: four
+plans, three of which would have paid (£4, £2,238 and £6,478) and one that lost £396. (2) With tests followed it
+pays for one more test, £52 to £164 a time, and ends at the same verdict. (3) In one world, seed 124 of the
+second setting, the new test changed more than the verdict. Seven of thirty contacts bought, well above the
+assumed share. The system then cut contacts from 60 a month to 20, because at its assumed hours per job (4 to 30,
+most likely 10; nobody measured it) that many buyers would not fit in the person's hours. The jobs truly took
+under 6 hours, and the cut gave up £15,882 of a £46,709 payoff. That one world is 97% of the difference in the
+second setting. Before the fix no test was run there, the share stayed low in the system's eyes, and it never
+thought the hours would bind.
+
+I am not changing how settings are chosen on the strength of one practice world. It is a fair result of acting on
+a figure nobody measured, and it is listed as a limitation: the system picks a setting once, and does not yet say
+"start here and raise it when you know how long a job takes"; nor can a plan change once started in these worlds.
+
+**Fresh seeds 40,001 to 40,150**, run once, before and after, all three settings. What I expect:
+
+1. The change alters what any of the three arms above earns in at most 8 worlds of 150 in each setting.
+2. Without tests, the system goes ahead on no more plans than before in any setting, and on at most 4 fewer.
+3. With tests followed, the count of plans gone ahead with is within 2 of before in each setting, and test
+   spending rises by under £6 a world.
+4. With tests followed, the paired difference in the usual and harsh settings is between −£10 and +£5 a world.
+5. In the second setting, all but at most two of the changed worlds change by less than £200, the price of a
+   test. Whether a large one turns up, and which way it points, I cannot say from one practice world. If one does,
+   I expect it to come from a setting changed after the new test's result.
+6. The plain rule with tests followed moves with the system: the gap between the two changes by under £5 a world
+   in each setting.
+7. Without tests, the plans newly held back are mostly ones that would have paid in the first two settings, and
+   at least as often losers as winners in the harsh one.
+
+**What would count against the bar's new demand** (not against the label): a loss with tests followed whose
+interval excludes £0 in two or more settings, or more plans gone ahead with at a loss. If that happens the thing to
+look at is whether the test asked for is worth its cost to this person, which the value-of-information step
+already computes, and not whether to put the false label back.
+
+**What this cannot show.** Whether a real person with clients converts better than a stranger, or by how much: the
+kinder range is the template author's, and in these worlds the truth is drawn from that same range, so the
+benchmark flatters it. Generated worlds, by the system's author.
