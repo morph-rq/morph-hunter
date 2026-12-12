@@ -824,3 +824,70 @@ search finds may be one that ten listings cannot be found for either, and then t
 nothing. The benchmark has no such case. The standard error is that of the simulation's draws and says nothing of
 whether the model is right. Development seeds only: the confirmation on fresh seeds (from 20,001) comes once, after
 the remaining repairs.
+
+### E9. Where the chance of winning is over-stated, and a seller's figure among others: plan, written before the run (12 December 2026)
+
+Repair 10 of the critique, the part E8 left as a guess: "the gap is widest where a sales page is among the
+sources, which points at how sources that disagree are pooled". Development seeds 1 to 150, usual setting, 1,000
+draws, the commit after undo (`764edc0`).
+
+**What I looked at first, before changing anything.** For each of the 267 opportunities the system put a forecast
+on, the chance it gave of not losing money, summed, against how many did not lose. The split below is by what the
+generator really planted, which the system cannot see; "pages" are honest pages that print the price or rate.
+
+| What was planted | n | Wins said | Wins seen | Price or rate the system used, against the truth (median; mean of the logarithm) |
+|---|---|---|---|---|
+| No sales page | 174 | 31.1 | 27 | 0.97; −0.06 |
+| Sales page labelled as one | 28 | 4.4 | 1 | 1.06; +0.13 |
+| Sales page in loud wording, declared as press | 37 | 7.2 | 4 | 1.04; +0.10 |
+| Sales page written as a customer's forum post | 28 | 9.8 | 3 | 1.34; +0.56 |
+| of those, with no honest page at all | 7 | 4.2 | 1 | 4.12; +1.35 |
+| of those, with one honest page | 10 | 2.8 | 1 | 1.26; +0.30 |
+| of those, with two or three honest pages | 11 | 2.9 | 1 | about 1.25 |
+| All | 267 | 52.5 | 35 | 0.99; +0.05 |
+
+By what the system can see, the same 267 fall into two groups. Where it recognised a sales page (labelled or
+loud) and had at least one other page: 65 opportunities, 11.6 wins said, 5 seen. Everywhere else: 202, 41.0 said,
+30 seen. Each gap is about two of its own standard errors (√Σp(1−p): 3.1 and 5.7); together 17.5 over 35 seen.
+
+**What this says about the guess.** It was partly right.
+
+1. *A recognised sales page is still pooled.* When every figure comes from a seller, the figure is set aside (E6).
+   When one other page exists, the seller's figure goes into the pool with a wide spread (0.8 in the logarithm),
+   which gives it about a quarter of the weight against one forum post. The generator's sales pages print 2.5 to 6
+   times the truth, so the pooled price is pulled up. The same seller's word on a yes-or-no claim already counts
+   for nothing (`World.credence`: "a source less reliable than a coin flip … counts for nothing, not against").
+   The two rules disagree with each other, and the numeric one is the fault.
+2. *A sales page the system does not recognise* (written as a forum post) is the largest single part, and no
+   pooling rule fixes the 17 cases with no honest page or one. With none, there is nothing to pool. With one, two
+   forum posts disagree and nothing the system can see says which is the seller. A rule that the higher figure is
+   the wrong one would close this gap on this benchmark, because I wrote the generator and its sales pages only
+   ever print high. **I am not adding that rule.** It would be fitting the generator, and the gain would say
+   nothing about the world.
+3. *Three or more sources where one stands apart* (11 opportunities here): a pool that asks which sources can all
+   be right would discount the odd one out. Not done in this repair; it is small here and is listed in
+   `docs/NEXT_ACTIONS.md`.
+
+**The change.** A numeric figure from a source less reliable than a coin flip (today that is only a page
+recognised as a seller's) does not enter the pooled estimate, or its backing, when any better source gives the
+figure. The person is still shown the seller's figure and told it was left out, and a contradiction between the
+seller and the rest is still listed. Nothing else changes: no direction is assumed, and the reliabilities and
+spreads keep their values.
+
+**What I expect, written before the run.**
+
+- In the 65 opportunities with a recognised sales page and another page, the price or rate the system uses falls
+  from about 1.05 times the truth to about 0.97, the level where no sales page was planted, and wins said fall
+  from 11.6 to between 7 and 9. Not to the 5 seen: the group without any sales page is over by a seventh too.
+- The 202 others do not move at all. If they do, something else changed and the run is not a test of this.
+- Money: a few fewer go-aheads where a sales page was pooled. I expect the change per world, advice followed, to
+  be within £50 of zero in every setting, and I do not expect it to be clear of zero.
+
+**Rule for keeping it.** It is kept if the 202 others are unchanged, wins said in the 65 fall, and the payoff with
+the advice followed is not lower by more than its interval allows in any setting. It is a repair of two rules that
+contradicted each other, so a money gain is not required of it. Whatever comes out is recorded here.
+
+**What this cannot show.** I wrote the generator. Its labelled and loud sales pages always overstate, so leaving
+them out can only help here; in the world a seller's printed price is sometimes simply the price. The run can
+show that the change does what it says and costs nothing on these worlds. It cannot show that leaving a seller's
+figure out is right in general. Development seeds only.
