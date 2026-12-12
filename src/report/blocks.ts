@@ -142,6 +142,8 @@ export type ExperimentBlock = {
   why: string;
   /** For a test: how to say what it came to, so that the estimate it measures can be updated on it. */
   afterwards?: string;
+  /** For a test: what to do if the person will not run it. One sentence, from the same rules with no test on offer. */
+  otherwise?: string;
 };
 
 export type QuestionBlock = {

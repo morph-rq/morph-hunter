@@ -12,7 +12,7 @@ import { mean } from "../core/util.ts";
 import type { World } from "../world/world.ts";
 import type { DecisionInputs } from "../profile/types.ts";
 import { audit, evidenceBar, money, WARNING, type AuditInput } from "./audit.ts";
-import type { Assessment, AuditFinding, Cause, ExperimentValue, Valuation, Verdict } from "./types.ts";
+import type { Assessment, AuditFinding, Cause, ExperimentValue, Untested, Valuation, Verdict } from "./types.ts";
 
 export function econContext(inputs: DecisionInputs): EconContext {
   return {
@@ -207,8 +207,32 @@ export function assess(a: AssessInput): Assessment {
   const findings = audit(auditInput);
   const bar = evidenceBar(auditInput, sim ? stake(genome, ctx, sim, a.sim) : null);
   const turnsOnHour = sim && valuation ? hourTurn(genome, inputs, ctx, sim, valuation, a.sim) : null;
-  const { verdict, cause, reasons, test } = decide({ genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim, turnsOnHour), turnsOnHour });
-  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, turnsOnHour, bar, findings, experiments, test: test ?? null, verdict, cause, reasons };
+  const deciding: DecideInput = { genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim, turnsOnHour), turnsOnHour };
+  const { verdict, cause, reasons, test } = decide(deciding);
+  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, turnsOnHour, bar, findings, experiments, test: test ?? null, verdict, cause, reasons, untested: verdict === "test-first" ? withoutTest(deciding) : null };
+}
+
+/**
+ * The answer for a person who will not run the test: the same rules, in the same order, with no test on offer.
+ * "Test first" alone leaves such a person with nothing, even where the system's own figures say the opportunity
+ * clears as it stands and the test would only add to it (docs/adr/0016-the-answer-without-the-test.md).
+ */
+export function withoutTest(d: DecideInput): Untested {
+  const { verdict, cause } = decide({ ...d, experiments: [] });
+  const stage = d.genome.stages[0], lead = "If you would rather not run the test,";
+  const advice =
+    cause === "clears" ? `It clears as it stands. ${lead} start with the first stage only${stage ? `: ${stage.name}` : ""}.`
+    : cause === "doubted-reversible" ? `${lead} go as far as the first stage ("${stage!.name}"), which can be undone, and no further: the checks left a doubt that the figures cannot settle.`
+    : cause === "stressed-reversible" ? `${lead} go as far as the first stage ("${stage!.name}"), which can be undone, and no further: it turns negative if the unmeasured inputs come out badly.`
+    : cause === "stressed-irreversible" ? `${lead} leave this one: it turns negative if the unmeasured inputs come out badly, and its first step cannot be undone.`
+    : cause === "not-worth-the-risk" ? `${lead} leave this one: the average is positive, but not by enough to be worth the risk to your money.`
+    : cause === "too-small" ? `${lead} leave this one: as it stands it comes out ahead by too little to be worth your attention.`
+    : verdict === "reject" ? `${lead} leave this one: as it stands it is not expected to beat doing nothing.`
+    : cause === "sales-only" || cause === "open-input" ? `${lead} there is nothing to decide on: with no figure to start from, no estimate can be made. Commit nothing to it.`
+    : cause === "bar:no-test" ? `${lead} commit nothing yet: the evidence is not enough for what is at stake.`
+    : cause === "doubted" ? `${lead} commit nothing yet: its first step cannot be undone, and the checks left a doubt that the figures cannot settle.`
+    : `${lead} commit nothing yet.`;
+  return { verdict, cause, advice };
 }
 
 type DecideInput = Pick<Assessment, "genome" | "open" | "sim" | "valuation" | "stress" | "bar" | "findings" | "experiments"> & Partial<Pick<Assessment, "setAside" | "sellerCase" | "breakEven" | "turnsOnHour">> & {

@@ -302,6 +302,7 @@ function nextStep(a: Assessed): ExperimentBlock | null {
       ...(e ? { afterwards: e.kind === "binomial"
         ? `When you have run it, tell me how it went, for example "test result: 4 of ${e.n ?? 30}" (how many said yes, of how many). I will update the estimate on it and look again.`
         : `When you have run it, tell me the figure you read off, for example "test result: 38". I will update the estimate on it and look again.` } : {}),
+      ...(a.untested ? { otherwise: a.untested.advice } : {}),
     };
   }
   if (a.verdict === "pursue-staged" && g.stages[0]) {
@@ -516,6 +517,7 @@ export function toMarkdown(blocks: Block[], r: { now: string }): string {
         if (b.measures) push(`It settles: ${b.measures}.`, "");
         push(...b.figures.map(figureLine), "", b.why, "");
         if (b.afterwards) push(b.afterwards, "");
+        if (b.otherwise) push(b.otherwise, "");
         break;
       case "distribution":
         push("### Range of outcomes", `\`${sparkline(b.bins.map((x) => x.share))}\`  from ${money(sig(b.bins[0].from, 2), b.currency)} to ${money(sig(b.bins[b.bins.length - 1].to, 2), b.currency)}`, "",

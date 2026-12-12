@@ -32,8 +32,11 @@ import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, testCo
  * "hunter-follow" is the system with its advice taken to the end: where it says to run a test first, the person in
  * the world runs it, pays for it, reports what it came to, and the system looks again. "sim-mean-follow" is the
  * plain rule (go ahead when the simulated average is above zero) applied after the same tests at the same cost.
+ * "hunter-untested" is the system read by a person who will run no test: they go ahead where it says to, and
+ * where it says to test first they do what it says for someone who will not (`Assessment.untested`). "hunter" is
+ * kept as it always was: "test first" counts as not going ahead.
  */
-export const POLICIES = ["hunter", "hunter-follow", "sim-mean", "sim-mean-follow", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
+export const POLICIES = ["hunter", "hunter-untested", "hunter-follow", "sim-mean", "sim-mean-follow", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
 export type Policy = (typeof POLICIES)[number];
 /** The arms that pay for tests before deciding. Not going ahead after a test still costs the test. */
 export const FOLLOWING: readonly Policy[] = ["hunter-follow", "sim-mean-follow"];
@@ -203,6 +206,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
     const after = f ? truePayoff(w, item, settingsOf(item, f.genome), version) : plain;
     const went: Record<Policy, boolean> = {
       hunter: a?.verdict === "pursue-staged",
+      "hunter-untested": a?.verdict === "pursue-staged" || a?.untested?.verdict === "pursue-staged",
       "hunter-follow": f?.verdict === "pursue-staged",
       // The plain rule takes every page at the reliability the world model states for its kind, a seller's page
       // included: where the system set a seller's figure aside, the rule reads the simulation with it put back.

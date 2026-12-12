@@ -185,6 +185,11 @@ test("one world run end to end: every policy is scored, nobody beats the truth, 
         // Not going ahead earns nothing, and for the arms that test first it still costs the tests.
         if (!item.went[p]) close(item.earned[p], FOLLOWING.includes(p) ? -item.follow.cost : 0, 1e-9);
       }
+      // A person who will run no test goes ahead wherever the first verdict does, and elsewhere only where the
+      // system told them to test first; what they earn there is what going ahead really pays.
+      if (item.went.hunter) assert.ok(item.went["hunter-untested"]);
+      if (item.verdict !== "test-first") assert.equal(item.went["hunter-untested"], item.went.hunter);
+      close(item.earned["hunter-untested"], item.went["hunter-untested"] ? item.truth : 0, 1e-9);
       // Where no test was asked for, taking the advice to the end is the advice as it stood.
       assert.ok(item.follow.tests.length <= MAX_TESTS && item.follow.cost >= 0);
       if (item.follow.tests.length === 0) {

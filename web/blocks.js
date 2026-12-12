@@ -433,6 +433,8 @@ function experiment(block, ctx) {
   add(doc, node, part(ctx, "Why this first", para(ctx, say(b.why))));
   const afterwards = say(b.afterwards);
   if (afterwards) add(doc, node, part(ctx, "Afterwards", para(ctx, afterwards)));
+  const otherwise = say(b.otherwise);
+  if (otherwise) add(doc, node, part(ctx, "Without the test", para(ctx, otherwise)));
   return node;
 }
 
