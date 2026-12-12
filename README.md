@@ -7,8 +7,9 @@ its updating of beliefs in code, and is allowed to conclude that nothing clears 
 **Status (12 December 2026): first version on `main`, repairs from its critique in pull request 2.** The path from a
 person's words to a checked report runs end to end, with 450 tests on the repair branch (349 on `main`) and a
 benchmark that is rerun after every repair. It has not yet met a real language model, a real web search or a real
-outcome, and the first benchmark found that its rule for going ahead earns less than a plain one in two settings
-of three.
+outcome. The first benchmark found that its rule for going ahead earns less than a plain one in two settings of
+three; a run on fresh generated worlds after the repairs found it ahead of that rule in all three when the tests
+it asks for are run, and no better than it when they are not.
 **`docs/CRITIQUE.md` is an unsparing review of this version**: faults in how it reads people and pages, two security
 invariants that did not hold, a benchmark that shares the system's most important assumption, and how much of the
 brief is not built. `docs/PROGRESS.md` says what runs; `docs/LIMITATIONS.md` says what is not true yet;
@@ -87,8 +88,8 @@ worlds a setting (E2): the system goes ahead on fewer than half as many money-lo
 ahead if the simulated average is positive" rule and is rarely taken in by a sales page, but it passes on so many good
 opportunities that it earns less than that plain rule where the usual ranges describe the world (£229 a world less)
 and where people differ from the market's average (£847 less), and more only where the world is harsher than the
-ranges say (£95 more). Telling sources apart has not been shown to earn anything. That held-out run is the only one
-a claim can rest on, and it is of the first version.
+ranges say (£95 more). Telling sources apart has not been shown to earn anything. That held-out run is of the first
+version.
 
 Six later runs on development worlds guide the work and support no claim. Two did not change the order: one where
 a short trial shows only a noisy sample instead of every true figure (E4), and one where each test the system asks
@@ -107,9 +108,22 @@ longer moves an estimate that an ordinary page also gives. That took the 52 to 4
 in two settings, which the benchmark's sales pages, written to overstate, make a foregone result. The largest
 remaining part is sales pages written as customers' posts, which nothing here recognises. The seventh (E10) made
 every warning either hold a go-ahead or be marked as already counted in the numbers; no verdict of the benchmark's
-moved, so it rests on unit tests alone. A run on worlds never used before will say whether any of this holds. The benchmark itself is weak evidence either way: in its worlds a
-wrong start is always cheap (`docs/CRITIQUE.md`, section 2.3). No claim that Morph Hunter is better than anything
-is made here.
+moved, so it rests on unit tests alone. Two more (E11, E12) kept a person's hours apart from money at risk and let
+a figure with one source carry the chance that the source is wrong; neither moved the money earned, and most of
+the predictions written before E12 were wrong.
+
+Then one run on 150 worlds a setting that no version had been run on (C1, seeds from 20,001), with the
+expectations committed before its output was read. With the tests it asks for run and followed, the system earned
+more per world than the plain rule without tests in all three settings (£179, £196 and £124 more, every interval
+leaving out zero). Nearly all of that is the tests: the plain rule given the same tests is within £19, £9 and £43
+a world, and the system is ahead of it by more than chance only in the harsh setting. Taken at its first verdict
+alone, with no test run, the system is not better than the plain rule (£188 and £277 a world less in two
+settings, which chance could give, and £132 more in the harsh one). It goes ahead on about half as many
+opportunities that lose money. Where the world is harsher than the usual ranges its forecasts are too hopeful.
+
+The benchmark itself is weak evidence either way: its worlds follow the system's own formulas, a wrong start in
+them is always cheap (`docs/CRITIQUE.md`, section 2.3), and its author wrote the system. No claim that Morph
+Hunter is better than anything outside these generated worlds is made here.
 
 ## Development
 

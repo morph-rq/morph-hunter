@@ -67,11 +67,18 @@ E12 is done and recorded (`docs/EXPERIMENTS.md`, "E12, result"): the belief keep
 is wrong, and a test worth its cost comes before a go-ahead. Money earned after tests did not move on development
 seeds; most of the predictions were wrong. In this order:
 
-1. **The one confirmation run from seed 20,001**, for repairs 5 to 10, 9 and E12 together:
-   `node src/cli/main.ts bench --split dev --worlds 150 --regime all --from 20001 --out bench/records/<name>.json`.
-   Run it once and record what it shows, whatever it shows. There is no record of the earlier code on those
-   seeds, so it can say how the system stands against the plain rules on worlds it was never changed on, and it
-   cannot say what any one repair did.
+1. Done (C1, `docs/EXPERIMENTS.md`): the confirmation run on seeds 20,001 to 20,150. With tests followed the
+   system is ahead of the plain rule without tests in all three settings; nearly all of that is the tests; at
+   its first verdict alone it is not better than the plain rule. That block is used. **The next fresh block
+   starts at seed 30,001** and is for the next set of repairs, once.
+1a. **What C1 points to, ahead of more tuning of the decision rule:** (i) the first verdict. Where the system
+   says "test first" and the person runs nothing, it earns nothing; a go-ahead on the smallest setting beside
+   the test, where the first stage is cheap and can be undone, is the candidate ("Go ahead small, and run this
+   test to grow", below), and it needs the benchmark to score a test run beside a go-ahead. (ii) Learning from
+   outcomes in the harsh setting: a benchmark arm in which outcomes of earlier worlds in the same market come
+   back before the next hunt, to see whether forecasts stop being too hopeful. (iii) The parts of the brief not
+   built (`docs/CRITIQUE.md` section 6), which no benchmark number will supply: a real model, real search, real
+   outcomes.
 2. **Doubt that raises value** (`docs/LIMITATIONS.md`). Plan and predictions first. Two candidates: let demand
    answer to price in the templates (a price well above the market's with as many clients as at the market's
    price is not a real possibility), or let doubt about a source add to the reasons for checking and never to

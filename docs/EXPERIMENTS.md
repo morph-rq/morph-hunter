@@ -1681,3 +1681,103 @@ proposed test is run, paid for and reported, and the system looks again.
 
 What would count against the development results: 1 or the first half of 4 failing, or the system with tests
 followed falling below "sim-mean-follow" by more than chance in any setting.
+
+### C1, result (12 December 2026)
+
+Record: `bench/records/track-a-v2-confirmation-seeds-20001-20150.json` and `.txt`. Run once, at `77ef7fd`. Figures
+are pounds per world with the benchmark's own 95% intervals. The three columns are the usual setting, the one
+where the person differs from the market, and the harsh one.
+
+The worlds drawn were kinder than the development block: 66, 73 and 27 of 300 opportunities were really worth
+taking, against 51, 56 and 12.
+
+| Way of deciding | Usual | Person differs | Harsh |
+|---|---|---|---|
+| The system, first verdict alone | 1,185 (628 to 1,907) | 1,155 (540 to 1,938) | 228 (44 to 479) |
+| The system, its tests run and followed | 1,552 (891 to 2,350) | 1,628 (894 to 2,521) | 220 (30 to 477) |
+| Go ahead on a positive average, no test ("sim-mean") | 1,373 (746 to 2,180) | 1,432 (727 to 2,299) | 96 (−109 to 370) |
+| The same rule with the system's tests followed | 1,533 (872 to 2,331) | 1,619 (892 to 2,506) | 177 (−13 to 439) |
+| The system with every page relabelled as research | 1,075 (539 to 1,784) | 1,046 (476 to 1,751) | 232 (49 to 482) |
+| A spreadsheet on the figures as printed | 1,336 (723 to 2,121) | 1,304 (628 to 2,139) | 150 (−44 to 412) |
+| Go ahead on everything | 716 (69 to 1,522) | 875 (159 to 1,733) | −740 (−991 to −439) |
+| Knowing the truth | 1,984 (1,267 to 2,838) | 2,421 (1,494 to 3,573) | 577 (273 to 998) |
+
+| The system with tests followed, less | Usual | Person differs | Harsh |
+|---|---|---|---|
+| "sim-mean" | **+179 (60 to 347)** | **+196 (90 to 321)** | **+124 (74 to 178)** |
+| "sim-mean" with tests followed | +19 (−0 to 39) | +9 (−18 to 36) | **+43 (21 to 68)** |
+| the spreadsheet | **+216 (72 to 401)** | **+324 (130 to 573)** | **+70 (7 to 149)** |
+| going ahead on everything | **+836 (678 to 1,030)** | **+753 (566 to 975)** | **+960 (835 to 1,084)** |
+| doing nothing | **+1,552 (903 to 2,306)** | **+1,628 (884 to 2,428)** | **+220 (30 to 465)** |
+| knowing the truth | **−432 (−602 to −292)** | **−792 (−1,369 to −405)** | **−357 (−533 to −210)** |
+
+| The system's first verdict alone, less | Usual | Person differs | Harsh |
+|---|---|---|---|
+| "sim-mean" | −188 (−522 to 71) | −277 (−723 to 58) | **+132 (56 to 206)** |
+| "sim-mean" with tests followed | **−348 (−745 to −35)** | **−464 (−988 to −83)** | +51 (−10 to 101) |
+| the system with every page relabelled as research | +110 (−14 to 265) | **+109 (4 to 295)** | −4 (−32 to 20) |
+
+Go-aheads and how many lost money: the system at its first verdict 43 and 12, 48 and 16, 35 and 22; with tests
+followed 68 and 19, 69 and 21, 51 and 33; "sim-mean" 115 and 61, 126 and 72, 95 and 77; "sim-mean" with tests 89
+and 36, 97 and 41, 73 and 53. A test was run on 102, 99 and 85 opportunities, at £52, £48 and £40 a world with the
+person's hours counted.
+
+**Against what I wrote beforehand.**
+
+1. *Usual: ahead of "sim-mean" by more than chance.* Right, and by about half of what the development seeds
+   showed (+£179 against +£347).
+2. *Usual, against "sim-mean" with tests: positive, under £100.* Right: +£19, and the interval touches zero.
+3. *Person differs: not told apart from either plain rule with tests followed; behind "sim-mean" at the first
+   verdict by more than chance.* **Wrong on two of three.** It is ahead of "sim-mean" by more than chance (+£196,
+   +£90 to +£321), and at the first verdict it is behind by an amount that chance could give (−£277, −£723 to
+   +£58). Against "sim-mean" with tests it is not told apart, as said.
+4. *Harsh: ahead of "sim-mean" by more than chance, not shown to beat doing nothing.* The first half is right.
+   The second is **wrong**: +£220 (+£30 to +£465). This block's harsh worlds hold 27 opportunities worth taking
+   where the development block's held 12.
+5. *Above going ahead on everything and below knowing the truth, everywhere.* Right.
+6. *Ranges and forecasts, usual.* Right: payoff forecasts hold the real payoff 96% of the time, ranges from
+   evidence hold the truth 99% of the time (too often), ranges from a usual range 81%.
+7. *Losing go-aheads at the first verdict.* Usual right (12 of 43, 28%). Harsh **wrong**: 22 of 35, 63%, where I
+   said more than 70%.
+8. *Pages dated after the day of the hunt that were opened: none.* Right.
+
+Nothing I named as counting against the development results happened.
+
+**What it shows.**
+
+- *With its advice followed to the end, the system earned more than the plain rule without tests, in all three
+  settings, on worlds it was never changed on.* The held-out run of the first version (E2) had it behind that rule
+  in two settings of three. That is the first result here a statement can rest on since E2, and it is a statement
+  about generated worlds.
+- *Nearly all of that is the tests.* Give the plain rule the same tests and the system is ahead by £19, £9 and £43
+  a world, by more than chance only in the harsh setting. The audits, the evidence bar, the price on risk and the
+  weighing of sources together add an amount this benchmark sees in one setting of three. What they do change is
+  who loses: with tests followed the system went ahead on 19, 21 and 33 opportunities that lost money, the plain
+  rule with the same tests on 36, 41 and 53. A sum of pounds gives no credit for that, as E2 already said.
+- *Without the tests the system is not better than the plain rule.* A person who takes the first verdict and runs
+  nothing got £188 and £277 a world less than "sim-mean" in two settings (chance could give either) and £132 more
+  in the harsh one. Against the plain rule with tests, the first verdict alone is behind by more than chance in
+  two settings. The system's worth here lies in tests that a person has to be willing to run.
+- *Weighing sources earned little.* First verdict against the same system with every page read as research:
+  +£110 (−£14 to +£265), +£109 (+£4 to +£295), −£4 (−£32 to +£20). It kept off the 7, 13 and 7 opportunities
+  whose price was printed only on a sales page (went ahead on 0, 2 and 0; the spreadsheet on 7, 10 and 6).
+- *Forecasts are too hopeful where the world is worse than the usual ranges say.* In the harsh setting the 5% to
+  95% range held the real payoff 76% of the time, with 23% of payoffs below it, and the stated chance of a loss
+  was no better than stating the share that lost (Brier 0.063 against 0.065). Ranges taken from a usual range held
+  the truth 63% of the time there. Nothing the system reads before outcomes come back can tell it that a market
+  is worse than usual; the mechanism meant for it, learning from recorded outcomes, is not exercised by this
+  benchmark.
+- *Ranges from evidence are too wide where people are like the market* (99% and 97% where 80% is claimed) and
+  about right where they differ (84%). Too wide a range costs tests.
+- *E12's rule, read inside this record.* The rule "a test worth its cost comes first" took 26, 15 and 17
+  opportunities that would have gone ahead. In the usual setting 16 of the 26 were really worth taking, not the 3
+  of 19 of the development block; after the test the system went on with 15 (5 lost) and turned down 11 (5 of
+  them worth taking). On those opportunities going ahead at once would have earned £225, £279 and −£4 a world,
+  and testing first earned £211, £331 and £17. These are sums from one record with no interval, and they agree
+  with the development seeds: no gain that can be told from none.
+
+**What it does not show.** What any one repair did, since no earlier version was run on these seeds. Anything
+about a real market or a real person: the worlds follow the system's own formulas, a wrong start in them is always
+cheap (`docs/CRITIQUE.md` 2.3), and the author of the generator is the author of the system. Anything about the
+system with a language model in the loop: none was run. This block is now used. The next fresh one starts at seed
+30,001.

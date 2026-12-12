@@ -13,6 +13,26 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Utility and discounting are simplifications.** CRRA on wealth with one discount rate; taxes as a flat rate.
 - **Origin detection is heuristic.** Two pages that copy a third without saying so can look independent.
 
+## What the confirmation run showed (C1 in `docs/EXPERIMENTS.md`, fresh seeds, after repairs 5 to 10, 9 and E12)
+
+- **Without the tests the system is not better than a plain rule.** Taken at its first verdict alone it earned
+  £188 and £277 a world less than "go ahead when the simulated average is positive" in two settings (chance could
+  give either) and £132 more in the harsh one. Against that rule with tests, the first verdict alone is behind by
+  more than chance in two settings. A person who will not run a test gets little from this system.
+- **Nearly all of its measured advantage is the tests.** With tests followed it is ahead of the plain rule
+  without tests in all three settings, and ahead of the plain rule with the same tests by £19, £9 and £43 a world,
+  beyond chance only in the harsh setting. The audits, the evidence bar, the price on risk and the weighing of
+  sources show up as fewer losing go-aheads, not as money.
+- **Weighing sources earned little** (£110, £109 and −£4 a world at the first verdict, beyond chance in one
+  setting).
+- **Forecasts are too hopeful where the world is worse than the usual ranges**: the 5% to 95% range held the real
+  payoff 76% of the time in the harsh setting, and the stated chance of a loss was no better than the share that
+  lost. Learning from outcomes is the mechanism meant for this and the benchmark does not exercise it.
+- **Ranges from evidence are too wide where people are like the market** (they hold the truth 97% to 99% of the
+  time where 80% is claimed).
+- **It is still a generated world.** Same generator, same author, a wrong start always cheap, no model in the
+  loop.
+
 ## What the first benchmark showed (E1 and E2 in `docs/EXPERIMENTS.md`)
 
 - **The system's rule for going ahead loses to a plain one in two settings of three.** On held-out generated worlds

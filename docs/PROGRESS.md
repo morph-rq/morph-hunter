@@ -3,6 +3,25 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-12. Confirmation run on worlds never used before (C1)
+
+Branch `claude/review-and-refine`, pull request #2.
+
+- **What was run.** The benchmark, once, on 150 worlds a setting from seed 20,001, at `77ef7fd`. Eight
+  expectations were committed (`9c3922d`) before the output was read.
+- **Measured, and this one a statement can rest on, about generated worlds only.** With the tests it asks for run
+  and followed, the system earned more per world than "go ahead when the simulated average is positive": +£179
+  (60 to 347), +£196 (90 to 321), +£124 (74 to 178). Against that rule given the same tests: +£19, +£9, +£43,
+  beyond chance only in the harsh setting. At its first verdict alone: −£188, −£277, +£132 against the plain
+  rule, the first two within chance. Losing go-aheads with tests followed: 19, 21 and 33 against 36, 41 and 53.
+- **Wrong.** Three of the eight expectations in part: where the person differs the system was ahead of the plain
+  rule by more than chance and not behind it at the first verdict by more than chance; in the harsh setting it
+  did beat doing nothing; and fewer of its harsh go-aheads lost than I said.
+- **What it says about the work.** The tests carry the result. The rest of the decision machinery shows as fewer
+  losers and not as money, and the first verdict alone is no better than a plain rule. Forecasts are too hopeful
+  in the harsh setting.
+- **Not shown.** What any single repair did; anything about real markets, real people or a model in the loop.
+
 ## 2026-12-12. A figure from one source keeps the chance that the source is wrong, and a test worth its cost comes first (experiment E12)
 
 Branch `claude/review-and-refine`, pull request #2.
