@@ -53,6 +53,9 @@ Options
                        (bench) which worlds, and which account of a trial they are scored against; see bench/run.ts
   --compare <record> --with <record>
                        (bench) two records written with --out, compared world by world; nothing is run
+  --careers <n> --length <worlds> --from <seed> --n <draws> --regime <name> --out <file>
+                       (bench) runs of worlds met by one system, learning from results against not learning;
+                       see bench/careers.ts
   --timeout <seconds> --only <ids> --out <file>
                        (check-model) the longest one case may take (default 300), which cases to run, and a file
                        for the result as JSON. The person and the documents in the cases are invented.

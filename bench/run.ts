@@ -20,6 +20,8 @@ import type { Doc } from "../src/research/types.ts";
 import { Answers, answerKey } from "../src/pipeline/answers.ts";
 import { Results } from "../src/pipeline/results.ts";
 import { hunt, type Assessed, type HuntResult } from "../src/pipeline/hunt.ts";
+import type { Forecasts } from "../src/learn/forecasts.ts";
+import type { Observation } from "../src/learn/experience.ts";
 import { distQuantile } from "../src/econ/dist.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -80,8 +82,9 @@ export type WorldRow = {
 };
 
 /** What a conversation has built up: who the person is, what was read, what they answered, what their tests came to. */
-type Held = { store: ProfileStore; world: World; answers: Answers; results: Results };
-type Run = { result: HuntResult; world: World; rounds: number; asked: string[]; held: Held };
+/** `forecasts` and `experience` are for a system that keeps what its forecasts came to (bench/careers.ts); without them nothing is learned. */
+export type Held = { store: ProfileStore; world: World; answers: Answers; results: Results; forecasts?: Forecasts; experience?: Observation[] };
+export type Run = { result: HuntResult; world: World; rounds: number; asked: string[]; held: Held };
 
 /**
  * One conversation: the system hunts, the person answers what it asks about their own things, and it hunts again.
@@ -96,7 +99,7 @@ export async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Hel
   const asked: string[] = [];
   let result: HuntResult | null = null, rounds = 0;
   for (; rounds < 4; ) {
-    result = await hunt({ profile: store.profile, world, sources: [source], answers, results }, { now: w.now, asOf: w.now, sim: { n, seed: w.seed }, maxQuestions: 4 });
+    result = await hunt({ profile: store.profile, world, sources: [source], answers, results, ...(held.forecasts ? { forecasts: held.forecasts } : {}), ...(held.experience ? { experience: held.experience } : {}) }, { now: w.now, asOf: w.now, sim: { n, seed: w.seed }, maxQuestions: 4 });
     rounds++;
     let told = 0;
     for (const q of result.questions) {
@@ -122,9 +125,9 @@ export async function converse(w: BenchWorld, docs: Doc[], n: number, held?: Hel
   return { result: result!, world, rounds, asked, held };
 }
 
-const assessmentOf = (run: Run, item: Item): Assessed | undefined => run.result.assessments.find((a) => a.genome.lineage.template?.startsWith(item.template + ":"));
+export const assessmentOf = (run: Run, item: Item): Assessed | undefined => run.result.assessments.find((a) => a.genome.lineage.template?.startsWith(item.template + ":"));
 
-type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, number> };
+export type Followed = { run: Run; tests: Map<string, string[]>; cost: Map<string, number> };
 
 /**
  * The system's advice taken to the end. Wherever it says to run a test first, the person in the world runs that
@@ -145,7 +148,7 @@ export function plainRule(a: Assessed | undefined): boolean {
   return a.sellerCase ? a.sellerCase.meanNpv > 0 : !!a.sim && a.sim.summary.meanNpv > 0;
 }
 
-async function follow(w: BenchWorld, docs: Doc[], n: number, first: Run): Promise<Followed> {
+export async function follow(w: BenchWorld, docs: Doc[], n: number, first: Run): Promise<Followed> {
   const tests = new Map<string, string[]>(w.items.map((i) => [i.label, []])), cost = new Map<string, number>(w.items.map((i) => [i.label, 0]));
   let run = first;
   for (let round = 0; round < MAX_TESTS; round++) {
@@ -425,6 +428,8 @@ export async function runRegime(regime: Regime, firstSeed: number, worlds: numbe
 
 export async function bench(args: Args): Promise<void> {
   const flag = (name: string): string | undefined => (typeof args.flags[name] === "string" ? (args.flags[name] as string) : undefined);
+  // Runs of worlds met by one system that keeps what its forecasts came to: learning against not learning.
+  if (args.flags.careers !== undefined) { const { careers } = await import("./careers.ts"); await careers(args); return; }
   // Two finished records, compared world by world; nothing is run.
   if (args.flags.compare !== undefined || args.flags.with !== undefined) {
     const earlier = flag("compare"), later = flag("with");
