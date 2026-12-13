@@ -34,10 +34,16 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **The test it asks for has not been shown to help.** Experiment E14: eight such tests on fresh worlds, none
   changed a decision, and each cost £38 to £204. The generated worlds draw the truth from the assumed range, so
   they could not show a gain. The demand stays for consistency, not on evidence.
-- **A setting is changed on a figure nobody measured, without asking.** After a test the system cut contacts from
-  60 a month to 20 on an assumed hours per job. The person knows that figure and was not asked. Twice in E14 the
-  cut lost money. The system picks a setting once; it does not say "start here and raise it when you know how
-  long a job takes", and a plan cannot change once started in the benchmark.
+- **A setting can still be changed on a figure nobody measured.** Where the figure is one the person knows, such
+  as hours per job, the system now leaves the setting and asks first (ADR 0015). Where it is one they cannot
+  give, such as a price or how often buyers come back, the setting is still changed on the estimate, and once in
+  practice that lost £856. The system picks a setting once; it does not say "start here and raise it when you
+  know how long a job takes", and a plan cannot change once started in the benchmark.
+- **Asking first has not been shown to earn anything.** Experiment E15: on 150 fresh worlds in three settings it
+  changed one world, by £123 to £165. The person in those worlds knows the figure exactly; a real person may
+  guess, and a guess comes back marked as their word.
+- **A plan turned down as too small never has its settings tried.** A smaller setting that would have cleared is
+  not looked at. Once in practice that passed over a plan that truly paid £1,122.
 - **A joined plan forgets who a range is typical for.** When two plans are joined, a range carried over from one
   of them is marked as a bare assumption and loses the name of the people it describes.
 
@@ -49,7 +55,10 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   more than chance in two settings. A person who will not run a test gets little from this system.
 - **Nearly all of its measured advantage is the tests.** With tests followed it is ahead of the plain rule
   without tests in all three settings, and ahead of the plain rule with the same tests by £19, £9 and £43 a world,
-  beyond chance only in the harsh setting. The audits, the evidence bar, the price on risk and the weighing of
+  beyond chance only in the harsh setting. A later fresh range (seeds from 50,001, E15) did not repeat the first
+  part in full: ahead in two settings, and not told apart where the person differs from the market (£67 a world,
+  interval −£46 to £181). On that range and the one before it, the first verdict alone was behind the plain rule
+  in that setting by more than chance (−£313 and −£623 a world). The audits, the evidence bar, the price on risk and the weighing of
   sources show up as fewer losing go-aheads, not as money.
 - **Weighing sources earned little** (£110, £109 and −£4 a world at the first verdict, beyond chance in one
   setting).

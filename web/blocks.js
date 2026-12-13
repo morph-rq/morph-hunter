@@ -128,6 +128,7 @@ function opportunity(block, ctx) {
   add(doc, node, part(ctx, "Why it came up", para(ctx, say(b.why))));
   add(doc, node, part(ctx, "Why the gap is still open", plainList(doc, b.persistence)));
   add(doc, node, para(ctx, say(b.improved)));
+  add(doc, node, para(ctx, say(b.heldBack)));
   add(doc, node, para(ctx, say(b.passedOver)));
   add(doc, node, part(ctx, "Timing", para(ctx, say(b.timing))));
   const findings = [];
