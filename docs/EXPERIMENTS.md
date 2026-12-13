@@ -2524,3 +2524,86 @@ forecasts it reads are the same on `main`, which the first prediction checks).
 **What would change my mind.** If prediction 1 fails with losses, the rule is not the label change I take it for,
 and it comes out. If 3 to 7 fail, the diagnosis was of 150 worlds and not of the system, and the limitation in
 `docs/LIMITATIONS.md` has to be rewritten to what the fresh worlds show.
+
+### E17, result: the rule moved labels and no money; the diagnosis held where people are like the market and in the harsh setting, and was too gloomy where the person differs (13 December 2026)
+
+Seeds 70,001 to 70,150, run once, after the plan above was pushed (commit `11dcc10`). `main` at `6546a1a` against
+the branch at `11dcc10`. Records: `bench/records/e17-track-a-v2-seeds-70001-70150-<setting>[-before|-compared]` and
+`bench/records/e17-by-input-seeds-70001-70150-<setting>.txt`. The author of the system wrote the benchmark and
+these predictions.
+
+**The predictions.**
+
+| | Prediction | What happened | |
+|---|---|---|---|
+| 1 | No rule's earnings move | £0 (£0 to £0) for all ten rules in all three settings | held |
+| 2 | 30% to 65% of plans cleared outright become "first stage only"; 40% to 80% of plans to test for their gain become "test, because the unfavourable case loses"; other causes keep their counts | Cleared outright 26 to 16, 38 to 15, 22 to 11 (38%, 61%, 50% moved). To test for gain 25 to 14, 23 to 10, 24 to 14 (44%, 57%, 42%). One other cause moved: a plan held to a first stage for its doubts is now held to one for the unfavourable case, once in the usual setting and once in the harsh one | held, but for the last clause |
+| 3 | Over-forecast by £1,500 to £4,500 in the usual setting and where the person differs, more in the harsh one; under 20% beat the forecast's upper quarter everywhere | £2,521 (£1,383 to £3,959); **£1,234 (-£150 to £2,779)**; £4,019 (£2,510 to £5,762). Beat the upper quarter: 16%, **26%**, 1% | failed where the person differs |
+| 4 | With every input true the simulation is within £400 of what was paid | £1,584 against £1,404; £2,674 against £2,348 (harsh £154 against £48) | held |
+| 5 | The price leads in all three; price and rate carry over half the gap in the first two | Price £1,998, £929, £2,221. Price and rate: 86% and 82% of the gap | held |
+| 6 | Plans with a sales page written as a forum post carry at least 40% of the gap in the first two | 61% and 99% (harsh 49%) | held |
+| 7 | Believed over true: above x3 with only a sales page; x1.15 to x2.2 with a sales page beside one honest page; x0.95 to x1.35 for honest pages alone | x6.45, x5.05, x4.93 (3, 4 and 2 plans); x1.37, x1.56, x1.40; one honest page x1.14, x0.96, x1.20; two or more x1.03, x1.10, x1.04 | held |
+| 8 | Plans that fail the unfavourable case only for such a figure lose more often than plans that hold there by ten points or more in the usual and harsh settings; no such difference where the person differs | Lost: 14 of 27 against 14 of 39 (52%, 36%); 21 of 28 against 20 of 32 (75%, 63%); where the person differs 25 of 44 against 15 of 33 (57%, 45%) | held as written, not as meant |
+
+**Prediction 3, plainly.** Where the person differs from the market the forecast was not hopeful overall on these
+worlds. The gap is under the range I gave and is not told apart from zero, and 26% of plans beat the forecast's
+upper quarter, which is what an honest forecast gives. The stated chance of ending behind matched what happened
+in two settings: 51% said and 51% lost (usual), 54% and 54% (person differs), 53% and 77% (harsh). On development
+seeds it was 55% and 64%, 54% and 62%, 58% and 91%. The plan called the forecast hopeful in all three settings;
+that was 150 worlds speaking.
+
+**Prediction 8, plainly.** I expected the rule to tell losers from payers where people are like the market and
+not where the person differs. On these worlds the difference is twelve to sixteen points in all three settings,
+and with thirty-odd plans a group none of the three is beyond chance. Taken together, 60 of 99 newly failed plans
+lost against 49 of 104 that hold; the three settings share their worlds, so that is not three independent looks.
+
+**What the fresh worlds say the gap is.**
+
+| Plans forecast to gain | usual | person differs | harsh |
+|---|---|---|---|
+| With a sales page written as a forum post: number, forecast, really paid | 20, £9,541, £1,593 | 25, £5,761, £188 | 19, £9,876, £349 |
+| ...how many lost money | 15 | 20 | 15 |
+| All the others: number, forecast, really paid | 84, £2,588, £1,359 | 89, £2,970, £2,955 | 72, £2,534, -£32 |
+
+1. **A dressed-up sales post is the fault that repeats.** About a fifth of the plans forecast to gain have one
+   among their pages. They are forecast £5,600 to £9,500 above what they pay and three quarters of them lose.
+   Where the person differs they are the whole gap.
+2. **Without one, the forecast is right where the person differs, £1,200 high in the usual setting, and £2,600
+   high in the harsh one.** The harsh setting is built to be worse than the usual ranges, and the share who buy
+   (£1,071) and the hours a job takes (£801) show it. The usual setting's £1,200 is the selection the plan
+   described: honest pages that happened to read high.
+3. **The verdicts again held where the forecast did not.** On the 64 plans with a dressed-up post, the plain rule
+   went ahead on all of them. The first verdict went ahead on 6, 5 and 6, of which 2, 4 and 3 lost. In money the
+   two came out close on these worlds, because a few such plans pay a great deal: the plain rule took £31,869,
+   £4,696 and £6,629 in total from them, the first verdict £31,912, £2,078 and £10,960.
+4. **The rule does not catch most of them.** Of the 64, 12 failed the unfavourable case before the rule and 10 of
+   those lost. The rule fails 22 more, of which 18 lost. 30 still hold there, forecast £10,000 to £12,000 above
+   what they paid, and 22 of them lost. A figure five times too high survives being taken at its 20th percentile.
+
+**The standing comparison on this range** (the same for `main` and the branch, since nothing moved). It is the
+fifth fresh range, and it is not kind to the first verdict.
+
+| Per world | usual | person differs | harsh |
+|---|---|---|---|
+| First verdict | £734 | £1,351 | £127 |
+| Plain rule | £979 | £1,784 | £7 |
+| First verdict less the plain rule | **-£245 (-£527 to -£3)** | **-£434 (-£895 to -£81)** | **£120 (£32 to £208)** |
+| With its tests run | £1,254 | £1,893 | £124 |
+| ...less the plain rule | **£275 (£21 to £627)** | £109 (-£34 to £248) | **£117 (£59 to £174)** |
+| ...less the plain rule given the same tests | -£29 (-£141 to £40) | -£91 (-£238 to £8) | **£27 (£10 to £47)** |
+
+At its first verdict alone the system earned less than the plain rule beyond chance in two settings of three.
+With its tests run it was ahead of the plain rule beyond chance in two of three, not in all three as in C1. The
+plain rule given the same tests did as well as the system in the first two settings. What earns the money here
+is the tests, as C1 and E16 already said; the verdict rules on top of them show a gain only in the harsh setting.
+
+**What is kept, and as what.** The rule of ADR 0017 stays: a figure that one report gives is not measured, and
+the unfavourable case should not pretend it is. It is kept as a truer description and for the wording it gives
+the report, not as a gain. It is the fifth change in a row that earned nothing in this benchmark, and the
+benchmark could not have shown a gain from it: a staged go-ahead and a plain one are paid the same.
+`bench/by-input.ts` stays as the way to ask this question again.
+
+**What is not fixed.** The headline forecast of a plan with a dressed-up sales post among its pages. Nothing in
+this repository can tell such a post from an honest one, and I have read how the generator writes them, so a
+detector written now would be fitted to the benchmark. The honest routes are outside it: a second independent
+source, a test, a reference class of real prices, or a record of how the system's own forecasts turned out.
