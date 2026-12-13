@@ -51,14 +51,20 @@ export function value(sim: { npv: Float64Array; cashNpv: Float64Array }, inputs:
 
 /**
  * The pessimist's version: every input that matters and that nobody has measured is set to the unfavourable
- * end of its range (its 20th or 80th percentile, whichever hurts). Measured inputs keep their evidence.
+ * end of its range (its 20th or 80th percentile, whichever hurts). A figure that rests on one report counts as
+ * unmeasured here: its range is centred wherever that one report put it, and nothing independent says the
+ * report is not hopeful. So does a figure whose reports contradict each other: they do not confirm each other,
+ * and its range is centred between them (docs/adr/0017-one-report.md). Figures that independent sources agree
+ * on, the person's own and tested ones keep their evidence.
  */
-export function stressOverrides(genome: Genome, swings: Swing[]): Record<string, Dist | number> {
+export function stressOverrides(genome: Genome, swings: Swing[], grounded: Grounding[] = []): Record<string, Dist | number> {
   const overrides: Record<string, number> = {};
+  const unsettled = new Set(grounded.filter((g) => g.origins < 2 || g.contradicted).map((g) => g.quantity));
   for (const s of swings) {
     const q = genome.quantities[s.quantity];
     if (!q?.dist || q.dist.kind === "fixed") continue;
-    if (q.basis === "evidence" || q.basis === "user" || q.basis === "tested") continue;
+    if (q.basis === "user" || q.basis === "tested") continue;
+    if (q.basis === "evidence" && !unsettled.has(s.quantity)) continue;
     if (Math.abs(s.rank) < 0.05) continue;
     overrides[s.quantity] = distQuantile(q.dist, s.rank > 0 ? 0.2 : 0.8);
   }
@@ -187,12 +193,15 @@ export function assess(a: AssessInput): Assessment {
   const ctx = econContext(inputs);
   const open = openQuantities(genome);
   let sim: SimResult | null = null, swings: Swing[] = [], valuation: Valuation | null = null, stress: SimSummary | null = null;
+  let stressedDespiteEvidence: NonNullable<Assessment["stressedDespiteEvidence"]> = [];
   let experiments: ExperimentValue[] = [];
   if (open.length === 0) {
     sim = simulate(genome, ctx, a.sim);
     swings = tornado(sim);
     valuation = value(sim, inputs);
-    const overrides = stressOverrides(genome, swings);
+    const overrides = stressOverrides(genome, swings, grounded);
+    stressedDespiteEvidence = Object.keys(overrides).filter((name) => genome.quantities[name]?.basis === "evidence")
+      .map((quantity) => ({ quantity, why: grounded.find((x) => x.quantity === quantity)?.contradicted ? "contradicted" as const : "one-report" as const }));
     stress = Object.keys(overrides).length > 0 ? simulate(genome, ctx, { ...a.sim, overrides: { ...a.sim?.overrides, ...overrides } }).summary : sim.summary;
     experiments = experimentValues(genome, sim, ctx, a.sim?.seed ?? 1);
   }
@@ -209,7 +218,7 @@ export function assess(a: AssessInput): Assessment {
   const turnsOnHour = sim && valuation ? hourTurn(genome, inputs, ctx, sim, valuation, a.sim) : null;
   const deciding: DecideInput = { genome, open, sim, valuation, stress, bar, findings, experiments, setAside, sellerCase: asSold, breakEven: even, now, material: materiality(inputs), personGaps: personGaps(genome, inputs, sim, turnsOnHour), turnsOnHour };
   const { verdict, cause, reasons, test } = decide(deciding);
-  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, turnsOnHour, bar, findings, experiments, test: test ?? null, verdict, cause, reasons, untested: verdict === "test-first" ? withoutTest(deciding) : null };
+  return { genome, fit, grounded, setAside, sellerCase: asSold, breakEven: even, open, sim, swings, valuation, stress, stressedDespiteEvidence, turnsOnHour, bar, findings, experiments, test: test ?? null, verdict, cause, reasons, untested: verdict === "test-first" ? withoutTest(deciding) : null };
 }
 
 /**

@@ -13,6 +13,29 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
 - **Utility and discounting are simplifications.** CRRA on wealth with one discount rate; taxes as a flat rate.
 - **Origin detection is heuristic.** Two pages that copy a third without saying so can look independent.
 
+## What the forecast diagnosis showed (E17 in `docs/EXPERIMENTS.md`, fresh seeds, 13 December 2026)
+
+- **A plan with a dressed-up sales post among its pages is forecast far too high.** A sales page written to look
+  like a forum post is weighed as a forum post. On 150 fresh worlds in three settings, about a fifth of the
+  plans forecast to gain had one; they were forecast £5,600 to £9,500 above what they paid and three quarters of
+  them lost money. Nothing in this repository can tell such a post from an honest one. The author has read how
+  the benchmark writes them, so a detector written now would be fitted to the benchmark and was not written.
+- **The pessimist's check passes about half of them.** A figure on one report, or on reports that contradict
+  each other, is now taken at its unfavourable end there (ADR 0017). Of 64 such plans, 30 still held, and 22 of
+  those lost. A price five times too high is still a good price at the low end of a range centred on it.
+- **No correction of the headline forecast was found.** Three were tried on development worlds and dropped:
+  narrower ranges and keeping the three pooling cases apart changed nothing, and weighing a lone price against
+  the break-even price made every rule earn less. A correction needs something from outside the plan: a second
+  source, a test, real prices for things of that kind, or a record of how earlier forecasts turned out.
+- **Where people are like the market, plans that look good are forecast about £1,200 high even on honest
+  pages.** The plans forecast to gain are partly the ones whose pages happened to read high. Not corrected.
+- **The new rule has earned nothing, and this benchmark could not show it if it did.** It turns "clears" into
+  "first stage only" for 38% to 61% of such plans. The benchmark pays a staged go-ahead and a plain one the
+  same, so no rule's earnings moved by a pound.
+- **The diagnosis from 150 development worlds was partly wrong.** It said the forecast was hopeful in all three
+  settings. On fresh worlds it was not hopeful overall where the person differs from the market.
+- **`bench/by-input.ts` has no test of its own.** It is type-checked and was read against the runner's figures.
+
 ## What the learning experiment showed (E13 in `docs/EXPERIMENTS.md`, fresh seeds, 12 December 2026)
 
 - **Nothing here shows that the system gets better with use.** Learning against not learning on the same 855
@@ -69,7 +92,9 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   interval −£46 to £181). On that range and the one before it, the first verdict alone was behind the plain rule
   in that setting by more than chance (−£313 and −£623 a world). A third fresh range (seeds from 60,001, E16)
   read the same way with tests (ahead in two settings, not told apart in the third) and found the first
-  verdict's deficit there smaller and within chance (−£119). The audits, the evidence bar, the price on risk and the weighing of
+  verdict's deficit there smaller and within chance (−£119). A fourth (seeds from 70,001, E17) read the same way
+  with tests again, and at the first verdict the system was behind the plain rule beyond chance both in the usual
+  setting (−£245) and where the person differs (−£434). The audits, the evidence bar, the price on risk and the weighing of
   sources show up as fewer losing go-aheads, not as money.
 - **Weighing sources earned little** (£110, £109 and −£4 a world at the first verdict, beyond chance in one
   setting).

@@ -21,3 +21,4 @@ not edited after they are accepted, except to mark them superseded.
 | 0014 | Only what was said is shown as said: a plan's own numbers are choices, and a range for people who have something is a usual range | accepted |
 | 0015 | Ask before changing a setting on a figure the person knows: the change is held and the figure asked for first | accepted as a rule; E15 measures it |
 | 0016 | The answer without the test: a verdict to test first also says what the same rules give with no test on offer | accepted as a rule; E16 measures it |
+| 0017 | One report is not a measurement: the unfavourable case takes a figure from a single source, or from sources that contradict each other, at a bad value, and says which | accepted as a rule; E17 found it moves labels and no earnings |

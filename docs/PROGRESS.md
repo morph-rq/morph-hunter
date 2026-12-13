@@ -3,6 +3,34 @@
 Newest first. One entry per milestone, with what was verified and how. "Verified" means a test in `tests/` or a
 recorded run in `docs/EXPERIMENTS.md`; anything else is said to be unverified.
 
+## 2026-12-13. Where a hopeful forecast comes from; one report is not a measurement
+
+Branch `claude/forecast-calibration`, from `main` at `6546a1a` (pull requests 1 to 6 are merged).
+
+- **The question** (left by E16). For plans that look good the forecast runs well above what they pay. Why, and
+  can it be corrected?
+- **What the reading found**, on development seeds, with a new tool (`node bench/by-input.ts`). The arithmetic
+  is sound: with every input at its true value the simulation gives what the plans paid. The gap is the believed
+  price, in three parts: a sales post written as a forum post that is the only word on a price, such a post
+  beside honest pages, and honest pages that happened to read high.
+- **Three corrections tried and dropped.** Narrower ranges and keeping the pooling cases apart changed nothing.
+  Weighing a lone price against the break-even price made every rule earn less.
+- **What was built** (ADR 0017). In the pessimist's version of an assessment, a figure that rests on one report,
+  or on reports that contradict each other, is taken at its unfavourable end like an assumption
+  (`stressOverrides` in `src/verify/assess.ts`, `Estimate.contradicted`, `Assessment.stressedDespiteEvidence`).
+  The notes say so and the report names the figures. The headline forecast is unchanged.
+- **Verified.** 490 tests (two new in `tests/verify.test.ts`, more assertions in the report and world tests).
+  E17 on seeds 70,001 to 70,150, run once after the plan and eight predictions were pushed. No rule's earnings
+  moved by a pound, as predicted; 38% to 61% of plans that cleared outright became "first stage only". Six
+  predictions held in full. One failed: where the person differs from the market the forecast was not hopeful
+  overall on fresh worlds. One held as written but not as meant.
+- **What it showed that matters more.** A dressed-up sales post is the fault that repeats: a fifth of the plans
+  forecast to gain, £5,600 to £9,500 too high, three quarters losing. The rule catches under half of them. And on
+  this range the first verdict alone was behind the plain rule beyond chance in two settings of three; with
+  tests the system and the plain rule given the same tests were level in two.
+- **Not verified.** That the rule would earn anything where a staged start and a plain one differ: the
+  benchmark pays them the same. `bench/by-input.ts` has no test of its own.
+
 ## 2026-12-12. "Test first" now also says what to do without the test, and what that is worth
 
 Branch `claude/first-verdict`, from `claude/ask-before-setting` at `1560496` (it contains pull request 5).

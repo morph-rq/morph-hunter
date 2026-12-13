@@ -122,7 +122,7 @@ export function audit(a: AuditInput): AuditFinding[] {
       // from no single page.
       if (q.basis === "tested") { /* measured by the person */ }
       // The four below are notes: each is already in the numbers, and says where.
-      else if (gr.origins < 2 && q.critical) add("single-origin", "note", `"${q.label}" rests on a single independent source. How much that matters goes by what is at stake: with enough at stake, a second source or a test of your own is asked for first.`, { quantity: name, claim: gr.claim });
+      else if (gr.origins < 2 && q.critical) add("single-origin", "note", `"${q.label}" rests on a single independent source. The unfavourable case takes it at a bad value, and the verdict has to hold there too. With enough at stake, a second source or a test of your own is asked for first.`, { quantity: name, claim: gr.claim });
       if (gr.stale) add("stale", "note", `The evidence for "${q.label}" is old enough that it may no longer hold. Its range is wider for that.`, { quantity: name, claim: gr.claim });
       if (gr.conflictsWithPrior) add("base-rate", "note", `What the sources say about "${q.label}" is far from what is typical for this kind of venture, and the two cannot both be right. The estimate weighs which is the likelier to be wrong, and its range allows for either.`, { quantity: name, claim: gr.claim });
     } else if (!sa && (q.basis === "assumption" || q.basis === "reference-class") && (q.critical || top.has(name)) && q.dist) {
@@ -133,7 +133,10 @@ export function audit(a: AuditInput): AuditFinding[] {
   }
   const keys = new Set(Object.values(g.quantities).map((q) => q.claim).concat(g.enablers.map((c) => c.claim), g.killConditions.map((c) => c.claim)).filter((k): k is string => !!k));
   // Figures that are pooled and disagree widen the estimate's range; a figure that was left out moves nothing.
-  for (const c of world.contradictions(now)) if (keys.has(c.key)) add("contradiction", "note", `Sources disagree: ${c.detail}`, { claim: c.key });
+  // Where the figures pooled into an estimate contradict each other, the unfavourable case does not take the
+  // estimate as measured (docs/adr/0017-one-report.md), and the note says so.
+  const unsettled = new Set(grounded.filter((x) => x.contradicted).map((x) => x.claim));
+  for (const c of world.contradictions(now)) if (keys.has(c.key)) add("contradiction", "note", `Sources disagree: ${c.detail}${unsettled.has(c.key) ? ". The unfavourable case takes the figure at a bad value, and the verdict has to hold there too" : ""}`, { claim: c.key });
 
   if (sim) {
     const s = sim.summary;

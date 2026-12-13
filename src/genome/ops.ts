@@ -190,6 +190,8 @@ export type Grounding = {
   allowsForOwn: boolean;
   /** Origins whose figure was left out of the estimate because they sell the thing and someone else gave a figure. */
   leftOut: number;
+  /** True when the reports the estimate is made of contradict each other (`Estimate.contradicted`). */
+  contradicted?: boolean;
 };
 
 /**
@@ -230,6 +232,7 @@ export function ground(genome: Genome, world: World, now?: string): { genome: Ge
       ...(pooled.cases ? { believed: pooled.cases.agree + pooled.cases.sourcesRight } : {}),
       ...(pooled.sourcesWrong !== undefined ? { sourcesWrong: pooled.sourcesWrong } : {}),
       allowsForOwn: pooled.ownSpread > 0,
+      ...(est.contradicted ? { contradicted: true } : {}),
       leftOut: est.leftOut,
     });
   }

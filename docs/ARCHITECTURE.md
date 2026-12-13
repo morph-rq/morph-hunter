@@ -230,7 +230,7 @@ src/mcp         MCP server and client
 src/cli         command line
 web/            workspace UI (no build step)
 demo/           the synthetic corpus behind `hunter demo`
-bench/          benchmark worlds, scoring, runner, forecasts sorted by what was planted (by-source.ts); records of runs in bench/records
+bench/          benchmark worlds, scoring, runner, forecasts sorted by what was planted (by-source.ts) and traced to the input behind them (by-input.ts); records of runs in bench/records
 tests/          node:test suites
 ```
 

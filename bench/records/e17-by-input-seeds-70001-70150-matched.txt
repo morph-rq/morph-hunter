@@ -1,0 +1,40 @@
+Regime "matched", seeds 70001 to 70150, 1000 draws. Forecast to gain: 104 of 260 opportunities with a forecast.
+Forecast less what it really paid, on average: £2,521 (£1,383 to £3,959, resampling opportunities).
+
+                                              n  forecast     truth       gap of all  >p75  <p25  said lost
+all                                         104    £3,925    £1,404    £2,521 100%   16%   26%   51%  51%
+no sales page                                59    £2,871    £1,121    £1,749  39%   17%   22%   48%  44%
+a sales page declared as press               16    £2,089    £1,919      £170   1%   31%   25%   51%  38%
+a page that says it is an advertisement       9    £1,619    £1,920     -£300  -1%   22%   33%   54%  67%
+a sales page written as a forum post         20    £9,541    £1,593    £7,947  61%    0%   35%   54%  75%
+
+With every input at its true value the same simulation gives £1,584 on average (£1,584 in the person's true circumstances); they really paid £1,404.
+
+Forecast less the forecast with one input at its true value, averaged over all of them:
+  price                     £1,998   (an input of 60)
+  rate                        £168   (an input of 44)
+  repeat                       £49   (an input of 60)
+  admin_hours                  £27   (an input of 44)
+  capacity                     £24   (an input of 43)
+  utilisation                  £19   (an input of 44)
+  setup_hours                  -£3   (an input of 44)
+  wear                         -£3   (an input of 44)
+  platform_fee                 -£5   (an input of 44)
+  overhead                    -£12   (an input of 60)
+  minutes_per_contact         -£31   (an input of 60)
+  conversion                 -£231   (an input of 60)
+  hours_per_job              -£353   (an input of 45)
+
+Believed average of the price or rate over its true value (the middle opportunity), the gap, and its part of the whole:
+                                              n   ratio       gap of all
+  only a sales page gives it                  3   x6.45   £11,608  13%
+  a sales page beside one honest page        23   x1.37    £3,413  30%
+  a sales page beside two or more            19   x1.19    £2,403  17%
+  one honest page                            25   x1.14    £2,064  20%
+  two or more honest pages                   34   x1.03    £1,518  20%
+
+By the unfavourable case (a figure on one report, or on reports that contradict each other, is taken badly in it):
+                                              n  forecast     truth       gap of all  >p75  <p25  said lost
+holds there                                  39    £6,422    £2,222    £4,199  62%   15%   31%   37%  36%
+fails there only for such a figure           27    £4,879    £2,147    £2,733  28%   15%   22%   50%  52%
+failed there already                         39      £673       £28      £644  10%   18%   23%   65%  67%

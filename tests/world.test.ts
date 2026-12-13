@@ -70,9 +70,11 @@ test("world: disagreement widens the estimate and is reported as a contradiction
   report(world, "rate", "b", "market", 11);
   const agree = world.estimate("rate")!;
   assert.equal(world.contradictions().length, 0);
+  assert.equal(agree.contradicted, false);
   report(world, "rate", "c", "market", 40);
   const disagree = world.estimate("rate")!;
   assert.ok(disagree.disagreement > 4);
+  assert.equal(disagree.contradicted, true, "the estimate says of itself what the list of contradictions says of it");
   assert.ok(disagree.p90 / disagree.p10 > 2 * (agree.p90 / agree.p10));
   const c = world.contradictions();
   assert.equal(c.length, 1);
@@ -131,6 +133,7 @@ test("world: a seller's figure is left out of a number anyone else gives, and is
   assert.deepEqual([Math.round(world.estimate("price")!.median), world.estimate("price")!.leftOut, world.estimate("price")!.disagreement], [300, 1, 1]);
   const c = world.contradictions().find((x) => x.key === "price");
   assert.ok(c, "a market page and a seller's page far apart are listed as contradicting each other");
+  assert.equal(world.estimate("price")!.contradicted, false, "the estimate is made of the market's figure alone, and that figure contradicts nothing");
   assert.match(c.detail, /range from 300 to 5[,.]?000/);
   assert.deepEqual(c.sides.map((s) => s.origins), [["listings"], ["seller"]]);
   // A second seller is left out too; a source of unknown kind is no seller and is pooled.
