@@ -459,6 +459,10 @@ test("a test the report asks for is followed through: the result is taken withou
   assert.ok(block && block.type === "experiment");
   assert.match(block.afterwards ?? "", /^When you have run it, tell me the figure you read off, for example "test result: 38"\. I will update the estimate on it and look again\.$/);
   assert.ok(first.markdown.includes(block.afterwards!), "the written report says how to report the result too");
+  // And what to do if the test is not run, from the same rules with no test on offer.
+  assert.equal(block.otherwise, chair(s).untested!.advice);
+  assert.match(block.otherwise!, /^(It clears as it stands\. )?If you would rather not run the test, /);
+  assert.ok(first.markdown.includes(block.otherwise!), "the written report says it too");
 
   // A good reading: the price is now measured, so it is no longer the gap; what is left is the buying price.
   const good = await s.say("test result: £150");

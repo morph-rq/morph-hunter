@@ -723,6 +723,10 @@ test("each card shows the facts that matter for its kind", async () => {
   const asked = draw({ ...experiment, kind: "test", afterwards: 'When you have run it, tell me the figure you read off, for example "test result: 38".' });
   assert.ok(asked.words.includes("Afterwards") && asked.words.includes('tell me the figure you read off, for example "test result: 38".'));
   assert.equal(x.words.includes("Afterwards"), experiment.afterwards !== undefined);
+  // A test also says what to do without it.
+  const without = draw({ ...experiment, kind: "test", otherwise: "If you would rather not run the test, commit nothing yet: the evidence is not enough for what is at stake." });
+  assert.ok(without.words.includes("Without the test") && without.words.includes("commit nothing yet: the evidence is not enough for what is at stake."));
+  assert.equal(asked.words.includes("Without the test"), false);
   const p = draw(PORTFOLIO);
   assert.ok(p.words.includes("Taken together") && p.words.includes("Worth together") && p.words.includes("GBP 1,900"));
   assert.ok(p.words.includes("Through your spare hours: Rent out your camera and Help sole traders meet Quarterly Digital Returns."));

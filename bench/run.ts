@@ -32,8 +32,11 @@ import { bootstrap, brier, coverage, faceValue, oraclePayoff, settingsOf, testCo
  * "hunter-follow" is the system with its advice taken to the end: where it says to run a test first, the person in
  * the world runs it, pays for it, reports what it came to, and the system looks again. "sim-mean-follow" is the
  * plain rule (go ahead when the simulated average is above zero) applied after the same tests at the same cost.
+ * "hunter-untested" is the system read by a person who will run no test: they go ahead where it says to, and
+ * where it says to test first they do what it says for someone who will not (`Assessment.untested`). "hunter" is
+ * kept as it always was: "test first" counts as not going ahead.
  */
-export const POLICIES = ["hunter", "hunter-follow", "sim-mean", "sim-mean-follow", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
+export const POLICIES = ["hunter", "hunter-untested", "hunter-follow", "sim-mean", "sim-mean-follow", "all-trusted", "face-value", "always-pursue", "always-pass", "oracle"] as const;
 export type Policy = (typeof POLICIES)[number];
 /** The arms that pay for tests before deciding. Not going ahead after a test still costs the test. */
 export const FOLLOWING: readonly Policy[] = ["hunter-follow", "sim-mean-follow"];
@@ -62,6 +65,8 @@ export type ItemRow = {
   inputs: { name: string; lo: number; hi: number; truth: number; grounded: boolean }[];
   /** The tests run on the system's advice, what they cost, and where the system came out once their results were in. */
   follow: { tests: string[]; cost: number; verdict: Assessed["verdict"] | "absent"; cause: Assessed["cause"] | "absent"; findings: string[] };
+  /** Where the first verdict was to test: what the system said to do without the test. Null for any other verdict. */
+  untested: { verdict: Assessed["verdict"]; cause: Assessed["cause"] } | null;
   /** The first conversation's own numbers: what going ahead is worth to this person, and the test it named. */
   /** `passedOver`: a setting that looked better and was not advised, with what it would truly have earned beside what the advised one earns. */
   advice: { ce: number | null; test: { id: string; value: number; cost: number; net: number } | null; passedOver?: { to: number; gain: number; truth: number } };
@@ -203,6 +208,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
     const after = f ? truePayoff(w, item, settingsOf(item, f.genome), version) : plain;
     const went: Record<Policy, boolean> = {
       hunter: a?.verdict === "pursue-staged",
+      "hunter-untested": a?.verdict === "pursue-staged" || a?.untested?.verdict === "pursue-staged",
       "hunter-follow": f?.verdict === "pursue-staged",
       // The plain rule takes every page at the reliability the world model states for its kind, a seller's page
       // included: where the system set a seller's figure aside, the rule reads the simulation with it put back.
@@ -230,6 +236,7 @@ export async function runWorld(seed: number, regime: Regime, n: number, version:
       verdict: a?.verdict ?? "absent", cause: a?.cause ?? "absent", truth, oracle, earned, went,
       forecast: s ? { mean: s.meanNpv, p5: s.p5, p25: s.p25, p75: s.p75, p95: s.p95, pLoss: s.pLoss } : null,
       inputs,
+      untested: a?.untested ? { verdict: a.untested.verdict, cause: a.untested.cause } : null,
       follow: { tests: followed.tests.get(item.label) ?? [], cost: spent, verdict: f?.verdict ?? "absent", cause: f?.cause ?? "absent", findings: standing(f) },
       advice: { ce: a?.valuation?.certaintyEquivalent ?? null, test: a?.test ? { id: a.test.id, value: a.test.value, cost: a.test.cost, net: a.test.net } : null, ...(a?.passedOver ? { passedOver: { to: a.passedOver.to, gain: a.passedOver.gain, truth: truePayoff(w, item, { ...settingsOf(item, a.genome), [a.genome.levers!.find((l) => l.label === a.passedOver!.setting)!.quantity]: a.passedOver.to }, version) } } : {}) },
       findings: standing(a),
@@ -271,6 +278,12 @@ export type Summary = {
    * system earned a world there with the tests paid for.
    */
   follow: { tested: number; tests: number; costPerWorld: number; after: Record<string, { n: number; worthIt: number; went: number; lost: number; costPerWorld: number; earnedPerWorld: number }>; lead: Record<string, Interval> };
+  /**
+   * The person who runs no test and does what the system says for that case ("hunter-untested"): its payoff per
+   * world less each rival's, and, by the rule that asked for the test and the rule that answered without it, how
+   * many opportunities, how many were worth taking, how many it went ahead on and lost on, and what it earned.
+   */
+  untested: { advised: number; lead: Record<string, Interval>; by: Record<string, { n: number; worthIt: number; went: number; lost: number; earnedPerWorld: number }> };
   pages: WorldRow["pages"];
   questionsPerWorld: number; extraCandidates: number; extraPursued: number; msPerWorld: number;
 };
@@ -359,6 +372,18 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
     x.costPerWorld += i.follow.cost / Math.max(1, rows.length); x.earnedPerWorld += i.earned["hunter-follow"] / Math.max(1, rows.length);
     if (i.went["hunter-follow"]) { x.went++; if (i.earned["hunter-follow"] < 0) x.lost++; }
   }
+  const by: Summary["untested"]["by"] = {};
+  for (const i of items) {
+    if (!i.untested) continue;
+    const x = (by[`${i.cause} → ${i.untested.cause} (${i.untested.verdict})`] ??= { n: 0, worthIt: 0, went: 0, lost: 0, earnedPerWorld: 0 });
+    x.n++; if (i.oracle > 0) x.worthIt++;
+    if (i.went["hunter-untested"]) { x.went++; x.earnedPerWorld += i.earned["hunter-untested"] / Math.max(1, rows.length); if (i.earned["hunter-untested"] < 0) x.lost++; }
+  }
+  const bare = perWorld("hunter-untested");
+  const untested: Summary["untested"] = {
+    advised: items.filter((i) => i.untested).length, by,
+    lead: Object.fromEntries(POLICIES.filter((p) => p !== "hunter-untested").map((p) => { const other = perWorld(p); return [p, bootstrap(bare.map((h, i) => h - other[i]), 4)]; })),
+  };
   const followed = perWorld("hunter-follow");
   const follow: Summary["follow"] = {
     tested: tested.length, tests: tested.reduce((n, i) => n + i.follow.tests.length, 0),
@@ -369,7 +394,7 @@ export function summarise(rows: WorldRow[], regime: Regime, draws: number): Summ
   return {
     regime, worlds: rows.length, firstSeed: rows[0]?.seed ?? 0, draws, truthVersion: rows[0]?.truthVersion ?? 2, payoff, lead, went, verdicts, causes, forecast, inputs,
     salesOnly: { n: salesOnly.length, hunterWent: salesOnly.filter((i) => i.went.hunter).length, faceValueWent: salesOnly.filter((i) => i.went["face-value"]).length },
-    follow, pages,
+    follow, untested, pages,
     questionsPerWorld: rows.reduce((s, r) => s + r.asked.length, 0) / Math.max(1, rows.length),
     extraCandidates: rows.reduce((s, r) => s + r.extra.length, 0), extraPursued: rows.reduce((s, r) => s + r.extra.filter((e) => e.verdict === "pursue-staged").length, 0),
     msPerWorld: rows.reduce((s, r) => s + r.ms, 0) / Math.max(1, rows.length),
@@ -396,6 +421,13 @@ export function render(s: Summary): string {
   if (fo.tested > 0) {
     out.push("  By the rule that asked for the test and the rule that decided once its result was in:");
     for (const [c, x] of Object.entries(fo.after).sort((a, b) => b[1].n - a[1].n)) out.push(`    ${c.padEnd(62)} ${String(x.n).padStart(4)}, ${String(x.worthIt).padStart(3)} worth taking   went ahead on ${String(x.went).padStart(3)}, ${String(x.lost).padStart(3)} lost   tests cost ${money(x.costPerWorld)} a world, it earned ${money(x.earnedPerWorld)} a world there`);
+  }
+  const un = s.untested;
+  out.push("", `The system read by a person who runs no test ("hunter-untested"): where it said to test first (${un.advised} opportunities), they did what it says for someone who will not. Its payoff per world less each rival's:`);
+  for (const [p, i] of Object.entries(un.lead)) out.push(`  less ${p.padEnd(15)} ${range(i)}`);
+  if (un.advised > 0) {
+    out.push("  By the rule that asked for the test and the rule that answered without it:");
+    for (const [c, x] of Object.entries(un.by).sort((a, b) => b[1].n - a[1].n)) out.push(`    ${c.padEnd(62)} ${String(x.n).padStart(4)}, ${String(x.worthIt).padStart(3)} worth taking   went ahead on ${String(x.went).padStart(3)}, ${String(x.lost).padStart(3)} lost   it earned ${money(x.earnedPerWorld)} a world there`);
   }
   out.push("", "Verdicts, with what someone who knew the truth could have earned on those opportunities:");
   for (const [v, x] of Object.entries(s.verdicts).sort((a, b) => b[1].n - a[1].n)) out.push(`  ${v.padEnd(22)} ${String(x.n).padStart(4)}   really worth taking: ${String(x.worthIt).padStart(4)}   mean best payoff ${money(x.meanOracle)}`);

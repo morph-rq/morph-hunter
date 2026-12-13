@@ -115,7 +115,15 @@ export type Assessment = {
   /** Which rule gave the verdict. A label for analysis; the reasons are what a person reads. */
   cause: Cause;
   reasons: string[];
+  /**
+   * When the verdict is to test first: what the same rules say with no test on offer, for a person who will not
+   * run it. Said beside the test, never instead of it. Null for every other verdict.
+   */
+  untested: Untested | null;
 };
+
+/** The answer without the test. `advice` is one sentence a person can act on. */
+export type Untested = { verdict: Verdict; cause: Cause; advice: string };
 
 /** The rule that decided, in the order the rules are tried. */
 export type Cause =

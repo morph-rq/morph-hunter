@@ -39,6 +39,15 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   give, such as a price or how often buyers come back, the setting is still changed on the estimate, and once in
   practice that lost £856. The system picks a setting once; it does not say "start here and raise it when you
   know how long a job takes", and a plan cannot change once started in the benchmark.
+- **The answer without the test has not been shown to earn anything.** A verdict to test first now says what to
+  do if the test is not run (ADR 0016). On 150 fresh worlds in three settings a person who did what it says
+  earned £3, £25 and −£58 a world against one who did nothing, the last beyond chance (E16). Two thirds of the
+  opportunities it starts lose a first stage. It is what the system's figures say, and those figures run hopeful
+  where a test is worth running. Running the test earned more in every setting, beyond chance in two.
+- **A seller's only figure is never acted on, and in the benchmark that costs money.** Where the only price comes
+  from a seller the system has no estimate and says so. On development seeds most of what it gives up to a plain
+  rule at the first verdict, where the person differs from the market, is such plans in two worlds, which did
+  pay. With its tests run it takes them.
 - **Asking first has not been shown to earn anything.** Experiment E15: on 150 fresh worlds in three settings it
   changed one world, by £123 to £165. The person in those worlds knows the figure exactly; a real person may
   guess, and a guess comes back marked as their word.
@@ -58,7 +67,9 @@ Updated with every milestone. If something here is fixed, move it to `docs/PROGR
   beyond chance only in the harsh setting. A later fresh range (seeds from 50,001, E15) did not repeat the first
   part in full: ahead in two settings, and not told apart where the person differs from the market (£67 a world,
   interval −£46 to £181). On that range and the one before it, the first verdict alone was behind the plain rule
-  in that setting by more than chance (−£313 and −£623 a world). The audits, the evidence bar, the price on risk and the weighing of
+  in that setting by more than chance (−£313 and −£623 a world). A third fresh range (seeds from 60,001, E16)
+  read the same way with tests (ahead in two settings, not told apart in the third) and found the first
+  verdict's deficit there smaller and within chance (−£119). The audits, the evidence bar, the price on risk and the weighing of
   sources show up as fewer losing go-aheads, not as money.
 - **Weighing sources earned little** (£110, £109 and −£4 a world at the first verdict, beyond chance in one
   setting).
