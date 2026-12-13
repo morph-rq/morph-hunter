@@ -1,7 +1,7 @@
 # 0017. One report is not a measurement
 
-Date: 2026-12-13. Status: accepted as a rule; what it changes in the benchmark is experiment E17 in
-`docs/EXPERIMENTS.md`.
+Date: 2026-12-13. Status: accepted as a rule. Experiment E17 in `docs/EXPERIMENTS.md` found that it moves
+labels and no earnings.
 
 ## Context
 Every assessment is run a second time as a pessimist would run it: each input that matters and that nobody has
@@ -77,6 +77,9 @@ more than it costs comes before a go-ahead (E12). None of these moved.
   one the same, and every plan it moved stayed on the side of the line it was on. It moved labels: nearly half of
   the plans that cleared outright became first-stage-only, and more than half of the plans to test for their
   expected gain became plans to test because the unfavourable case loses.
+- On 150 fresh worlds (E17) the same: no rule's earnings moved by a pound; 38% to 61% of the plans that cleared
+  outright became first-stage-only. Of 64 plans there with a dressed-up sales post among their pages, the rule
+  newly fails 22 in the unfavourable case, and 30 still pass it.
 - A person reading a report sees a lower figure in the unfavourable-case line than before wherever a figure rests
   on one report, and sees which figure that is.
 

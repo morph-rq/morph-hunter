@@ -2577,11 +2577,11 @@ lost against 49 of 104 that hold; the three settings share their worlds, so that
    two came out close on these worlds, because a few such plans pay a great deal: the plain rule took £31,869,
    £4,696 and £6,629 in total from them, the first verdict £31,912, £2,078 and £10,960.
 4. **The rule does not catch most of them.** Of the 64, 12 failed the unfavourable case before the rule and 10 of
-   those lost. The rule fails 22 more, of which 18 lost. 30 still hold there, forecast £10,000 to £12,000 above
+   those lost. The rule fails 22 more, of which 18 lost. 30 still hold there, forecast £9,700 to £11,800 above
    what they paid, and 22 of them lost. A figure five times too high survives being taken at its 20th percentile.
 
-**The standing comparison on this range** (the same for `main` and the branch, since nothing moved). It is the
-fifth fresh range, and it is not kind to the first verdict.
+**The standing comparison on this range** (a fourth fresh one; the same for `main` and the branch, since nothing
+moved). It is not kind to the first verdict.
 
 | Per world | usual | person differs | harsh |
 |---|---|---|---|
@@ -2593,9 +2593,11 @@ fifth fresh range, and it is not kind to the first verdict.
 | ...less the plain rule given the same tests | -£29 (-£141 to £40) | -£91 (-£238 to £8) | **£27 (£10 to £47)** |
 
 At its first verdict alone the system earned less than the plain rule beyond chance in two settings of three.
-With its tests run it was ahead of the plain rule beyond chance in two of three, not in all three as in C1. The
-plain rule given the same tests did as well as the system in the first two settings. What earns the money here
-is the tests, as C1 and E16 already said; the verdict rules on top of them show a gain only in the harsh setting.
+Where the person differs that deficit has now been beyond chance on three fresh ranges of four (-£313, -£623,
+-£119, -£434). With its tests run it was ahead of the plain rule beyond chance in two settings of three, as on
+the three ranges before (C1 had all three). The plain rule given the same tests did as well as the system in the
+first two settings. What earns the money here is the tests, as C1 and E16 already said; the verdict rules on top
+of them show a gain only in the harsh setting.
 
 **What is kept, and as what.** The rule of ADR 0017 stays: a figure that one report gives is not measured, and
 the unfavourable case should not pretend it is. It is kept as a truer description and for the wording it gives

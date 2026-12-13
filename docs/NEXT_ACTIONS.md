@@ -15,28 +15,33 @@ Working rules for whoever picks this up:
   ends without a failure; nine went unreported that way on 12 December before this guard. Code that prints takes
   a function to print with, so that a test never has to take the process's output.
 
-## Now: what E13 to E16 left open (12 December 2026)
+## Now: what E13 to E17 left open (13 December 2026)
 
 Learning from results is built and did nothing measurable in careers of twenty worlds (E13). The mislabelled
 figure it turned up is fixed (ADR 0014) and priced (E14). The system asks before changing a setting on a figure
 the person knows (ADR 0015; one world in 450 moved, E15). A verdict to test first now says what to do without
-the test (ADR 0016; nothing gained, a little lost in the harsh setting, E16). Four repairs in a row have earned
-nothing measurable. E16 says why the next one should not be another rule. In order:
+the test (ADR 0016; nothing gained, a little lost in the harsh setting, E16). A figure on one report no longer
+counts as measured in the unfavourable case (ADR 0017; labels moved, no money, E17). Five changes in a row have
+earned nothing measurable. In this benchmark the tests earn the money: the plain rule given the same tests does
+as well as the system in two settings of three. In order:
 
-1. **The forecast where one figure decides.** Of 99 opportunities that "clear as they stand" and have a test
-   worth more than it costs, 67 lost a first stage when started without the test (E16, both ranges). The verdict
-   rule is doing what its figures say; the figures are hopeful. Start on development seeds: for go-aheads by
-   cause (`clears` at once, against `test:worth` then "clears" without the test), compare the forecast's chance of
-   ending behind with how often they did, and the forecast average with the truth. If the gap is in the plans
-   with a worthwhile test, the place to look is how wide the deciding figure is taken to be when one or two pages
-   give it (`src/genome/pool.ts`) and whether picking the best of several plans is corrected for (the best-looking
-   of many is flattered by chance). Plan and predictions before any run on seeds from 70,001.
-2. **A seller's only figure, and a first stage that could test it.** Most of the first verdict's deficit where
-   the person differs is here (E16: £534 of £729 a world on development seeds, two worlds). The system will not
-   act on a seller's word. What it could say, where the first stage can be undone and costs less than the test:
-   that the stage is itself a way to get the figure. That needs the benchmark to score a stage run as a test, and
-   a plan written first; it must not become "believe the seller". The same question stands for plans short of
-   the evidence bar (`bar:test`).
+1. **A first stage as the test of a figure nobody independent confirms.** Two findings point here. Most of the
+   first verdict's deficit where the person differs is plans whose only price comes from a seller (E16: £534 of
+   £729 a world on development seeds, two worlds). And a sales post dressed up as a forum post is forecast
+   £5,600 to £9,500 too high, with half of such plans passing the unfavourable case (E17). The system should not
+   believe either figure. What it could say, where the first stage can be undone and costs less than the test:
+   that the stage, at its smallest size, is the way to get the figure, and what result would stop it. Two things
+   come first. The benchmark has to pay a staged go-ahead differently from a plain one; today they are paid the
+   same, which is why E17's relabelling could show nothing. And the plan and predictions are written before any
+   run on seeds from 80,001. It must not become "believe the seller". The same question stands for plans short
+   of the evidence bar (`bar:test`).
+2. **Correct the headline forecast from the system's own record.** E17 found no correction that needs no
+   constant, and the author has read the generator's constants, so none may be set by hand. What is left is to
+   learn it: forecast against outcome, grouped by what stands behind the deciding figure (one report, reports
+   that contradict each other, two or more that agree). `src/learn` learns two shares per template today and
+   starved in E13; grouping by kind of evidence pools far more results. Point-in-time only, and nothing in it
+   may touch the permission floor or the financial constraints (the pattern of ADR 0013).
+   `node bench/by-input.ts` is the measure.
 3. **Try a plan's settings before calling it too small.** The settings step skips a plan whose verdict is below
    "test first". A plan worth £58 at 60 contacts was turned down as too small when its 20-contact version would
    have cleared and truly paid £1,122 (practice seed 40,111, E15). Start in `src/pipeline/hunt.ts`, step 8.
@@ -57,10 +62,12 @@ nothing measurable. E16 says why the next one should not be another rule. In ord
    it loses the name of the people it is typical for. Small; listed in `docs/LIMITATIONS.md`.
 9. Only then a longer careers experiment, planned first, on its own seeds.
 
-Done from the earlier list: ask before changing a setting on a figure the person knows (ADR 0015, E15).
+Done from the earlier list: ask before changing a setting on a figure the person knows (ADR 0015, E15). The forecast
+where one figure decides was read through (E17): the arithmetic is sound, the believed price is what runs high,
+and item 1 and item 2 above are what it left.
 
 Seeds used so far: 1 to 150 (development), 10,001 to 10,300, 20,001 to 20,150, 30,001 to 30,300, 40,001 to 40,150,
-50,001 to 50,150, 60,001 to 60,150. **The next fresh range starts at 70,001.**
+50,001 to 50,150, 60,001 to 60,150, 70,001 to 70,150. **The next fresh range starts at 80,001.**
 
 ## Then: the order of repair from the critique
 
