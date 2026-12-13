@@ -11,6 +11,7 @@ import { WARNING } from "../src/verify/audit.ts";
 import { withResults, type TestResult } from "../src/genome/tested.ts";
 import type { Assessment } from "../src/verify/types.ts";
 import { simulate } from "../src/econ/simulate.ts";
+import { distQuantile } from "../src/econ/dist.ts";
 import { certaintyEquivalent, expectedShortfall } from "../src/decision/utility.ts";
 import { tornado } from "../src/econ/sensitivity.ts";
 import { close, miniGenome } from "./helpers.ts";
@@ -362,11 +363,69 @@ test("the pessimist's version moves only inputs nobody has measured, each the wa
   report(w, "rental.cinema-camera-kit.rate", "a.example", "market", 60);
   report(w, "rental.cinema-camera-kit.rate", "b.example", "market", 66);
   const a = camera(w).run(withCost);
-  const overrides = stressOverrides(a.genome, a.swings);
+  const overrides = stressOverrides(a.genome, a.swings, a.grounded);
   assert.ok(!("rate" in overrides), "a measured input keeps its evidence");
   assert.ok(!("running_cost" in overrides), "what the person said is not second-guessed");
   assert.ok(Object.keys(overrides).length > 0);
   assert.ok(a.stress!.meanNpv < a.sim!.summary.meanNpv);
+});
+
+test("a figure that rests on one report is not a measured one: the pessimist's version takes it at its unfavourable end", () => {
+  const one = new World(null);
+  report(one, "rental.cinema-camera-kit.rate", "forum.example", "community", 60);
+  const a = camera(one).run(withCost);
+  assert.equal(a.grounded.find((g) => g.quantity === "rate")!.origins, 1);
+  const lone = stressOverrides(a.genome, a.swings, a.grounded);
+  assert.ok("rate" in lone, "one report is a lead, not a measurement");
+  assert.ok((lone.rate as number) < distQuantile(a.genome.quantities.rate.dist!, 0.5), "a price is taken low, which is the way that hurts");
+  assert.equal(lone.rate, distQuantile(a.genome.quantities.rate.dist!, 0.2));
+  assert.match(a.findings.find((f) => f.audit === "single-origin")!.text, /The unfavourable case takes it at a bad value/);
+
+  // The same post copied on a second site is still one report.
+  const copied = new World(null);
+  report(copied, "rental.cinema-camera-kit.rate", "forum.example", "community", 60);
+  report(copied, "rental.cinema-camera-kit.rate", "forum.example", "community", 60);
+  const c = camera(copied).run(withCost);
+  assert.ok("rate" in stressOverrides(c.genome, c.swings, c.grounded));
+
+  // A second independent source makes it a measured figure, which keeps its evidence.
+  const two = new World(null);
+  report(two, "rental.cinema-camera-kit.rate", "forum.example", "community", 60);
+  report(two, "rental.cinema-camera-kit.rate", "listings.example", "market", 63);
+  const b = camera(two).run(withCost);
+  assert.ok(!("rate" in stressOverrides(b.genome, b.swings, b.grounded)));
+
+  // The assessment's own pessimist's version uses the rule: it is lower than it would be with the report taken as measured.
+  const asMeasured = simulate(a.genome, econContext(decisionInputs(person(OWNER).profile)), { ...SIM, overrides: stressOverrides(a.genome, a.swings) }).summary.meanNpv;
+  assert.ok(a.stress!.meanNpv < asMeasured);
+  assert.deepEqual(a.stressedDespiteEvidence, [{ quantity: "rate", why: "one-report" }]);
+  assert.deepEqual(b.stressedDespiteEvidence, []);
+});
+
+test("two reports that contradict each other do not confirm each other: the pessimist's version takes that figure at its unfavourable end too", () => {
+  // A listing at 60 a day and a forum post at 300: further apart than their own uncertainty explains.
+  const split = new World(null);
+  report(split, "rental.cinema-camera-kit.rate", "listings.example", "market", 60);
+  report(split, "rental.cinema-camera-kit.rate", "forum.example", "community", 300);
+  assert.equal(split.estimate("rental.cinema-camera-kit.rate")!.contradicted, true);
+  const a = camera(split).run(withCost);
+  const rate = a.grounded.find((g) => g.quantity === "rate")!;
+  assert.equal(rate.origins, 2);
+  assert.equal(rate.contradicted, true);
+  const overrides = stressOverrides(a.genome, a.swings, a.grounded);
+  assert.equal(overrides.rate, distQuantile(a.genome.quantities.rate.dist!, 0.2));
+  assert.deepEqual(a.stressedDespiteEvidence, [{ quantity: "rate", why: "contradicted" }]);
+  assert.match(a.findings.find((f) => f.audit === "contradiction")!.text, /^Sources disagree: .*\. The unfavourable case takes the figure at a bad value, and the verdict has to hold there too$/);
+
+  // Two reports that agree are a measured figure, and nothing is said about a bad value.
+  const agreed = new World(null);
+  report(agreed, "rental.cinema-camera-kit.rate", "listings.example", "market", 60);
+  report(agreed, "rental.cinema-camera-kit.rate", "forum.example", "community", 66);
+  assert.equal(agreed.estimate("rental.cinema-camera-kit.rate")!.contradicted, false);
+  const b = camera(agreed).run(withCost);
+  assert.equal(b.grounded.find((g) => g.quantity === "rate")!.contradicted, undefined);
+  assert.ok(!("rate" in stressOverrides(b.genome, b.swings, b.grounded)));
+  assert.equal(b.findings.find((f) => f.audit === "contradiction"), undefined);
 });
 
 test("the stake is what can be lost before the first chance to stop", () => {

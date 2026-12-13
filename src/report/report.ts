@@ -141,7 +141,17 @@ function opportunity(a: Assessed, inputs: DecisionInputs, compact: boolean): Opp
     if (s.peakCapitalP50 > 0) {
       figures.push({ label: "Cash back by", value: Number.isFinite(s.paybackMonthP50) ? `month ${Math.round(s.paybackMonthP50)}` : `not within ${months(g.horizonMonths)}`, note: "on the middle path" });
     }
-    if (a.stress) figures.push({ label: "If the unmeasured inputs come out badly", value: est(a.stress.meanNpv, cur) });
+    if (a.stress) {
+      // A figure one report gives, or one whose reports contradict each other, is taken badly here with the
+      // unmeasured ones. Named, so that nobody reads the line as leaving out a figure that has a source.
+      const named = (why: "one-report" | "contradicted"): string[] => (a.stressedDespiteEvidence ?? []).filter((x) => x.why === why).map((x) => `"${g.quantities[x.quantity]?.label ?? x.quantity}"`);
+      const lone = named("one-report"), split = named("contradicted");
+      const counting = [
+        ...(lone.length > 0 ? [`${list(lone)}, which ${lone.length > 1 ? "rest" : "rests"} on one report`] : []),
+        ...(split.length > 0 ? [`${list(split)}, whose sources contradict each other`] : []),
+      ];
+      figures.push({ label: "If the unmeasured inputs come out badly", value: est(a.stress.meanNpv, cur), ...(counting.length > 0 ? { note: `counting ${counting.join("; and ")}` } : {}) });
+    }
   }
   const m = g.mechanism;
   return {

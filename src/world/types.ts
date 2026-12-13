@@ -73,6 +73,11 @@ export type Estimate = {
   sources: number;
   /** How much reports disagree beyond their own stated uncertainty; 1 means as expected. */
   disagreement: number;
+  /**
+   * True when the lowest and the highest of the reports pooled here lie further apart than their own uncertainty
+   * explains: the test `contradictions` uses, on the figures the estimate is made of.
+   */
+  contradicted: boolean;
   newest: string;
   stale: boolean;
   /**

@@ -20,6 +20,17 @@ const Z90 = 1.2815515655446004;
 
 type OriginReport = { origin: string; x: number; var: number; sourceIds: string[]; newest: string; raw: number };
 
+/** Standard errors between the lowest and the highest report beyond which they are said to contradict each other. */
+const APART = 3;
+
+/** True when the lowest and the highest of these reports lie further apart than their own uncertainty explains. */
+function apart(reports: OriginReport[]): boolean {
+  if (reports.length < 2) return false;
+  let lo = reports[0], hi = reports[0];
+  for (const r of reports) { if (r.x < lo.x) lo = r; if (r.x > hi.x) hi = r; }
+  return (hi.x - lo.x) / Math.sqrt(lo.var + hi.var) > APART;
+}
+
 export class World {
   readonly sources = new Map<string, Source>();
   readonly claims = new Map<string, Claim>();
@@ -229,7 +240,7 @@ export class World {
     const stale = claim.halfLifeDays !== undefined && newest !== "" && daysBetween(newest, now) > claim.halfLifeDays;
     return {
       median: back(mu), p10: back(mu - Z90 * sdv), p90: back(mu + Z90 * sdv),
-      origins: reports.length, sources: reports.reduce((a, r) => a + r.sourceIds.length, 0), disagreement, newest, stale,
+      origins: reports.length, sources: reports.reduce((a, r) => a + r.sourceIds.length, 0), disagreement, contradicted: apart(reports), newest, stale,
       leftOut: aside.length,
     };
   }
@@ -296,8 +307,7 @@ export class World {
       if (reports.length < 2) continue;
       const sorted = [...reports].sort((a, b) => a.x - b.x);
       const lo = sorted[0], hi = sorted[sorted.length - 1];
-      const gap = (hi.x - lo.x) / Math.sqrt(lo.var + hi.var);
-      if (gap > 3) {
+      if (apart(reports)) {
         const mid = (lo.x + hi.x) / 2;
         const side = (pick: (r: OriginReport) => boolean, stance: string): Contradiction["sides"][number] => ({
           stance, origins: sorted.filter(pick).map((r) => r.origin), sourceIds: sorted.filter(pick).flatMap((r) => r.sourceIds),

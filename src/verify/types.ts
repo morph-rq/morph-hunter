@@ -102,6 +102,12 @@ export type Assessment = {
   /** The same opportunity with every unmeasured input taken at an unfavourable value. */
   stress: SimSummary | null;
   /**
+   * Inputs that have evidence and were still taken at an unfavourable value there: one report is all that gives
+   * them, or the reports that give them contradict each other (docs/adr/0017-one-report.md). Absent on assessments
+   * made before this was recorded.
+   */
+  stressedDespiteEvidence?: { quantity: string; why: "one-report" | "contradicted" }[];
+  /**
    * Set when the answer is "no" at the price put on the person's hours, a price they never gave, and would be "yes"
    * at the least an hour could be worth to them: the worth of an hour under which it pays. Null otherwise.
    */

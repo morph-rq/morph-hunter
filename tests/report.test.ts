@@ -158,6 +158,16 @@ test("a figure with one source and nothing usual says what chance its range allo
   const rate = inputsOf(one).find((i) => i.label === "rental price per day")!;
   assert.match(rate.basisLabel!, /^One independent source on the market; the range allows for your own figure lying away from the market's; the range also allows a \d\d% chance that this one source is wrong$/i);
   assert.ok(one.report.markdown.includes("chance that this one source is wrong"), "the written report says it too");
+
+  // One report is not a measurement: the unfavourable case takes that price at a bad value, and the line says so.
+  const badCase = (r: typeof plain) => r.report.blocks.filter((b): b is OpportunityBlock => b.type === "opportunity").find((b) => /camera/i.test(b.title))!
+    .figures.find((f) => f.label === "If the unmeasured inputs come out badly")!;
+  assert.equal(badCase(one).note, 'counting "rental price per day", which rests on one report');
+  assert.equal(badCase(plain).note, undefined, "with two independent sources the price is not among the figures taken badly");
+  assert.ok(one.report.markdown.includes('counting "rental price per day", which rests on one report'), "and the written report carries it");
+  const camera = (r: typeof plain) => r.result.assessments.find((a) => a.genome.title.includes("camera"))!;
+  assert.deepEqual(camera(one).stressedDespiteEvidence, [{ quantity: "rate", why: "one-report" }]);
+  assert.deepEqual(camera(plain).stressedDespiteEvidence, []);
 });
 
 test("an open figure is shown as not known, and the question for it is in the report", async () => {
